@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 72" width="100%" role="img" aria-label="Sub-Pilot Footer">
+  <defs>
+    <linearGradient id="footGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#0EA5E9" />
+      <stop offset="50%" stop-color="#6366F1" />
+      <stop offset="100%" stop-color="#4F46E5" />
+    </linearGradient>
+    <clipPath id="footClip">
+      <rect width="1200" height="72" rx="14" />
+    </clipPath>
+  </defs>
+  <g clip-path="url(#footClip)">
+    <path fill="url(#footGrad)" fill-opacity="0.92">
+      <animate
+        attributeName="d"
+        dur="8s"
+        repeatCount="indefinite"
+        values="
+          M0,26 C300,62 600,0 900,34 C1050,50 1140,22 1200,30 L1200,72 L0,72 Z;
+          M0,36 C320,4 620,62 920,24 C1070,8 1150,40 1200,26 L1200,72 L0,72 Z;
+          M0,26 C300,62 600,0 900,34 C1050,50 1140,22 1200,30 L1200,72 L0,72 Z"
+      />
+    </path>
+  </g>
+</svg>

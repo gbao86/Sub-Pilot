@@ -1,7 +1,7 @@
 <div align="center">
 
-<!-- Animated Wave Header -->
-<img src="https://capsule-render.vercel.app/api?type=waving&color=0:4F46E5,50:6366F1,100:0EA5E9&height=200&section=header&text=Sub-Pilot&fontSize=64&fontColor=ffffff&fontAlignY=38&desc=Douyin%20Auto-Edit%20%26%20Multi-Platform%20Publisher&descAlignY=62&descSize=18&animation=fadeIn" width="100%" alt="Sub-Pilot Banner" />
+<!-- Animated Local SVG Header (zero external downtime) -->
+<img src="./assets/banner.svg" width="100%" alt="Sub-Pilot Banner" />
 
 <!-- Animated Typing Tagline -->
 <a href="https://github.com/gbao86/Sub-Pilot">
@@ -110,6 +110,6 @@ modal deploy backend/entrypoints/modal_app.py
 [![GitHub](https://img.shields.io/badge/GitHub-gbao86-181717?style=flat-square&logo=github)](https://github.com/gbao86)
 [![Email](https://img.shields.io/badge/Email-tiktokthu10%40gmail.com-EA4335?style=flat-square&logo=gmail&logoColor=white)](mailto:tiktokthu10@gmail.com)
 
-<img src="https://capsule-render.vercel.app/api?type=waving&color=0:0EA5E9,50:6366F1,100:4F46E5&height=90&section=footer" width="100%" alt="Footer Wave" />
+<img src="./assets/footer.svg" width="100%" alt="Footer Wave" />
 
 </div>

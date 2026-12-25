@@ -1,0 +1,102 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 260" width="100%" role="img" aria-label="Sub-Pilot Banner">
+  <defs>
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#3730A3">
+        <animate attributeName="stop-color" values="#3730A3;#4F46E5;#0284C7;#3730A3" dur="10s" repeatCount="indefinite" />
+      </stop>
+      <stop offset="55%" stop-color="#4F46E5">
+        <animate attributeName="stop-color" values="#4F46E5;#6366F1;#2563EB;#4F46E5" dur="10s" repeatCount="indefinite" />
+      </stop>
+      <stop offset="100%" stop-color="#0EA5E9">
+        <animate attributeName="stop-color" values="#0EA5E9;#06B6D4;#4F46E5;#0EA5E9" dur="10s" repeatCount="indefinite" />
+      </stop>
+    </linearGradient>
+
+    <linearGradient id="waveGrad1" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.16" />
+      <stop offset="50%" stop-color="#E0E7FF" stop-opacity="0.24" />
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.12" />
+    </linearGradient>
+
+    <clipPath id="rounded">
+      <rect width="1200" height="260" rx="20" />
+    </clipPath>
+  </defs>
+
+  <g clip-path="url(#rounded)">
+    <!-- Animated Gradient Canvas -->
+    <rect width="1200" height="260" fill="url(#bgGrad)" />
+
+    <!-- Subtle Floating Geometric Orbs -->
+    <circle cx="140" cy="65" r="90" fill="#FFFFFF" fill-opacity="0.06">
+      <animate attributeName="cy" values="65;85;65" dur="7s" repeatCount="indefinite" />
+    </circle>
+    <circle cx="1060" cy="70" r="115" fill="#FFFFFF" fill-opacity="0.07">
+      <animate attributeName="cy" values="70;48;70" dur="8s" repeatCount="indefinite" />
+    </circle>
+
+    <!-- Animated Bottom Wave -->
+    <path fill="url(#waveGrad1)">
+      <animate
+        attributeName="d"
+        dur="9s"
+        repeatCount="indefinite"
+        values="
+          M0,205 C260,155 460,245 760,195 C980,160 1100,210 1200,185 L1200,260 L0,260 Z;
+          M0,190 C280,240 500,155 800,210 C1000,245 1110,175 1200,200 L1200,260 L0,260 Z;
+          M0,205 C260,155 460,245 760,195 C980,160 1100,210 1200,185 L1200,260 L0,260 Z"
+      />
+    </path>
+
+    <!-- Play + Subtitle Icon Badge -->
+    <g transform="translate(566, 34)">
+      <rect width="68" height="44" rx="12" fill="#FFFFFF" fill-opacity="0.18" stroke="#FFFFFF" stroke-opacity="0.35" stroke-width="1.5" />
+      <polygon points="28,12 45,22 28,32" fill="#FFFFFF" />
+      <rect x="14" y="36" width="40" height="3.5" rx="1.75" fill="#E0E7FF" />
+    </g>
+
+    <!-- Title -->
+    <text
+      x="600"
+      y="138"
+      text-anchor="middle"
+      fill="#FFFFFF"
+      font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif"
+      font-size="60"
+      font-weight="800"
+      letter-spacing="-1.2"
+    >
+      Sub-Pilot
+    </text>
+
+    <!-- Subtitle -->
+    <text
+      x="600"
+      y="176"
+      text-anchor="middle"
+      fill="#E0E7FF"
+      font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif"
+      font-size="20"
+      font-weight="500"
+      letter-spacing="0.4"
+    >
+      Douyin Auto-Edit &amp; Multi-Platform Publisher · VI &amp; EN
+    </text>
+
+    <!-- Animated Subtitle Pill Preview -->
+    <g transform="translate(465, 198)">
+      <rect width="270" height="28" rx="14" fill="#000000" fill-opacity="0.35" />
+      <text
+        x="135"
+        y="19"
+        text-anchor="middle"
+        fill="#FFFFFF"
+        font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace"
+        font-size="12"
+        font-weight="600"
+      >
+        CRF 18 · BT.709 · ZERO DRIFT
+      </text>
+    </g>
+  </g>
+</svg>
