@@ -12,7 +12,7 @@ from backend.core.database import Database, get_db
 from backend.core.storage import R2Storage
 from backend.services.downloaders.manager import DownloaderManager
 from backend.services.processor.audio import extract_audio
-from backend.services.processor.editor import HardsubMode, render_final_video
+from backend.services.processor.editor import HardsubMode, probe_video, render_final_video
 from backend.services.processor.subtitle import (
     generate_ass_subtitles,
     load_style_preset,
@@ -336,18 +336,35 @@ def _stage_render_final(
         segments = job.get("vi_segments_json") or []
 
         if segments:
+            merged_style = dict(style_preset or {})
+            if isinstance(job.get("subtitle_style"), dict):
+                merged_style.update(job["subtitle_style"])
+
+            # Match ASS PlayRes to actual video aspect ratio (16:9 vs 9:16)
+            play_res_x, play_res_y = 1080, 1920
+            try:
+                info = probe_video(raw_path)
+                if info.width > info.height:
+                    play_res_x, play_res_y = 1920, 1080
+            except Exception:
+                pass
+
             ass_path = generate_ass_subtitles(
                 segments=segments,
                 output_ass_path=work_dir / "sub.ass",
                 hardsub_mode=hardsub_mode,
                 target_language=target_language,
-                style_overrides=style_preset or None,
+                style_overrides=merged_style or None,
+                play_res_x=play_res_x,
+                play_res_y=play_res_y,
             )
+            blur_y_pct = merged_style.get("pos_y_pct")
             render_final_video(
                 input_video=raw_path,
                 ass_path=ass_path,
                 output_video=final_path,
                 hardsub_mode=hardsub_mode,
+                blur_y_pct=float(blur_y_pct) if blur_y_pct is not None else None,
             )
         else:
             shutil.copy2(raw_path, final_path)

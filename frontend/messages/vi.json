@@ -1,0 +1,130 @@
+{
+  "brand": {
+    "name": "Sub-Pilot",
+    "tagline": "Auto-Edit & Multi-Platform Publisher"
+  },
+  "nav": {
+    "quickAdd": "Thêm nhanh",
+    "review": "Review Studio",
+    "schedule": "Lịch đăng",
+    "settings": "Cài đặt"
+  },
+  "common": {
+    "save": "Lưu thay đổi",
+    "cancel": "Huỷ",
+    "delete": "Xoá",
+    "edit": "Sửa",
+    "refresh": "Làm mới",
+    "loading": "Đang tải...",
+    "lightMode": "Chế độ Sáng",
+    "darkMode": "Chế độ Tối",
+    "language": "Ngôn ngữ giao diện",
+    "demoBanner": "Không kết nối được Backend API — hãy khởi chạy FastAPI server hoặc kiểm tra API URL trong Cài đặt.",
+    "liveConnected": "Đã kết nối Backend",
+    "vi": "Tiếng Việt",
+    "en": "English"
+  },
+  "status": {
+    "QUEUED": "Đang chờ",
+    "DOWNLOADING": "Đang tải video",
+    "TRANSCRIBING": "Nhận diện giọng nói",
+    "TRANSLATING": "Đang dịch AI",
+    "WAITING_REVIEW": "Chờ duyệt",
+    "RENDERING": "Đang render",
+    "READY": "Sẵn sàng đăng",
+    "FAILED": "Lỗi",
+    "PENDING": "Chờ đăng",
+    "PUBLISHING": "Đang đăng",
+    "PUBLISHED": "Đã đăng",
+    "DRAFTED": "Đã gửi nháp"
+  },
+  "quickAdd": {
+    "title": "Thêm nhanh video Douyin",
+    "subtitle": "Dán 1 hoặc nhiều link chia sẻ từ Douyin (tự động lọc bỏ chữ tiếng Trung thừa).",
+    "singleMode": "1 link",
+    "batchMode": "Hàng loạt",
+    "urlPlaceholder": "Dán link Douyin hoặc đoạn text chia sẻ...\nVí dụ: 8.72 复制打开抖音 https://v.douyin.com/xxxx/",
+    "batchPlaceholder": "Mỗi dòng 1 link Douyin...\nhttps://v.douyin.com/link1/\nhttps://v.douyin.com/link2/",
+    "channelLabel": "Kênh đích",
+    "noChannel": "Chưa chọn kênh (mặc định)",
+    "outputLangLabel": "Ngôn ngữ phụ đề & caption",
+    "hardsubLabel": "Chế độ xử lý phụ đề gốc",
+    "autoApprove": "Tự động duyệt & render luôn (bỏ qua Review)",
+    "submitSingle": "Bắt đầu xử lý",
+    "submitBatch": "Thêm vào hàng đợi",
+    "submitting": "Đang gửi...",
+    "recentJobs": "Hàng đợi xử lý gần đây",
+    "emptyJobs": "Chưa có video nào trong hàng đợi. Hãy dán link Douyin đầu tiên ở trên!",
+    "openReview": "Mở Review",
+    "retry": "Thử lại",
+    "detectedLinks": "Phát hiện {count} link hợp lệ"
+  },
+  "hardsub": {
+    "box_overlay": "Nền hộp mờ 60%",
+    "blur": "Làm mờ vùng chữ cũ",
+    "clean": "Viền đen sắc nét"
+  },
+  "review": {
+    "title": "Review Studio",
+    "subtitle": "Chỉnh sửa phụ đề từng câu, chọn caption AI và kiểu hardsub trước khi render CRF 18.",
+    "selectJob": "Chọn video cần duyệt",
+    "noJobs": "Hiện chưa có video nào cần duyệt.",
+    "previewTitle": "Xem trước Safe Zone 9:16",
+    "safeZoneNote": "Vùng an toàn TikTok/Reels (MarginV 320px)",
+    "subtitlesTab": "Phụ đề",
+    "captionsTab": "3 Gợi ý Caption AI",
+    "chars": "ký tự",
+    "overLimit": "Hơi dài, tự động xuống 2 dòng",
+    "customCaption": "Caption sẽ đăng",
+    "saveDraft": "Lưu nháp",
+    "approveRender": "Duyệt & Render Final",
+    "savedToast": "Đã lưu bản chỉnh sửa!",
+    "approvedToast": "Đã gửi lệnh Render chất lượng cao (CRF 18)!"
+  },
+  "schedule": {
+    "title": "Lịch đăng & Hàng đợi",
+    "subtitle": "Quản lý lịch đăng Facebook Reels và TikTok (múi giờ Asia/Ho_Chi_Minh). Đổi chế độ TikTok chỉ với 1 click.",
+    "newPost": "Lên lịch bài mới",
+    "selectReadyJob": "Video đã sẵn sàng (READY)",
+    "selectChannel": "Kênh đăng",
+    "scheduleTime": "Thời gian đăng (Giờ VN)",
+    "captionLabel": "Caption & Hashtags",
+    "createSchedule": "Lên lịch ngay",
+    "modeDraft": "TikTok API Nháp",
+    "modeAuto": "Playwright Tự động",
+    "modeFb": "Facebook Reels API",
+    "switchHint": "Click để chuyển nhanh chế độ đăng TikTok",
+    "emptyQueue": "Chưa có bài viết nào trong lịch đăng.",
+    "stats": {
+      "pending": "Chờ đăng",
+      "published": "Đã đăng",
+      "drafted": "Nháp TikTok",
+      "failed": "Thất bại"
+    }
+  },
+  "settings": {
+    "title": "Cài đặt hệ thống",
+    "subtitle": "Quản lý kênh đăng, thứ tự ưu tiên nguồn tải Douyin, giao diện và kết nối API.",
+    "tabs": {
+      "channels": "Kênh đăng",
+      "providers": "Nguồn tải Douyin",
+      "preferences": "Giao diện & API"
+    },
+    "addChannel": "Thêm kênh mới",
+    "channelName": "Tên kênh",
+    "platform": "Nền tảng",
+    "publishMode": "Chế độ đăng mặc định",
+    "defaultLang": "Ngôn ngữ xuất mặc định",
+    "credentials": "Credentials (OAuth JSON hoặc Cookies JSON)",
+    "proxyUrl": "Proxy URL (tuỳ chọn cho Playwright)",
+    "testCookies": "Kiểm tra Cookies",
+    "providersTitle": "Thứ tự ưu tiên nguồn tải Douyin",
+    "providersDesc": "Hệ thống tự động fallback sang nguồn tiếp theo nếu nguồn trên lỗi hoặc chất lượng < 720p.",
+    "cooldown": "Cooldown (giây)",
+    "active": "Đang bật",
+    "inactive": "Đang tắt",
+    "appearanceTitle": "Giao diện & Ngôn ngữ",
+    "apiEndpoint": "Backend API URL",
+    "checkHealth": "Kiểm tra kết nối"
+  }
+}

@@ -76,6 +76,8 @@ def generate_ass_subtitles(
     target_language: TargetLanguage = "vi",
     preset_name: str = "default",
     style_overrides: Optional[dict[str, Any]] = None,
+    play_res_x: int = 1080,
+    play_res_y: int = 1920,
 ) -> Path:
     """Generate a 1080x1920 Safe-Zone .ass subtitle file from translated segments.
 
@@ -101,18 +103,33 @@ def generate_ass_subtitles(
     margin_l = int(preset.get("margin_l", 80))
     margin_r = int(preset.get("margin_r", 80))
     alignment = int(preset.get("alignment", 2))
+    pos_x_pct = preset.get("pos_x_pct")
+    pos_y_pct = preset.get("pos_y_pct")
+    box_opacity = int(preset.get("box_opacity", 60))
+    box_width_pct = preset.get("box_width_pct")
+    box_padding = preset.get("box_padding")
 
-    max_chars_cfg = preset.get("max_chars")
-    if isinstance(max_chars_cfg, dict):
-        max_chars = int(max_chars_cfg.get(target_language, DEFAULT_MAX_CHARS.get(target_language, 34)))
-    elif isinstance(max_chars_cfg, int):
-        max_chars = max_chars_cfg
+    # Compute dynamic horizontal margins & max_chars when box_width_pct is specified
+    if box_width_pct is not None:
+        clamped_w = max(35.0, min(96.0, float(box_width_pct)))
+        side_margin = round(((100.0 - clamped_w) / 200.0) * play_res_x)
+        margin_l = side_margin
+        margin_r = side_margin
+        usable_px = (clamped_w / 100.0) * play_res_x
+        # Average glyph width for Be Vietnam Pro Bold is ~0.52 * font_size
+        max_chars = max(14, int(usable_px / max(12.0, font_size * 0.54)))
     else:
-        max_chars = DEFAULT_MAX_CHARS.get(target_language, 34)
+        max_chars_cfg = preset.get("max_chars")
+        if isinstance(max_chars_cfg, dict):
+            max_chars = int(max_chars_cfg.get(target_language, DEFAULT_MAX_CHARS.get(target_language, 34)))
+        elif isinstance(max_chars_cfg, int):
+            max_chars = max_chars_cfg
+        else:
+            max_chars = DEFAULT_MAX_CHARS.get(target_language, 34)
 
     subs = pysubs2.SSAFile()
-    subs.info["PlayResX"] = "1080"
-    subs.info["PlayResY"] = "1920"
+    subs.info["PlayResX"] = str(play_res_x)
+    subs.info["PlayResY"] = str(play_res_y)
     subs.info["WrapStyle"] = "2"
     subs.info["ScaledBorderAndShadow"] = "yes"
 
@@ -130,11 +147,14 @@ def generate_ass_subtitles(
     )
 
     if hardsub_mode == "box_overlay":
-        # BorderStyle=3 (opaque box); alpha=102 => 60% opacity black box
+        # BorderStyle=3 (opaque box); ASS alpha 0=opaque, 255=transparent
+        clamped_opacity = max(10, min(100, box_opacity))
+        ass_alpha = round((100 - clamped_opacity) / 100 * 255)
+        padding_px = float(box_padding) if box_padding is not None else 8.0
         style.borderstyle = 3
-        style.outlinecolor = pysubs2.Color(0, 0, 0, 102)
-        style.backcolor = pysubs2.Color(0, 0, 0, 102)
-        style.outline = 12.0  # Padding around box text
+        style.outlinecolor = pysubs2.Color(0, 0, 0, ass_alpha)
+        style.backcolor = pysubs2.Color(0, 0, 0, ass_alpha)
+        style.outline = max(2.0, min(24.0, padding_px))
         style.shadow = 0.0
     elif hardsub_mode == "blur":
         # Crisp outline over FFmpeg-blurred lower band
@@ -153,6 +173,12 @@ def generate_ass_subtitles(
 
     subs.styles["Default"] = style
 
+    pos_tag = ""
+    if pos_x_pct is not None and pos_y_pct is not None:
+        px = round(max(0.0, min(100.0, float(pos_x_pct))) / 100.0 * play_res_x)
+        py = round(max(0.0, min(100.0, float(pos_y_pct))) / 100.0 * play_res_y)
+        pos_tag = f"{{\\an5\\pos({px},{py})}}"
+
     for seg in segments:
         text = str(seg.get("text") or "").strip()
         if not text:
@@ -164,7 +190,7 @@ def generate_ass_subtitles(
             pysubs2.SSAEvent(
                 start=start_ms,
                 end=end_ms,
-                text=wrapped,
+                text=f"{pos_tag}{wrapped}",
                 style="Default",
             )
         )

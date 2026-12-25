@@ -1,0 +1,27 @@
+{
+  "name": "Sub-Pilot — Douyin Auto-Edit & Publisher",
+  "short_name": "Sub-Pilot",
+  "description": "Cloud-first Douyin watermark-free downloader, AI subtitle studio, and multi-platform publisher.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#FAFAFA",
+  "theme_color": "#4F46E5",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "/icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ],
+  "share_target": {
+    "action": "/",
+    "method": "GET",
+    "params": {
+      "title": "title",
+      "text": "text",
+      "url": "url"
+    }
+  }
+}

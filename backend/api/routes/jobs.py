@@ -37,12 +37,14 @@ class JobUpdateRequest(BaseModel):
     selected_caption: Optional[str] = None
     hardsub_mode: Optional[HardsubMode] = None
     target_language: Optional[TargetLanguage] = None
+    subtitle_style: Optional[dict[str, Any]] = None
 
 
 class JobApproveRequest(BaseModel):
     vi_segments_json: Optional[list[dict[str, Any]]] = None
     selected_caption: Optional[str] = None
     hardsub_mode: Optional[HardsubMode] = None
+    subtitle_style: Optional[dict[str, Any]] = None
 
 
 def _attach_media_urls(job: dict[str, Any]) -> dict[str, Any]:

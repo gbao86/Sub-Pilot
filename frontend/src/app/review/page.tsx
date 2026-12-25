@@ -1,0 +1,943 @@
+"use client";
+
+import React, { Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import {
+  AlignCenterHorizontal,
+  Check,
+  CheckCircle2,
+  Eye,
+  EyeOff,
+  Minus,
+  Monitor,
+  Move,
+  Play,
+  Plus,
+  RotateCcw,
+  Save,
+  Smartphone,
+  Sparkles,
+  Type,
+} from "lucide-react";
+import { useApp } from "@/components/providers";
+import { StatusBadge } from "@/components/app-shell";
+import { api, getApiBaseUrl } from "@/lib/api";
+import type { FontOption, HardsubMode, SubtitleSegment, SubtitleStyle, VideoJob } from "@/lib/types";
+
+type AspectMode = "auto" | "9:16" | "16:9";
+
+function formatTimestamp(sec: number): string {
+  const mins = Math.floor(sec / 60);
+  const rem = (sec % 60).toFixed(2).padStart(5, "0");
+  return `${String(mins).padStart(2, "0")}:${rem}`;
+}
+
+function ReviewStudioContent() {
+  const { t, backendOnline } = useApp();
+  const searchParams = useSearchParams();
+  const requestedJobId = searchParams.get("jobId");
+
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const frameRef = useRef<HTMLDivElement | null>(null);
+
+  const [jobs, setJobs] = useState<VideoJob[]>([]);
+  const [selectedJobId, setSelectedJobId] = useState<string>("");
+  const [segments, setSegments] = useState<SubtitleSegment[]>([]);
+  const [activeCueIndex, setActiveCueIndex] = useState<number>(-1);
+  const [currentTime, setCurrentTime] = useState<number>(0);
+  const [isPlaying, setIsPlaying] = useState<boolean>(false);
+
+  const [selectedCaption, setSelectedCaption] = useState<string>("");
+  const [hardsubMode, setHardsubMode] = useState<HardsubMode>("box_overlay");
+
+  // Draggable Subtitle Position, Box Dimensions & Typography Style
+  const [availableFonts, setAvailableFonts] = useState<FontOption[]>([]);
+  const [fontName, setFontName] = useState<string>("Be Vietnam Pro");
+  const [fontSize, setFontSize] = useState<number>(48);
+  const [posX, setPosX] = useState<number>(50);
+  const [posY, setPosY] = useState<number>(82);
+  const [boxOpacity, setBoxOpacity] = useState<number>(70);
+  const [boxWidthPct, setBoxWidthPct] = useState<number>(86);
+  const [boxPadding, setBoxPadding] = useState<number>(10);
+  const [lineHeight, setLineHeight] = useState<number>(1.4);
+  const [isDragging, setIsDragging] = useState<boolean>(false);
+  const [resizingSide, setResizingSide] = useState<"left" | "right" | null>(null);
+  const [frameHeight, setFrameHeight] = useState<number>(480);
+
+  const [aspectMode, setAspectMode] = useState<AspectMode>("auto");
+  const [detectedLandscape, setDetectedLandscape] = useState<boolean>(false);
+  const [showSubOverlay, setShowSubOverlay] = useState<boolean>(true);
+  const [videoSource, setVideoSource] = useState<"raw" | "final">("raw");
+
+  const [saving, setSaving] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const selectedJob = jobs.find((j) => j.id === selectedJobId) || null;
+
+  useEffect(() => {
+    const load = async () => {
+      setErrorMsg(null);
+      try {
+        const list = await api.listJobs();
+        setJobs(list);
+        const initial =
+          list.find((j) => j.id === requestedJobId) ||
+          list.find((j) => j.status === "WAITING_REVIEW") ||
+          list[0];
+        if (initial) setSelectedJobId(initial.id);
+      } catch (err) {
+        setJobs([]);
+        setErrorMsg(err instanceof Error ? err.message : "Failed to load jobs from Backend API");
+      }
+    };
+    void load();
+    void api
+      .listFonts()
+      .then((list) => setAvailableFonts(list))
+      .catch(() => {});
+  }, [backendOnline, requestedJobId]);
+
+  // Inject @font-face rules for all local fonts discovered in backend/services/processor/presets/fonts/
+  useEffect(() => {
+    if (availableFonts.length === 0) return;
+    const base = getApiBaseUrl();
+    const css = availableFonts
+      .map(
+        (f) =>
+          `@font-face { font-family: "${f.family}"; src: url("${base}${f.preview_url}"); font-weight: 700; font-display: swap; }`
+      )
+      .join("\n");
+    const styleId = "subpilot-dynamic-fonts";
+    let tag = document.getElementById(styleId) as HTMLStyleElement | null;
+    if (!tag) {
+      tag = document.createElement("style");
+      tag.id = styleId;
+      document.head.appendChild(tag);
+    }
+    tag.textContent = css;
+  }, [availableFonts]);
+
+  // Fetch full job detail (with presigned / local media URLs)
+  useEffect(() => {
+    if (!selectedJobId) return;
+    let cancelled = false;
+    void api
+      .getJob(selectedJobId)
+      .then((detail) => {
+        if (cancelled) return;
+        setJobs((prev) => prev.map((j) => (j.id === detail.id ? detail : j)));
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedJobId]);
+
+  useEffect(() => {
+    if (!selectedJob) return;
+    setSegments(selectedJob.vi_segments_json ? [...selectedJob.vi_segments_json] : []);
+    setSelectedCaption(
+      selectedJob.selected_caption || selectedJob.caption_options_json?.[0] || ""
+    );
+    setHardsubMode(selectedJob.hardsub_mode || "box_overlay");
+
+    const st = selectedJob.subtitle_style || {};
+    setFontName(typeof st.font_name === "string" && st.font_name ? st.font_name : "Be Vietnam Pro");
+    setFontSize(typeof st.font_size === "number" ? st.font_size : 48);
+    setPosX(typeof st.pos_x_pct === "number" ? st.pos_x_pct : 50);
+    setPosY(typeof st.pos_y_pct === "number" ? st.pos_y_pct : 82);
+    setBoxOpacity(typeof st.box_opacity === "number" ? st.box_opacity : 70);
+    setBoxWidthPct(typeof st.box_width_pct === "number" ? st.box_width_pct : 86);
+    setBoxPadding(typeof st.box_padding === "number" ? st.box_padding : 10);
+    setLineHeight(typeof st.line_height === "number" ? st.line_height : 1.4);
+
+    setActiveCueIndex(selectedJob.vi_segments_json?.length ? 0 : -1);
+    setCurrentTime(0);
+    setVideoSource(selectedJob.raw_video_url ? "raw" : "final");
+    setShowSubOverlay(true);
+  }, [selectedJobId, selectedJob?.id]);
+
+  // Measure preview container height so preview fontSize scales accurately to FFmpeg PlayResY
+  useEffect(() => {
+    if (!frameRef.current) return;
+    const observer = new ResizeObserver((entries) => {
+      for (const entry of entries) {
+        if (entry.contentRect.height > 0) {
+          setFrameHeight(entry.contentRect.height);
+        }
+      }
+    });
+    observer.observe(frameRef.current);
+    return () => observer.disconnect();
+  }, [selectedJob?.id, aspectMode, detectedLandscape]);
+
+  // Real-time subtitle lookup synced to video.currentTime
+  const liveCueIndex = useMemo(() => {
+    if (!segments.length) return -1;
+    return segments.findIndex((seg) => currentTime >= seg.start && currentTime <= seg.end);
+  }, [segments, currentTime]);
+
+  useEffect(() => {
+    if (isPlaying || currentTime > 0) {
+      setActiveCueIndex(liveCueIndex);
+    }
+  }, [liveCueIndex, isPlaying, currentTime]);
+
+  const effectiveLandscape =
+    aspectMode === "16:9" ? true : aspectMode === "9:16" ? false : detectedLandscape;
+
+  const playResY = effectiveLandscape ? 1080 : 1920;
+  const previewFontPx = Math.max(10, Math.round((fontSize / playResY) * frameHeight));
+
+  const activeVideoUrl =
+    videoSource === "final"
+      ? selectedJob?.final_video_url || selectedJob?.raw_video_url || undefined
+      : selectedJob?.raw_video_url || selectedJob?.final_video_url || undefined;
+
+  const showingBurnedFinal = videoSource === "final" && Boolean(selectedJob?.final_video_url);
+
+  const activeSubtitleText =
+    activeCueIndex >= 0 && activeCueIndex < segments.length
+      ? segments[activeCueIndex].text
+      : segments[0]?.text || "";
+
+  const maxChars = selectedJob?.target_language === "en" ? 40 : 34;
+
+  const currentSubtitleStyle = (): SubtitleStyle => ({
+    font_name: fontName,
+    font_size: fontSize,
+    pos_x_pct: Number(posX.toFixed(1)),
+    pos_y_pct: Number(posY.toFixed(1)),
+    box_opacity: boxOpacity,
+    box_width_pct: Math.round(boxWidthPct),
+    box_padding: boxPadding,
+    line_height: Number(lineHeight.toFixed(2)),
+  });
+
+  const handleResizePointerDown = (
+    side: "left" | "right",
+    e: React.PointerEvent<HTMLDivElement>
+  ) => {
+    e.preventDefault();
+    e.stopPropagation();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    setResizingSide(side);
+  };
+
+  const handleResizePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!resizingSide || !frameRef.current) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const rect = frameRef.current.getBoundingClientRect();
+    const pointerXPct = ((e.clientX - rect.left) / rect.width) * 100;
+    const halfWidth = Math.abs(pointerXPct - posX);
+    const nextWidth = Math.max(35, Math.min(96, halfWidth * 2));
+    setBoxWidthPct(Math.round(nextWidth));
+  };
+
+  const handleResizePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!resizingSide) return;
+    e.currentTarget.releasePointerCapture(e.pointerId);
+    setResizingSide(null);
+  };
+
+  // Pointer Drag-and-Drop Handlers for Subtitle Overlay
+  const updatePositionFromPointer = (clientX: number, clientY: number) => {
+    if (!frameRef.current) return;
+    const rect = frameRef.current.getBoundingClientRect();
+    const xPct = ((clientX - rect.left) / rect.width) * 100;
+    const yPct = ((clientY - rect.top) / rect.height) * 100;
+    setPosX(Math.max(8, Math.min(92, xPct)));
+    setPosY(Math.max(8, Math.min(92, yPct)));
+  };
+
+  const handleOverlayPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    setIsDragging(true);
+    updatePositionFromPointer(e.clientX, e.clientY);
+  };
+
+  const handleOverlayPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!isDragging) return;
+    e.preventDefault();
+    updatePositionFromPointer(e.clientX, e.clientY);
+  };
+
+  const handleOverlayPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!isDragging) return;
+    e.currentTarget.releasePointerCapture(e.pointerId);
+    setIsDragging(false);
+  };
+
+  const updateSegmentText = (idx: number, text: string) => {
+    setSegments((prev) => prev.map((seg, i) => (i === idx ? { ...seg, text } : seg)));
+  };
+
+  const seekToSegment = (idx: number) => {
+    setActiveCueIndex(idx);
+    const seg = segments[idx];
+    if (seg && videoRef.current) {
+      const targetTime = Math.max(0, seg.start + 0.02);
+      videoRef.current.currentTime = targetTime;
+      setCurrentTime(targetTime);
+    }
+  };
+
+  const showToast = (msg: string) => {
+    setToast(msg);
+    setTimeout(() => setToast(null), 3500);
+  };
+
+  const handleSaveDraft = async () => {
+    if (!selectedJob) return;
+    setSaving(true);
+    setErrorMsg(null);
+    try {
+      const updated = await api.updateJob(selectedJob.id, {
+        vi_segments_json: segments,
+        selected_caption: selectedCaption,
+        hardsub_mode: hardsubMode,
+        subtitle_style: currentSubtitleStyle(),
+      });
+      setJobs((prev) => prev.map((j) => (j.id === updated.id ? updated : j)));
+      showToast(t.review.savedToast);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Failed to save edits");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleApproveRender = async () => {
+    if (!selectedJob) return;
+    setSaving(true);
+    setErrorMsg(null);
+    try {
+      const updated = await api.approveJob(selectedJob.id, {
+        vi_segments_json: segments,
+        selected_caption: selectedCaption,
+        hardsub_mode: hardsubMode,
+        subtitle_style: currentSubtitleStyle(),
+      });
+      setJobs((prev) => prev.map((j) => (j.id === updated.id ? updated : j)));
+      showToast(t.review.approvedToast);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Failed to approve job");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const shouldRenderOverlay =
+    showSubOverlay &&
+    !showingBurnedFinal &&
+    Boolean(activeSubtitleText) &&
+    (isDragging || resizingSide !== null || !isPlaying || liveCueIndex !== -1);
+
+  return (
+    <div className="space-y-6">
+      {/* Header + Job Picker */}
+      <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight text-zinc-900 dark:text-zinc-50">
+            {t.review.title}
+          </h1>
+          <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">{t.review.subtitle}</p>
+        </div>
+
+        <div className="w-full md:w-80">
+          <label className="mb-1 block text-xs font-medium text-zinc-500 dark:text-zinc-400">
+            {t.review.selectJob}
+          </label>
+          <select
+            value={selectedJobId}
+            onChange={(e) => setSelectedJobId(e.target.value)}
+            className="input-field"
+          >
+            {jobs.map((job) => (
+              <option key={job.id} value={job.id}>
+                [{job.status}] {(job.source_title || job.source_url).slice(0, 46)}
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
+
+      {toast && (
+        <div className="flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm font-medium text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-300">
+          <CheckCircle2 className="h-4 w-4 shrink-0" />
+          <span>{toast}</span>
+        </div>
+      )}
+      {errorMsg && (
+        <div className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-2.5 text-sm font-medium text-rose-700 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-300">
+          {errorMsg}
+        </div>
+      )}
+
+      {!selectedJob ? (
+        <div className="surface-card p-12 text-center text-sm text-zinc-500">
+          {t.review.noJobs}
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+          {/* Left: Real-time Video + Draggable Subtitle Preview + Typography Controls */}
+          <div className={effectiveLandscape ? "lg:col-span-6 space-y-3" : "lg:col-span-5 space-y-3"}>
+            <div className="surface-card p-4 space-y-3.5">
+              {/* Top Toolbar */}
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <StatusBadge status={selectedJob.status} />
+                  <span className="font-mono text-[11px] text-zinc-500">
+                    {formatTimestamp(currentTime)}
+                  </span>
+                </div>
+
+                <div className="flex items-center gap-1.5">
+                  <div className="inline-flex rounded-lg border border-zinc-200 bg-zinc-50 p-0.5 text-[11px] font-medium dark:border-zinc-800 dark:bg-zinc-900">
+                    <button
+                      type="button"
+                      onClick={() => setAspectMode("auto")}
+                      className={`rounded px-2 py-0.5 transition ${
+                        aspectMode === "auto"
+                          ? "bg-white text-zinc-900 shadow-subtle dark:bg-zinc-800 dark:text-zinc-100"
+                          : "text-zinc-500"
+                      }`}
+                    >
+                      Auto
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setAspectMode("9:16")}
+                      className={`inline-flex items-center gap-1 rounded px-2 py-0.5 transition ${
+                        aspectMode === "9:16"
+                          ? "bg-white text-zinc-900 shadow-subtle dark:bg-zinc-800 dark:text-zinc-100"
+                          : "text-zinc-500"
+                      }`}
+                    >
+                      <Smartphone className="h-3 w-3" />
+                      9:16
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setAspectMode("16:9")}
+                      className={`inline-flex items-center gap-1 rounded px-2 py-0.5 transition ${
+                        aspectMode === "16:9"
+                          ? "bg-white text-zinc-900 shadow-subtle dark:bg-zinc-800 dark:text-zinc-100"
+                          : "text-zinc-500"
+                      }`}
+                    >
+                      <Monitor className="h-3 w-3" />
+                      16:9
+                    </button>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => setShowSubOverlay((v) => !v)}
+                    title={showSubOverlay ? "Hide subtitle overlay" : "Show subtitle overlay"}
+                    className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-zinc-200 bg-white text-zinc-600 hover:bg-zinc-50 dark:border-zinc-800 dark:bg-[#0F1115] dark:text-zinc-300"
+                  >
+                    {showSubOverlay ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
+                  </button>
+                </div>
+              </div>
+
+              {/* Raw vs Final Rendered Switch */}
+              {selectedJob.raw_video_url && selectedJob.final_video_url && (
+                <div className="grid grid-cols-2 gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setVideoSource("raw");
+                      setShowSubOverlay(true);
+                    }}
+                    className={`rounded-lg border px-2.5 py-1 text-xs font-medium transition ${
+                      videoSource === "raw"
+                        ? "border-indigo-600 bg-indigo-50 text-indigo-700 dark:border-indigo-400 dark:bg-indigo-950/50 dark:text-indigo-200"
+                        : "border-zinc-200 text-zinc-600 dark:border-zinc-800 dark:text-zinc-400"
+                    }`}
+                  >
+                    Raw + Live Sub
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setVideoSource("final");
+                      setShowSubOverlay(false);
+                    }}
+                    className={`rounded-lg border px-2.5 py-1 text-xs font-medium transition ${
+                      videoSource === "final"
+                        ? "border-emerald-600 bg-emerald-50 text-emerald-700 dark:border-emerald-400 dark:bg-emerald-950/50 dark:text-emerald-200"
+                        : "border-zinc-200 text-zinc-600 dark:border-zinc-800 dark:text-zinc-400"
+                    }`}
+                  >
+                    Rendered Final (Burned)
+                  </button>
+                </div>
+              )}
+
+              {/* Video Frame with Draggable Subtitle */}
+              <div
+                ref={frameRef}
+                className={`relative mx-auto select-none overflow-hidden rounded-xl border border-zinc-200 bg-black shadow-card dark:border-zinc-700 ${
+                  effectiveLandscape
+                    ? "aspect-video w-full"
+                    : "aspect-[9/16] w-full max-w-[300px]"
+                }`}
+              >
+                {activeVideoUrl ? (
+                  <video
+                    ref={videoRef}
+                    key={activeVideoUrl}
+                    src={activeVideoUrl}
+                    controls
+                    playsInline
+                    onLoadedMetadata={(e) => {
+                      const v = e.currentTarget;
+                      if (v.videoWidth && v.videoHeight) {
+                        setDetectedLandscape(v.videoWidth > v.videoHeight);
+                      }
+                    }}
+                    onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)}
+                    onSeeked={(e) => setCurrentTime(e.currentTarget.currentTime)}
+                    onPlay={() => setIsPlaying(true)}
+                    onPause={() => setIsPlaying(false)}
+                    className="h-full w-full object-contain bg-black"
+                  />
+                ) : (
+                  <div className="flex h-full w-full flex-col items-center justify-center p-6 text-center text-zinc-400">
+                    <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-full bg-white/10 text-white">
+                      <Play className="h-5 w-5 translate-x-0.5" />
+                    </div>
+                    <p className="text-xs font-medium text-zinc-300 line-clamp-2">
+                      {selectedJob.source_title || selectedJob.source_url}
+                    </p>
+                  </div>
+                )}
+
+                {/* Blur Band Preview (follows dragged Y position) */}
+                {shouldRenderOverlay && hardsubMode === "blur" && (
+                  <div
+                    className="pointer-events-none absolute inset-x-0 h-[14%] bg-black/25 backdrop-blur-md"
+                    style={{ top: `${Math.max(0, Math.min(86, posY - 7))}%` }}
+                  />
+                )}
+
+                {/* Draggable & Resizable Real-Time Subtitle Box */}
+                {shouldRenderOverlay && (
+                  <div
+                    onPointerDown={handleOverlayPointerDown}
+                    onPointerMove={handleOverlayPointerMove}
+                    onPointerUp={handleOverlayPointerUp}
+                    onPointerCancel={handleOverlayPointerUp}
+                    style={{
+                      left: `${posX}%`,
+                      top: `${posY}%`,
+                      width: `${boxWidthPct}%`,
+                      transform: "translate(-50%, -50%)",
+                      touchAction: "none",
+                    }}
+                    title="Kéo giữa để di chuyển · Kéo 2 cạnh trái/phải để đổi độ rộng box"
+                    className={`group absolute z-20 cursor-grab active:cursor-grabbing rounded transition-shadow ${
+                      isDragging || resizingSide
+                        ? "ring-2 ring-indigo-400 ring-offset-1 ring-offset-black/40"
+                        : "hover:ring-1 hover:ring-white/70"
+                    }`}
+                  >
+                    {/* Left Resize Handle */}
+                    <div
+                      onPointerDown={(e) => handleResizePointerDown("left", e)}
+                      onPointerMove={handleResizePointerMove}
+                      onPointerUp={handleResizePointerUp}
+                      onPointerCancel={handleResizePointerUp}
+                      className="absolute -left-1.5 top-1/2 z-30 h-6 w-2.5 -translate-y-1/2 cursor-ew-resize rounded-full bg-white/80 opacity-0 shadow transition group-hover:opacity-100"
+                    />
+                    {/* Right Resize Handle */}
+                    <div
+                      onPointerDown={(e) => handleResizePointerDown("right", e)}
+                      onPointerMove={handleResizePointerMove}
+                      onPointerUp={handleResizePointerUp}
+                      onPointerCancel={handleResizePointerUp}
+                      className="absolute -right-1.5 top-1/2 z-30 h-6 w-2.5 -translate-y-1/2 cursor-ew-resize rounded-full bg-white/80 opacity-0 shadow transition group-hover:opacity-100"
+                    />
+
+                    <div
+                      style={{
+                        fontFamily: `"${fontName}", sans-serif`,
+                        fontSize: `${previewFontPx}px`,
+                        lineHeight: lineHeight,
+                        padding: `${Math.max(3, Math.round(boxPadding * 0.55))}px ${Math.max(6, Math.round(boxPadding * 0.9))}px`,
+                        backgroundColor:
+                          hardsubMode === "box_overlay"
+                            ? `rgba(0, 0, 0, ${boxOpacity / 100})`
+                            : "transparent",
+                      }}
+                      className={`w-full break-words rounded text-center font-bold text-white ${
+                        hardsubMode === "clean"
+                          ? "[text-shadow:0_2px_4px_rgba(0,0,0,0.98),0_0_3px_rgba(0,0,0,1)]"
+                          : hardsubMode === "blur"
+                          ? "[text-shadow:0_1px_3px_rgba(0,0,0,0.95)]"
+                          : ""
+                      }`}
+                    >
+                      {activeSubtitleText}
+                    </div>
+                  </div>
+                )}
+
+                {/* Safe Zone Guide (9:16 vertical mode) */}
+                {!effectiveLandscape && (
+                  <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[15%] border-t border-dashed border-white/20 bg-black/15 px-2 py-1 text-center text-[9px] text-white/55">
+                    TikTok / Reels UI Zone
+                  </div>
+                )}
+              </div>
+
+              {/* Drag Hint + Position Controls */}
+              <div className="rounded-lg border border-zinc-200/80 bg-zinc-50/70 p-3 space-y-3 dark:border-zinc-800 dark:bg-[#0F1115]">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span className="inline-flex items-center gap-1.5 font-medium text-zinc-700 dark:text-zinc-300">
+                    <Move className="h-3.5 w-3.5 text-indigo-600 dark:text-indigo-400" />
+                    X: <span className="font-mono">{posX.toFixed(0)}%</span> · Y:{" "}
+                    <span className="font-mono">{posY.toFixed(0)}%</span>
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setPosX(50)}
+                      className="inline-flex items-center gap-1 rounded border border-zinc-200 bg-white px-2 py-0.5 text-[11px] text-zinc-600 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300"
+                    >
+                      <AlignCenterHorizontal className="h-3 w-3" />
+                      Center X
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPosX(50);
+                        setPosY(effectiveLandscape ? 86 : 82);
+                        setFontName("Be Vietnam Pro");
+                        setFontSize(48);
+                        setBoxOpacity(70);
+                        setBoxWidthPct(86);
+                        setBoxPadding(10);
+                        setLineHeight(1.4);
+                      }}
+                      className="inline-flex items-center gap-1 rounded border border-zinc-200 bg-white px-2 py-0.5 text-[11px] text-zinc-600 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300"
+                    >
+                      <RotateCcw className="h-3 w-3" />
+                      Reset
+                    </button>
+                  </div>
+                </div>
+
+                {/* Font Family Selector (loaded dynamically from presets/fonts/) */}
+                <div className="space-y-1">
+                  <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300">
+                    Font chữ / Font Family
+                  </label>
+                  <select
+                    value={fontName}
+                    onChange={(e) => setFontName(e.target.value)}
+                    className="input-field py-1.5 text-xs"
+                  >
+                    {availableFonts.length > 0 ? (
+                      availableFonts.map((f) => (
+                        <option key={f.family} value={f.family}>
+                          {f.family} ({f.file_count} files)
+                        </option>
+                      ))
+                    ) : (
+                      <>
+                        <option value="Be Vietnam Pro">Be Vietnam Pro</option>
+                        <option value="Montserrat">Montserrat</option>
+                      </>
+                    )}
+                  </select>
+                </div>
+
+                {/* Font Size Slider + Stepper */}
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="inline-flex items-center gap-1.5 font-medium text-zinc-700 dark:text-zinc-300">
+                      <Type className="h-3.5 w-3.5 text-indigo-600 dark:text-indigo-400" />
+                      Cỡ chữ / Font Size
+                    </span>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setFontSize((s) => Math.max(24, s - 2))}
+                        className="inline-flex h-6 w-6 items-center justify-center rounded border border-zinc-200 bg-white text-zinc-600 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200"
+                      >
+                        <Minus className="h-3 w-3" />
+                      </button>
+                      <span className="w-12 text-center font-mono text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+                        {fontSize}px
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setFontSize((s) => Math.min(96, s + 2))}
+                        className="inline-flex h-6 w-6 items-center justify-center rounded border border-zinc-200 bg-white text-zinc-600 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200"
+                      >
+                        <Plus className="h-3 w-3" />
+                      </button>
+                    </div>
+                  </div>
+                  <input
+                    type="range"
+                    min={24}
+                    max={96}
+                    step={2}
+                    value={fontSize}
+                    onChange={(e) => setFontSize(Number(e.target.value))}
+                    className="w-full accent-indigo-600"
+                  />
+                </div>
+
+                {/* Box Width, Padding & Line Spacing */}
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="text-zinc-600 dark:text-zinc-400">
+                        Độ rộng box / Width
+                      </span>
+                      <span className="font-mono text-xs font-medium text-zinc-700 dark:text-zinc-300">
+                        {boxWidthPct}%
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      min={35}
+                      max={96}
+                      step={1}
+                      value={boxWidthPct}
+                      onChange={(e) => setBoxWidthPct(Number(e.target.value))}
+                      className="w-full accent-indigo-600"
+                    />
+                  </div>
+
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="text-zinc-600 dark:text-zinc-400">
+                        Giãn dòng / Line Height
+                      </span>
+                      <span className="font-mono text-xs font-medium text-zinc-700 dark:text-zinc-300">
+                        {lineHeight.toFixed(2)}
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      min={1.15}
+                      max={1.85}
+                      step={0.05}
+                      value={lineHeight}
+                      onChange={(e) => setLineHeight(Number(e.target.value))}
+                      className="w-full accent-indigo-600"
+                    />
+                  </div>
+                </div>
+
+                {/* Box Padding & Opacity (when box_overlay mode) */}
+                {hardsubMode === "box_overlay" && (
+                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                    <div className="space-y-1">
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="text-zinc-600 dark:text-zinc-400">
+                          Đệm lề box / Padding
+                        </span>
+                        <span className="font-mono text-xs font-medium text-zinc-700 dark:text-zinc-300">
+                          {boxPadding}px
+                        </span>
+                      </div>
+                      <input
+                        type="range"
+                        min={4}
+                        max={24}
+                        step={1}
+                        value={boxPadding}
+                        onChange={(e) => setBoxPadding(Number(e.target.value))}
+                        className="w-full accent-indigo-600"
+                      />
+                    </div>
+
+                    <div className="space-y-1">
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="text-zinc-600 dark:text-zinc-400">
+                          Độ đậm nền / Opacity
+                        </span>
+                        <span className="font-mono text-xs font-medium text-zinc-700 dark:text-zinc-300">
+                          {boxOpacity}%
+                        </span>
+                      </div>
+                      <input
+                        type="range"
+                        min={20}
+                        max={100}
+                        step={5}
+                        value={boxOpacity}
+                        onChange={(e) => setBoxOpacity(Number(e.target.value))}
+                        className="w-full accent-indigo-600"
+                      />
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Hardsub Mode Selector */}
+              <div className="grid grid-cols-3 gap-1.5">
+                {(["box_overlay", "blur", "clean"] as HardsubMode[]).map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    onClick={() => setHardsubMode(m)}
+                    className={`rounded-lg border px-2 py-1.5 text-[11px] font-medium transition ${
+                      hardsubMode === m
+                        ? "border-indigo-600 bg-indigo-50 text-indigo-700 dark:border-indigo-400 dark:bg-indigo-950/60 dark:text-indigo-200"
+                        : "border-zinc-200 bg-white text-zinc-600 hover:bg-zinc-50 dark:border-zinc-800 dark:bg-[#0F1115] dark:text-zinc-400"
+                    }`}
+                  >
+                    {t.hardsub[m]}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          {/* Right: Subtitle Cues + 3 AI Caption Options */}
+          <div className={effectiveLandscape ? "lg:col-span-6 space-y-6" : "lg:col-span-7 space-y-6"}>
+            {/* Editable Subtitle Segments */}
+            <div className="surface-card p-5 space-y-4">
+              <div className="flex items-center justify-between">
+                <h2 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+                  {t.review.subtitlesTab} ({segments.length})
+                </h2>
+                <span className="font-mono text-xs text-zinc-500">
+                  {selectedJob.target_language.toUpperCase()} · max {maxChars} {t.review.chars}/line
+                </span>
+              </div>
+
+              <div className="max-h-[340px] space-y-2.5 overflow-y-auto pr-1">
+                {segments.map((seg, idx) => {
+                  const isLong = seg.text.length > maxChars;
+                  const isActive = idx === activeCueIndex;
+                  return (
+                    <div
+                      key={seg.id}
+                      onClick={() => seekToSegment(idx)}
+                      className={`cursor-pointer rounded-lg border p-3 transition ${
+                        isActive
+                          ? "border-indigo-500 bg-indigo-50/50 dark:border-indigo-400/70 dark:bg-indigo-950/25"
+                          : "border-zinc-200/80 bg-zinc-50/40 hover:border-zinc-300 dark:border-zinc-800 dark:bg-[#0F1115]"
+                      }`}
+                    >
+                      <div className="mb-1.5 flex items-center justify-between text-[11px]">
+                        <span className="font-mono font-medium text-zinc-500 dark:text-zinc-400">
+                          #{seg.id} · {formatTimestamp(seg.start)} → {formatTimestamp(seg.end)}
+                        </span>
+                        <span
+                          className={`font-mono ${
+                            isLong ? "text-amber-600 dark:text-amber-400" : "text-zinc-400"
+                          }`}
+                        >
+                          {seg.text.length} {t.review.chars}
+                          {isLong ? ` · ${t.review.overLimit}` : ""}
+                        </span>
+                      </div>
+                      <input
+                        type="text"
+                        value={seg.text}
+                        onFocus={() => seekToSegment(idx)}
+                        onChange={(e) => updateSegmentText(idx, e.target.value)}
+                        className="input-field py-1.5 text-sm"
+                      />
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* 3 AI Caption Options */}
+            <div className="surface-card p-5 space-y-4">
+              <div className="flex items-center gap-2">
+                <Sparkles className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />
+                <h2 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+                  {t.review.captionsTab}
+                </h2>
+              </div>
+
+              {selectedJob.caption_options_json && selectedJob.caption_options_json.length > 0 && (
+                <div className="grid grid-cols-1 gap-2.5">
+                  {selectedJob.caption_options_json.map((cap, idx) => {
+                    const chosen = selectedCaption === cap;
+                    return (
+                      <button
+                        key={idx}
+                        type="button"
+                        onClick={() => setSelectedCaption(cap)}
+                        className={`flex items-start justify-between gap-3 rounded-lg border p-3 text-left text-sm transition ${
+                          chosen
+                            ? "border-indigo-600 bg-indigo-50/60 text-zinc-900 dark:border-indigo-400 dark:bg-indigo-950/40 dark:text-zinc-100"
+                            : "border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50 dark:border-zinc-800 dark:bg-[#0F1115] dark:text-zinc-300 dark:hover:bg-zinc-800/50"
+                        }`}
+                      >
+                        <span className="leading-relaxed">{cap}</span>
+                        {chosen && (
+                          <Check className="h-4 w-4 shrink-0 text-indigo-600 dark:text-indigo-400 mt-0.5" />
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              <div>
+                <label className="mb-1.5 block text-xs font-medium text-zinc-600 dark:text-zinc-400">
+                  {t.review.customCaption}
+                </label>
+                <textarea
+                  rows={3}
+                  value={selectedCaption}
+                  onChange={(e) => setSelectedCaption(e.target.value)}
+                  className="input-field resize-y"
+                />
+              </div>
+
+              {/* Action Bar */}
+              <div className="flex flex-col-reverse gap-2.5 pt-2 border-t border-zinc-100 sm:flex-row sm:justify-end dark:border-zinc-800">
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={() => void handleSaveDraft()}
+                  className="btn-secondary"
+                >
+                  <Save className="h-4 w-4" />
+                  {t.review.saveDraft}
+                </button>
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={() => void handleApproveRender()}
+                  className="btn-primary"
+                >
+                  <CheckCircle2 className="h-4 w-4" />
+                  {t.review.approveRender}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default function ReviewPage() {
+  return (
+    <Suspense fallback={<div className="text-sm text-zinc-500">Loading...</div>}>
+      <ReviewStudioContent />
+    </Suspense>
+  );
+}

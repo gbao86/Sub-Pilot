@@ -92,25 +92,29 @@ def build_ffmpeg_render_command(
     probe: Optional[VideoProbeInfo] = None,
     fonts_dir: Optional[Path] = None,
     ffmpeg_path: Optional[str] = None,
+    blur_y_pct: Optional[float] = None,
 ) -> list[str]:
     """Construct the exact high-retention FFmpeg command (CRF 18, BT.709, preserve FPS & AAC)."""
     ffmpeg_bin = ffmpeg_path or get_settings().ffmpeg_path
     escaped_ass = escape_ffmpeg_filter_path(ass_path)
 
     ass_filter = f"ass='{escaped_ass}'"
-    if fonts_dir and fonts_dir.exists() and any(fonts_dir.glob("*.ttf")):
+    if fonts_dir and fonts_dir.exists() and (
+        any(fonts_dir.rglob("*.ttf")) or any(fonts_dir.rglob("*.otf"))
+    ):
         escaped_fonts = escape_ffmpeg_filter_path(fonts_dir)
         ass_filter = f"ass='{escaped_ass}':fontsdir='{escaped_fonts}'"
 
     cmd: list[str] = [ffmpeg_bin, "-y", "-i", str(input_video)]
 
     if hardsub_mode == "blur":
-        # Blur lower-third subtitle band (bottom 15%-30% safe zone) before burning .ass
-        # Crop band: y = 74% of height, h = 14% of height -> boxblur -> overlay -> burn .ass
+        # Blur subtitle band centered on blur_y_pct (default 81% from top) before burning .ass
+        center_ratio = max(0.07, min(0.93, (blur_y_pct if blur_y_pct is not None else 81.0) / 100.0))
+        band_top = max(0.0, min(0.86, center_ratio - 0.07))
         filter_complex = (
             f"[0:v]split[base][blursrc];"
-            f"[blursrc]crop=iw:ih*0.14:0:ih*0.74,boxblur=16:2[blurred];"
-            f"[base][blurred]overlay=0:H*0.74,{ass_filter}[vout]"
+            f"[blursrc]crop=iw:ih*0.14:0:ih*{band_top:.4f},boxblur=16:2[blurred];"
+            f"[base][blurred]overlay=0:H*{band_top:.4f},{ass_filter}[vout]"
         )
         cmd.extend(["-filter_complex", filter_complex, "-map", "[vout]", "-map", "0:a?"])
     else:
@@ -161,6 +165,7 @@ def render_final_video(
     hardsub_mode: HardsubMode = "box_overlay",
     ffmpeg_path: Optional[str] = None,
     ffprobe_path: Optional[str] = None,
+    blur_y_pct: Optional[float] = None,
 ) -> Path:
     """Burn .ass subtitles into input_video using high-retention FFmpeg settings."""
     input_video = Path(input_video)
@@ -191,6 +196,7 @@ def render_final_video(
         probe=probe,
         fonts_dir=fonts_dir,
         ffmpeg_path=ffmpeg_path,
+        blur_y_pct=blur_y_pct,
     )
 
     logger.info("Rendering final video (%s mode): %s", hardsub_mode, output_video.name)

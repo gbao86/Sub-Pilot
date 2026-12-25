@@ -67,3 +67,40 @@ def decrypt_json(token: str, key: Optional[str] = None) -> Any:
         raise
     except Exception as exc:
         raise CryptoError(f"Failed to decrypt credentials: {exc}") from exc
+
+
+ENC_ENV_PREFIX = "enc:v1:"
+
+
+def is_encrypted_secret(value: Optional[str]) -> bool:
+    """Return True if a string env value is encrypted with `enc:v1:`."""
+    return isinstance(value, str) and value.startswith(ENC_ENV_PREFIX)
+
+
+def encrypt_secret(value: str, key: Optional[str] = None) -> str:
+    """Encrypt a plaintext secret string for storage in `.env` (`enc:v1:...`)."""
+    if is_encrypted_secret(value):
+        return value
+    aes_key = _derive_aes256_key(key)
+    nonce = os.urandom(12)
+    ciphertext = AESGCM(aes_key).encrypt(nonce, value.encode("utf-8"), None)
+    encoded = base64.urlsafe_b64encode(nonce + ciphertext).decode("ascii")
+    return f"{ENC_ENV_PREFIX}{encoded}"
+
+
+def decrypt_secret(value: str, key: Optional[str] = None) -> str:
+    """Decrypt an `enc:v1:...` secret string; returns plaintext values unchanged."""
+    if not is_encrypted_secret(value):
+        return value
+    aes_key = _derive_aes256_key(key)
+    try:
+        raw = base64.urlsafe_b64decode(value[len(ENC_ENV_PREFIX) :].encode("ascii"))
+        if len(raw) <= 12:
+            raise CryptoError("Encrypted env secret is truncated")
+        nonce, ciphertext = raw[:12], raw[12:]
+        plaintext = AESGCM(aes_key).decrypt(nonce, ciphertext, None)
+        return plaintext.decode("utf-8")
+    except CryptoError:
+        raise
+    except Exception as exc:
+        raise CryptoError(f"Failed to decrypt env secret: {exc}") from exc

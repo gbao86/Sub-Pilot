@@ -16,7 +16,7 @@ class TikwmDownloader(BaseDownloader):
     """Extracts watermark-free HD Douyin/TikTok video via TikWM JSON API."""
 
     name = "tikwm"
-    cooldown_seconds = 1.0
+    cooldown_seconds = 20.0
 
     def __init__(self, cooldown_seconds: Optional[float] = None, timeout: float = 25.0) -> None:
         super().__init__(cooldown_seconds=cooldown_seconds)

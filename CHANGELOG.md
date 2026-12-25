@@ -2,6 +2,28 @@
 
 All notable changes to **Sub-Pilot** will be documented in this file.
 
+## [0.0.2] - 2026-12-25
+
+### Added
+- **Milestone 3: Next.js PWA Frontend (`frontend/`)**
+  - Clean Light-first design system with persisted Light / Dark mode toggle (`Be Vietnam Pro` + `JetBrains Mono`).
+  - Global Vietnamese & English (`VI | EN`) i18n (`frontend/messages/vi.json`, `en.json`) in header and Settings.
+  - PWA `manifest.json` with Web Share Target support and responsive Desktop sidebar / Mobile bottom navigation.
+  - 4 live API-connected screens: **Quick Add** (`/`), **Review Studio** (`/review`), **Schedule & Queue** (`/schedule` with 1-click TikTok mode switch), and **Settings** (`/settings`).
+- **Review Studio Pro Subtitle Controls**
+  - Real-time subtitle overlay synced to `<video>` playback (`onTimeUpdate` / click-to-seek) + Raw vs Rendered Final switcher.
+  - Auto-detected & manual `Auto / 9:16 / 16:9` video preview aspect ratio.
+  - Drag-and-drop subtitle positioning (`X% / Y%`), left/right box resize handles (`35%–96%`), font size slider (`24px–96px`), line spacing, padding, and box opacity — synced 1:1 to FFmpeg `.ass` (`{\an5\pos(x,y)}`) and `boxblur` band.
+  - Dynamic font discovery & live `@font-face` serving (`backend/api/routes/fonts.py`) from `backend/services/processor/presets/fonts/` with portable `/usr/share/fonts/custom` fallback on Modal/Docker.
+- **Encrypted `.env` Secret Management**
+  - AES-256-GCM `enc:v1:...` secret encryption/decryption in `backend/core/crypto.py`, transparent auto-decryption in `Settings`, and CLI utility `backend/scripts/env_crypto.py` (`status` / `encrypt` / `decrypt`).
+- **Generic S3-Compatible Storage**
+  - Updated `backend/core/storage.py` and `config.py` to support **Backblaze B2** (10GB free, no credit card), Cloudflare R2, or MinIO via `S3_ENDPOINT_URL`, with automatic local-disk fallback (`/api/media/{path}`) for local development.
+
+### Fixed
+- Upgraded `zsangtao.py` to use the live 2-step `check.php` → `tiktok.php` (`D10` / `T10`) JSON API and direct CDN URL unwrapping, plus `Content-Type` validation and landscape resolution support in `DownloaderManager`.
+- Added `subtitle_style JSONB` column to `supabase/schema.sql` and FastAPI `jobs` update/approve routes.
+
 ## [0.0.1] - 2026-12-25
 
 ### Added

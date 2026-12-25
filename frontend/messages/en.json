@@ -1,0 +1,130 @@
+{
+  "brand": {
+    "name": "Sub-Pilot",
+    "tagline": "Auto-Edit & Multi-Platform Publisher"
+  },
+  "nav": {
+    "quickAdd": "Quick Add",
+    "review": "Review Studio",
+    "schedule": "Schedule",
+    "settings": "Settings"
+  },
+  "common": {
+    "save": "Save Changes",
+    "cancel": "Cancel",
+    "delete": "Delete",
+    "edit": "Edit",
+    "refresh": "Refresh",
+    "loading": "Loading...",
+    "lightMode": "Light Mode",
+    "darkMode": "Dark Mode",
+    "language": "Interface Language",
+    "demoBanner": "Cannot reach Backend API — start the FastAPI server or check the API URL in Settings.",
+    "liveConnected": "Backend Connected",
+    "vi": "Tiếng Việt",
+    "en": "English"
+  },
+  "status": {
+    "QUEUED": "Queued",
+    "DOWNLOADING": "Downloading",
+    "TRANSCRIBING": "Transcribing",
+    "TRANSLATING": "Translating AI",
+    "WAITING_REVIEW": "Waiting Review",
+    "RENDERING": "Rendering",
+    "READY": "Ready",
+    "FAILED": "Failed",
+    "PENDING": "Pending",
+    "PUBLISHING": "Publishing",
+    "PUBLISHED": "Published",
+    "DRAFTED": "Drafted"
+  },
+  "quickAdd": {
+    "title": "Quick Add Douyin Videos",
+    "subtitle": "Paste one or multiple Douyin share links — Chinese share text is automatically stripped.",
+    "singleMode": "Single URL",
+    "batchMode": "Batch Links",
+    "urlPlaceholder": "Paste a Douyin URL or raw share text...\nExample: 8.72 复制打开抖音 https://v.douyin.com/xxxx/",
+    "batchPlaceholder": "One Douyin link per line...\nhttps://v.douyin.com/link1/\nhttps://v.douyin.com/link2/",
+    "channelLabel": "Target Channel",
+    "noChannel": "No channel (default)",
+    "outputLangLabel": "Subtitle & Caption Language",
+    "hardsubLabel": "Original Hardsub Handling",
+    "autoApprove": "Auto-approve & render immediately (skip Review)",
+    "submitSingle": "Start Processing",
+    "submitBatch": "Add Batch to Queue",
+    "submitting": "Submitting...",
+    "recentJobs": "Recent Processing Queue",
+    "emptyJobs": "No video jobs yet. Paste your first Douyin link above!",
+    "openReview": "Open Review",
+    "retry": "Retry",
+    "detectedLinks": "{count} valid link(s) detected"
+  },
+  "hardsub": {
+    "box_overlay": "60% Box Overlay",
+    "blur": "Blur Lower Band",
+    "clean": "Clean Outline"
+  },
+  "review": {
+    "title": "Review Studio",
+    "subtitle": "Fine-tune translated cues, pick an AI caption, and choose hardsub styling before CRF 18 rendering.",
+    "selectJob": "Select Video Job",
+    "noJobs": "No video jobs available for review yet.",
+    "previewTitle": "9:16 Safe Zone Preview",
+    "safeZoneNote": "TikTok / Reels Safe Zone (MarginV 320px)",
+    "subtitlesTab": "Subtitles",
+    "captionsTab": "3 AI Caption Options",
+    "chars": "chars",
+    "overLimit": "Long line, auto-wraps to 2 lines",
+    "customCaption": "Selected Post Caption",
+    "saveDraft": "Save Draft",
+    "approveRender": "Approve & Render Final",
+    "savedToast": "Edits saved!",
+    "approvedToast": "Queued for high-quality CRF 18 render!"
+  },
+  "schedule": {
+    "title": "Schedule & Queue",
+    "subtitle": "Manage Facebook Reels and TikTok publishing (Asia/Ho_Chi_Minh). Switch TikTok mode in 1 click.",
+    "newPost": "Schedule Post",
+    "selectReadyJob": "Ready Video Job",
+    "selectChannel": "Target Channel",
+    "scheduleTime": "Publish Time (VN Time)",
+    "captionLabel": "Caption & Hashtags",
+    "createSchedule": "Schedule Now",
+    "modeDraft": "TikTok API Draft",
+    "modeAuto": "Playwright Auto",
+    "modeFb": "Facebook Reels API",
+    "switchHint": "Click to switch TikTok publish mode",
+    "emptyQueue": "No scheduled posts in the queue yet.",
+    "stats": {
+      "pending": "Pending",
+      "published": "Published",
+      "drafted": "Drafted",
+      "failed": "Failed"
+    }
+  },
+  "settings": {
+    "title": "Settings",
+    "subtitle": "Manage publishing channels, Douyin downloader priority, appearance, and API connectivity.",
+    "tabs": {
+      "channels": "Channels",
+      "providers": "Downloader Providers",
+      "preferences": "Appearance & API"
+    },
+    "addChannel": "Add Channel",
+    "channelName": "Channel Name",
+    "platform": "Platform",
+    "publishMode": "Default Publish Mode",
+    "defaultLang": "Default Output Language",
+    "credentials": "Credentials (OAuth JSON or Cookies JSON)",
+    "proxyUrl": "Proxy URL (optional for Playwright)",
+    "testCookies": "Test Cookies",
+    "providersTitle": "Downloader Provider Priority",
+    "providersDesc": "Automatically falls back to the next active provider on error or <720p quality.",
+    "cooldown": "Cooldown (sec)",
+    "active": "Active",
+    "inactive": "Paused",
+    "appearanceTitle": "Appearance & Language",
+    "apiEndpoint": "Backend API URL",
+    "checkHealth": "Check Connection"
+  }
+}

@@ -17,7 +17,7 @@ class SavetikDownloader(BaseDownloader):
     """Extracts watermark-free Douyin/TikTok video via SaveTik AJAX API."""
 
     name = "savetik"
-    cooldown_seconds = 2.0
+    cooldown_seconds = 20.0
 
     def __init__(self, cooldown_seconds: Optional[float] = None, timeout: float = 25.0) -> None:
         super().__init__(cooldown_seconds=cooldown_seconds)

@@ -166,6 +166,9 @@ def test_fastapi_milestone2_end_to_end_routes(monkeypatch: pytest.MonkeyPatch) -
     dispatched: list[tuple[str, str]] = []
 
     monkeypatch.setenv("ENCRYPTION_KEY", generate_encryption_key())
+    monkeypatch.setenv("SUPABASE_SERVICE_ROLE_KEY", "test-key")
+    monkeypatch.setenv("GROQ_API_KEY", "test-key")
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
     from backend.core.config import get_settings
 
     get_settings.cache_clear()
@@ -258,3 +261,51 @@ def test_fastapi_milestone2_end_to_end_routes(monkeypatch: pytest.MonkeyPatch) -
         app.dependency_overrides.clear()
         set_job_dispatcher(None)
         get_settings.cache_clear()
+
+
+def test_env_secret_encryption_and_settings_auto_decrypt(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from backend.core.config import Settings
+    from backend.core.crypto import decrypt_secret, encrypt_secret, is_encrypted_secret
+    from backend.scripts.env_crypto import decrypt_env_file, encrypt_env_file, env_status
+
+    key = generate_encryption_key()
+    enc = encrypt_secret("gsk_super_secret", key=key)
+    assert is_encrypted_secret(enc)
+    assert "gsk_super_secret" not in enc
+    assert decrypt_secret(enc, key=key) == "gsk_super_secret"
+    assert decrypt_secret("plain_value", key=key) == "plain_value"
+
+    # Settings transparently decrypts enc:v1: fields
+    monkeypatch.setenv("ENCRYPTION_KEY", key)
+    monkeypatch.setenv("GROQ_API_KEY", enc)
+    monkeypatch.setenv("GEMINI_API_KEY", encrypt_secret("AQ.secret_gemini", key=key))
+    s = Settings(_env_file=None)
+    assert s.groq_api_key == "gsk_super_secret"
+    assert s.gemini_api_key == "AQ.secret_gemini"
+
+    # CLI file encrypt/decrypt preserves comments and is idempotent
+    monkeypatch.delenv("ENCRYPTION_KEY", raising=False)
+    env_file = tmp_path / ".env"
+    env_file.write_text(
+        "# Comment\nENCRYPTION_KEY=\nGROQ_API_KEY=gsk_abc\nGEMINI_API_KEY=\n",
+        encoding="utf-8",
+    )
+    count, generated = encrypt_env_file(env_file)
+    assert generated is True
+    assert count == 1
+    st = env_status(env_file)
+    assert st["GROQ_API_KEY"] == "ENCRYPTED (enc:v1)"
+    assert st["GEMINI_API_KEY"] == "EMPTY"
+
+    # Idempotent second run encrypts 0 new keys
+    count2, generated2 = encrypt_env_file(env_file)
+    assert generated2 is False
+    assert count2 == 0
+
+    # Round-trip decrypt restores original plaintext
+    dec_count = decrypt_env_file(env_file)
+    assert dec_count == 1
+    assert "GROQ_API_KEY=gsk_abc" in env_file.read_text(encoding="utf-8")
+

@@ -4,7 +4,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Optional
 
-from pydantic import Field
+from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -24,7 +24,15 @@ class Settings(BaseSettings):
     # Security
     encryption_key: Optional[str] = Field(default=None, alias="ENCRYPTION_KEY")
 
-    # Cloudflare R2
+    # Object Storage (S3-compatible: Backblaze B2 / Cloudflare R2 / MinIO)
+    s3_endpoint_url: Optional[str] = Field(default=None, alias="S3_ENDPOINT_URL")
+    s3_region: str = Field(default="auto", alias="S3_REGION")
+    s3_access_key_id: Optional[str] = Field(default=None, alias="S3_ACCESS_KEY_ID")
+    s3_secret_access_key: Optional[str] = Field(default=None, alias="S3_SECRET_ACCESS_KEY")
+    s3_bucket_name: Optional[str] = Field(default=None, alias="S3_BUCKET_NAME")
+    s3_public_base_url: Optional[str] = Field(default=None, alias="S3_PUBLIC_BASE_URL")
+
+    # Legacy Cloudflare R2 aliases (still supported)
     r2_account_id: Optional[str] = Field(default=None, alias="R2_ACCOUNT_ID")
     r2_access_key_id: Optional[str] = Field(default=None, alias="R2_ACCESS_KEY_ID")
     r2_secret_access_key: Optional[str] = Field(default=None, alias="R2_SECRET_ACCESS_KEY")
@@ -65,14 +73,46 @@ class Settings(BaseSettings):
     telegram_bot_token: Optional[str] = Field(default=None, alias="TELEGRAM_BOT_TOKEN")
     telegram_chat_id: Optional[str] = Field(default=None, alias="TELEGRAM_CHAT_ID")
 
-    # Paths
+    @model_validator(mode="after")
+    def _decrypt_encrypted_secrets(self) -> "Settings":
+        """Transparently decrypt any `enc:v1:...` secret fields using ENCRYPTION_KEY."""
+        from backend.core.crypto import decrypt_secret, is_encrypted_secret
+
+        secret_fields = (
+            "supabase_service_role_key",
+            "s3_access_key_id",
+            "s3_secret_access_key",
+            "r2_access_key_id",
+            "r2_secret_access_key",
+            "groq_api_key",
+            "gemini_api_key",
+            "tiktok_client_secret",
+            "telegram_bot_token",
+        )
+        for field_name in secret_fields:
+            val = getattr(self, field_name, None)
+            if is_encrypted_secret(val):
+                setattr(self, field_name, decrypt_secret(val, key=self.encryption_key))
+        return self
+
+    # Paths (relative to package root; falls back to /usr/share/fonts/custom on Modal/Docker)
+    custom_fonts_dir: Optional[str] = Field(default=None, alias="FONTS_DIR")
+
     @property
     def presets_dir(self) -> Path:
         return Path(__file__).resolve().parent.parent / "services" / "processor" / "presets"
 
     @property
     def fonts_dir(self) -> Path:
-        return self.presets_dir / "fonts"
+        if self.custom_fonts_dir:
+            return Path(self.custom_fonts_dir)
+        local_fonts = self.presets_dir / "fonts"
+        if local_fonts.exists() and (any(local_fonts.rglob("*.ttf")) or any(local_fonts.rglob("*.otf"))):
+            return local_fonts
+        container_fonts = Path("/usr/share/fonts/custom")
+        if container_fonts.exists():
+            return container_fonts
+        return local_fonts
 
     @staticmethod
     def build_model_chain(primary: str, fallbacks_csv: str, max_fallbacks: int = 5) -> list[str]:

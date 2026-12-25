@@ -145,7 +145,7 @@ class DownloaderManager:
                         height,
                         candidate_path.name,
                     )
-                    if height >= min_height:
+                    if max(width, height) >= min_height:
                         candidate_path.replace(output_path)
                         if best_fallback and best_fallback[0].exists() and best_fallback[0] != output_path:
                             best_fallback[0].unlink(missing_ok=True)
@@ -188,17 +188,21 @@ class DownloaderManager:
 
     @staticmethod
     def _stream_to_file(media_url: str, dest: Path, timeout: float = 120.0) -> None:
+        referer = "https://zsangtao.com/douyin/" if "zsangtao.com" in media_url else "https://www.douyin.com/"
         headers = {
             "User-Agent": (
                 "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
                 "AppleWebKit/537.36 (KHTML, like Gecko) "
                 "Chrome/124.0.0.0 Safari/537.36"
             ),
-            "Referer": "https://www.douyin.com/",
+            "Referer": referer,
         }
         with httpx.Client(timeout=timeout, follow_redirects=True) as client:
             with client.stream("GET", media_url, headers=headers) as resp:
                 resp.raise_for_status()
+                ctype = (resp.headers.get("content-type") or "").lower()
+                if "text/html" in ctype or "application/json" in ctype:
+                    raise DownloaderError(f"Expected MP4 media stream, got {ctype} from {media_url}")
                 with dest.open("wb") as fp:
                     for chunk in resp.iter_bytes(chunk_size=65536):
                         if chunk:

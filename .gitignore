@@ -30,5 +30,11 @@ Thumbs.db
 .vscode/
 .idea/
 
+# Frontend (Next.js)
+frontend/node_modules/
+frontend/.next/
+frontend/out/
+*.tsbuildinfo
+
 # Private Design Docs
 system_design_douyin_auto_edit_multi_platform_publisher.md

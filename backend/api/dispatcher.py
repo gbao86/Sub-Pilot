@@ -19,6 +19,13 @@ def set_job_dispatcher(dispatcher: Optional[JobDispatcherFn]) -> None:
     _custom_dispatcher = dispatcher
 
 
+def _safe_run_job_stage(job_id: str, stage: str) -> None:
+    try:
+        execute_job_stage(job_id, stage)
+    except Exception as exc:
+        logger.error("Background job %s stage '%s' ended with error: %s", job_id, stage, exc)
+
+
 def dispatch_job_stage(
     job_id: str,
     stage: str,
@@ -32,7 +39,7 @@ def dispatch_job_stage(
 
     if background_tasks is not None:
         logger.info("Dispatching job %s stage '%s' via FastAPI BackgroundTasks", job_id, stage)
-        background_tasks.add_task(execute_job_stage, job_id, stage)
+        background_tasks.add_task(_safe_run_job_stage, job_id, stage)
         return
 
     logger.info("Running job %s stage '%s' inline", job_id, stage)

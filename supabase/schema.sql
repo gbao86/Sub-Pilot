@@ -50,6 +50,7 @@ CREATE TABLE IF NOT EXISTS video_jobs (
     caption_options_json JSONB,          -- 3 AI-generated caption + hashtag options
     selected_caption TEXT,
     hardsub_mode TEXT DEFAULT 'box_overlay' CHECK (hardsub_mode IN ('box_overlay', 'blur', 'clean')),
+    subtitle_style JSONB DEFAULT '{}'::jsonb, -- {font_size, pos_x_pct, pos_y_pct, box_opacity}
     auto_approve BOOLEAN DEFAULT FALSE,
     error_message TEXT,
     created_at TIMESTAMPTZ DEFAULT NOW(),
