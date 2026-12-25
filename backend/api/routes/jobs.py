@@ -1,0 +1,208 @@
+"""Video job endpoints: Quick Add (single/batch), Review Studio edit, approve & render."""
+
+from typing import Any, Literal, Optional
+
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
+from pydantic import BaseModel, Field
+
+from backend.api.dispatcher import dispatch_job_stage
+from backend.core.database import Database, get_db
+from backend.core.storage import R2Storage, StorageError
+from backend.services.downloaders.manager import sanitize_url
+
+router = APIRouter(prefix="/jobs", tags=["jobs"])
+
+HardsubMode = Literal["box_overlay", "blur", "clean"]
+TargetLanguage = Literal["vi", "en"]
+
+
+class JobCreateRequest(BaseModel):
+    source_url: str = Field(..., min_length=5)
+    channel_id: Optional[str] = None
+    target_language: Optional[TargetLanguage] = None
+    hardsub_mode: HardsubMode = "box_overlay"
+    auto_approve: bool = False
+
+
+class JobBatchCreateRequest(BaseModel):
+    source_urls: list[str] = Field(..., min_length=1, max_length=50)
+    channel_id: Optional[str] = None
+    target_language: Optional[TargetLanguage] = None
+    hardsub_mode: HardsubMode = "box_overlay"
+    auto_approve: bool = False
+
+
+class JobUpdateRequest(BaseModel):
+    vi_segments_json: Optional[list[dict[str, Any]]] = None
+    selected_caption: Optional[str] = None
+    hardsub_mode: Optional[HardsubMode] = None
+    target_language: Optional[TargetLanguage] = None
+
+
+class JobApproveRequest(BaseModel):
+    vi_segments_json: Optional[list[dict[str, Any]]] = None
+    selected_caption: Optional[str] = None
+    hardsub_mode: Optional[HardsubMode] = None
+
+
+def _attach_media_urls(job: dict[str, Any]) -> dict[str, Any]:
+    """Attach presigned R2 preview URLs if R2 is configured."""
+    enriched = dict(job)
+    try:
+        storage = R2Storage()
+        if job.get("raw_video_r2_key"):
+            enriched["raw_video_url"] = storage.get_presigned_url(job["raw_video_r2_key"])
+        if job.get("final_video_r2_key"):
+            enriched["final_video_url"] = storage.get_presigned_url(job["final_video_r2_key"])
+    except StorageError:
+        pass
+    return enriched
+
+
+def _resolve_target_language(
+    requested: Optional[TargetLanguage],
+    channel_id: Optional[str],
+    db: Database,
+) -> TargetLanguage:
+    if requested:
+        return requested
+    if channel_id:
+        channel = db.get_channel(channel_id)
+        if channel and channel.get("target_language") in ("vi", "en"):
+            return channel["target_language"]
+    return "vi"
+
+
+@router.get("")
+def list_jobs(
+    status: Optional[str] = Query(default=None),
+    limit: int = Query(default=50, ge=1, le=200),
+    db: Database = Depends(get_db),
+) -> list[dict[str, Any]]:
+    return db.list_jobs(status=status, limit=limit)
+
+
+@router.get("/{job_id}")
+def get_job(job_id: str, db: Database = Depends(get_db)) -> dict[str, Any]:
+    job = db.get_job(job_id)
+    if not job:
+        raise HTTPException(status_code=404, detail="Job not found")
+    return _attach_media_urls(job)
+
+
+@router.post("", status_code=201)
+def create_job(
+    payload: JobCreateRequest,
+    background_tasks: BackgroundTasks,
+    db: Database = Depends(get_db),
+) -> dict[str, Any]:
+    try:
+        clean_url = sanitize_url(payload.source_url)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    target_lang = _resolve_target_language(payload.target_language, payload.channel_id, db)
+    created = db.create_job(
+        {
+            "source_url": clean_url,
+            "channel_id": payload.channel_id,
+            "target_language": target_lang,
+            "hardsub_mode": payload.hardsub_mode,
+            "auto_approve": payload.auto_approve,
+            "status": "QUEUED",
+        }
+    )
+    dispatch_job_stage(str(created["id"]), "ingest_and_translate", background_tasks=background_tasks)
+    return created
+
+
+@router.post("/batch", status_code=201)
+def create_jobs_batch(
+    payload: JobBatchCreateRequest,
+    background_tasks: BackgroundTasks,
+    db: Database = Depends(get_db),
+) -> dict[str, Any]:
+    target_lang = _resolve_target_language(payload.target_language, payload.channel_id, db)
+    created_jobs: list[dict[str, Any]] = []
+    skipped: list[dict[str, str]] = []
+
+    for raw_url in payload.source_urls:
+        try:
+            clean_url = sanitize_url(raw_url)
+        except ValueError as exc:
+            skipped.append({"input": raw_url, "reason": str(exc)})
+            continue
+
+        job = db.create_job(
+            {
+                "source_url": clean_url,
+                "channel_id": payload.channel_id,
+                "target_language": target_lang,
+                "hardsub_mode": payload.hardsub_mode,
+                "auto_approve": payload.auto_approve,
+                "status": "QUEUED",
+            }
+        )
+        dispatch_job_stage(str(job["id"]), "ingest_and_translate", background_tasks=background_tasks)
+        created_jobs.append(job)
+
+    return {"created": created_jobs, "skipped": skipped}
+
+
+@router.patch("/{job_id}")
+def update_job(
+    job_id: str,
+    payload: JobUpdateRequest,
+    db: Database = Depends(get_db),
+) -> dict[str, Any]:
+    updates = payload.model_dump(exclude_none=True)
+    if not updates:
+        raise HTTPException(status_code=400, detail="No fields provided for update")
+
+    updated = db.update_job(job_id, updates)
+    if not updated:
+        raise HTTPException(status_code=404, detail="Job not found")
+    return updated
+
+
+@router.post("/{job_id}/approve")
+def approve_and_render_job(
+    job_id: str,
+    payload: JobApproveRequest,
+    background_tasks: BackgroundTasks,
+    db: Database = Depends(get_db),
+) -> dict[str, Any]:
+    job = db.get_job(job_id)
+    if not job:
+        raise HTTPException(status_code=404, detail="Job not found")
+
+    updates = payload.model_dump(exclude_none=True)
+    updates["status"] = "RENDERING"
+    updates["error_message"] = None
+    updated = db.update_job(job_id, updates) or job
+
+    dispatch_job_stage(job_id, "render_final", background_tasks=background_tasks)
+    return updated
+
+
+@router.post("/{job_id}/retry")
+def retry_job(
+    job_id: str,
+    background_tasks: BackgroundTasks,
+    db: Database = Depends(get_db),
+) -> dict[str, Any]:
+    job = db.get_job(job_id)
+    if not job:
+        raise HTTPException(status_code=404, detail="Job not found")
+
+    stage = "render_final" if job.get("raw_video_r2_key") and job.get("vi_segments_json") else "ingest_and_translate"
+    updated = db.update_job(job_id, {"status": "QUEUED", "error_message": None}) or job
+    dispatch_job_stage(job_id, stage, background_tasks=background_tasks)
+    return updated
+
+
+@router.delete("/{job_id}", status_code=204)
+def delete_job(job_id: str, db: Database = Depends(get_db)) -> None:
+    deleted = db.delete_job(job_id)
+    if not deleted:
+        raise HTTPException(status_code=404, detail="Job not found")

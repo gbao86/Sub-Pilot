@@ -1,0 +1,173 @@
+"""Supabase PostgreSQL database client and typed repository helpers."""
+
+from datetime import datetime, timezone
+from functools import lru_cache
+import logging
+from typing import Any, Optional
+
+from backend.core.config import get_settings
+
+logger = logging.getLogger(__name__)
+
+
+class DatabaseError(RuntimeError):
+    """Raised when a Supabase database operation fails."""
+
+
+class Database:
+    """Thin repository wrapper over the Supabase Python client."""
+
+    def __init__(
+        self,
+        url: Optional[str] = None,
+        service_role_key: Optional[str] = None,
+        client: Optional[Any] = None,
+    ) -> None:
+        settings = get_settings()
+        self.url = url or settings.supabase_url
+        self.service_role_key = service_role_key or settings.supabase_service_role_key
+        self._client = client
+
+    @property
+    def client(self) -> Any:
+        if self._client is None:
+            if not self.url or not self.service_role_key:
+                raise DatabaseError(
+                    "SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY must be configured"
+                )
+            try:
+                from supabase import create_client
+            except ImportError as exc:
+                raise DatabaseError("supabase package is not installed") from exc
+            self._client = create_client(self.url, self.service_role_key)
+        return self._client
+
+    # --- Channels ---
+
+    def list_channels(self, active_only: bool = False) -> list[dict[str, Any]]:
+        query = self.client.table("channels").select("*").order("created_at", desc=True)
+        if active_only:
+            query = query.eq("is_active", True)
+        res = query.execute()
+        return list(res.data or [])
+
+    def get_channel(self, channel_id: str) -> Optional[dict[str, Any]]:
+        res = self.client.table("channels").select("*").eq("id", channel_id).limit(1).execute()
+        rows = res.data or []
+        return rows[0] if rows else None
+
+    def create_channel(self, data: dict[str, Any]) -> dict[str, Any]:
+        res = self.client.table("channels").insert(data).execute()
+        return res.data[0]
+
+    def update_channel(self, channel_id: str, updates: dict[str, Any]) -> Optional[dict[str, Any]]:
+        res = self.client.table("channels").update(updates).eq("id", channel_id).execute()
+        rows = res.data or []
+        return rows[0] if rows else None
+
+    def delete_channel(self, channel_id: str) -> bool:
+        res = self.client.table("channels").delete().eq("id", channel_id).execute()
+        return bool(res.data)
+
+    # --- Downloader Providers ---
+
+    def list_providers(self) -> list[dict[str, Any]]:
+        res = (
+            self.client.table("downloader_providers")
+            .select("*")
+            .order("priority", desc=False)
+            .execute()
+        )
+        return list(res.data or [])
+
+    def update_provider(self, provider_id: str, updates: dict[str, Any]) -> Optional[dict[str, Any]]:
+        res = (
+            self.client.table("downloader_providers")
+            .update(updates)
+            .eq("id", provider_id)
+            .execute()
+        )
+        rows = res.data or []
+        return rows[0] if rows else None
+
+    # --- Video Jobs ---
+
+    def list_jobs(self, status: Optional[str] = None, limit: int = 50) -> list[dict[str, Any]]:
+        query = (
+            self.client.table("video_jobs")
+            .select("*")
+            .order("created_at", desc=True)
+            .limit(limit)
+        )
+        if status:
+            query = query.eq("status", status)
+        res = query.execute()
+        return list(res.data or [])
+
+    def get_job(self, job_id: str) -> Optional[dict[str, Any]]:
+        res = self.client.table("video_jobs").select("*").eq("id", job_id).limit(1).execute()
+        rows = res.data or []
+        return rows[0] if rows else None
+
+    def create_job(self, data: dict[str, Any]) -> dict[str, Any]:
+        res = self.client.table("video_jobs").insert(data).execute()
+        return res.data[0]
+
+    def update_job(self, job_id: str, updates: dict[str, Any]) -> Optional[dict[str, Any]]:
+        res = self.client.table("video_jobs").update(updates).eq("id", job_id).execute()
+        rows = res.data or []
+        return rows[0] if rows else None
+
+    def delete_job(self, job_id: str) -> bool:
+        res = self.client.table("video_jobs").delete().eq("id", job_id).execute()
+        return bool(res.data)
+
+    # --- Scheduled Posts ---
+
+    def list_scheduled_posts(self, status: Optional[str] = None, limit: int = 100) -> list[dict[str, Any]]:
+        query = (
+            self.client.table("scheduled_posts")
+            .select("*")
+            .order("scheduled_at", desc=False)
+            .limit(limit)
+        )
+        if status:
+            query = query.eq("status", status)
+        res = query.execute()
+        return list(res.data or [])
+
+    def get_due_scheduled_posts(self, now_iso: Optional[str] = None) -> list[dict[str, Any]]:
+        ts = now_iso or datetime.now(timezone.utc).isoformat()
+        res = (
+            self.client.table("scheduled_posts")
+            .select("*")
+            .eq("status", "PENDING")
+            .lte("scheduled_at", ts)
+            .order("scheduled_at", desc=False)
+            .execute()
+        )
+        return list(res.data or [])
+
+    def get_scheduled_post(self, post_id: str) -> Optional[dict[str, Any]]:
+        res = self.client.table("scheduled_posts").select("*").eq("id", post_id).limit(1).execute()
+        rows = res.data or []
+        return rows[0] if rows else None
+
+    def create_scheduled_post(self, data: dict[str, Any]) -> dict[str, Any]:
+        res = self.client.table("scheduled_posts").insert(data).execute()
+        return res.data[0]
+
+    def update_scheduled_post(self, post_id: str, updates: dict[str, Any]) -> Optional[dict[str, Any]]:
+        res = self.client.table("scheduled_posts").update(updates).eq("id", post_id).execute()
+        rows = res.data or []
+        return rows[0] if rows else None
+
+    def delete_scheduled_post(self, post_id: str) -> bool:
+        res = self.client.table("scheduled_posts").delete().eq("id", post_id).execute()
+        return bool(res.data)
+
+
+@lru_cache(maxsize=1)
+def get_db() -> Database:
+    """Return cached Database singleton."""
+    return Database()

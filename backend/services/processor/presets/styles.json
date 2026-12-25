@@ -1,0 +1,44 @@
+{
+  "default": {
+    "font_name": "Be Vietnam Pro",
+    "font_size": 58,
+    "bold": true,
+    "primary_color": "&H00FFFFFF",
+    "outline_color": "&H00000000",
+    "back_color_box": "&H99000000",
+    "back_color_shadow": "&H80000000",
+    "margin_v": 320,
+    "margin_l": 80,
+    "margin_r": 80,
+    "alignment": 2,
+    "max_chars": {
+      "vi": 34,
+      "en": 40
+    },
+    "tone_prompt": {
+      "vi": "Dịch tự nhiên, ngắn gọn, bắt tai theo phong cách video ngắn TikTok/Reels Việt Nam. Giữ đúng ngữ cảnh và cảm xúc gốc.",
+      "en": "Translate naturally, concisely, and punchily for short-form TikTok/Reels audiences. Preserve the original tone and emotion."
+    }
+  },
+  "review_story": {
+    "font_name": "Be Vietnam Pro",
+    "font_size": 56,
+    "bold": true,
+    "primary_color": "&H00FFFFFF",
+    "outline_color": "&H00000000",
+    "back_color_box": "&H99000000",
+    "back_color_shadow": "&H80000000",
+    "margin_v": 340,
+    "margin_l": 80,
+    "margin_r": 80,
+    "alignment": 2,
+    "max_chars": {
+      "vi": 34,
+      "en": 40
+    },
+    "tone_prompt": {
+      "vi": "Phong cách kể chuyện/review hấp dẫn, tạo tò mò, không spoil đoạn kết trong caption.",
+      "en": "Engaging storytelling/review tone that builds curiosity without spoiling the ending in captions."
+    }
+  }
+}

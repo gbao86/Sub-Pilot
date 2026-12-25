@@ -1,0 +1,324 @@
+"""Unit tests verifying Milestone 1 core pipeline requirements."""
+
+from pathlib import Path
+from typing import Any, Optional
+import pytest
+
+from backend.services.downloaders.base import BaseDownloader, DownloaderError, VideoInfo
+from backend.services.downloaders.manager import DownloaderManager, sanitize_url
+from backend.services.downloaders.providers.zsangtao import ZsangtaoDownloader
+from backend.services.processor.editor import (
+    VideoProbeInfo,
+    build_ffmpeg_render_command,
+    escape_ffmpeg_filter_path,
+)
+from backend.services.processor.subtitle import generate_ass_subtitles, wrap_subtitle_text
+from backend.services.processor.translator import (
+    BaseTranslator,
+    TargetLanguage,
+    TranslationError,
+    TranslationResult,
+    TranslatorManager,
+    build_translation_prompt,
+    remap_translations_1to1,
+)
+
+
+def test_modal_isolation_principle() -> None:
+    """CRITICAL: backend/services/ and backend/core/ must NEVER import modal."""
+    backend_root = Path(__file__).resolve().parent.parent
+    for folder in (backend_root / "core", backend_root / "services"):
+        for py_file in folder.rglob("*.py"):
+            content = py_file.read_text(encoding="utf-8")
+            assert "import modal" not in content, f"Forbidden modal import in {py_file}"
+            assert "from modal" not in content, f"Forbidden modal import in {py_file}"
+
+
+def test_url_sanitizer_strips_chinese_share_text() -> None:
+    raw = "8.72 复制打开抖音，看看【测试账号】的作品 https://v.douyin.com/iRNBho6u/ 复制此链接，打开Dou音搜索！"
+    assert sanitize_url(raw) == "https://v.douyin.com/iRNBho6u/"
+
+    raw_punct = "Check this out (https://www.douyin.com/video/7321000000000000000)。"
+    assert sanitize_url(raw_punct) == "https://www.douyin.com/video/7321000000000000000"
+
+    with pytest.raises(ValueError):
+        sanitize_url("không có link nào ở đây")
+
+
+def test_downloader_manager_fallback_chain() -> None:
+    class FailingProvider(BaseDownloader):
+        name = "failing"
+
+        def extract(self, url: str) -> VideoInfo:
+            raise DownloaderError("simulated outage")
+
+    class WorkingProvider(BaseDownloader):
+        name = "working"
+
+        def extract(self, url: str) -> VideoInfo:
+            return VideoInfo(
+                video_url="https://cdn.example.com/hd.mp4",
+                title="Test Douyin",
+                provider=self.name,
+            )
+
+    manager = DownloaderManager(providers=[FailingProvider(), WorkingProvider()])
+    info = manager.extract("分享视频 https://v.douyin.com/abc123/")
+    assert info.provider == "working"
+    assert info.video_url == "https://cdn.example.com/hd.mp4"
+
+
+def test_zsangtao_html_parser_prefers_hd_mp4() -> None:
+    html = """
+    <html>
+      <body>
+        <h2 class="title">搞笑日常</h2>
+        <a href="https://cdn.example.com/audio.mp3">Tải nhạc MP3</a>
+        <a href="https://cdn.example.com/sd.mp4">Download MP4</a>
+        <a href="https://cdn.example.com/hd1080.mp4">Download Video HD (Không Logo)</a>
+      </body>
+    </html>
+    """
+    dl = ZsangtaoDownloader(cooldown_seconds=0)
+    info = dl._parse_html_links(html)
+    assert info.video_url == "https://cdn.example.com/hd1080.mp4"
+    assert info.audio_url == "https://cdn.example.com/audio.mp3"
+    assert info.title == "搞笑日常"
+
+
+def test_remap_translations_zero_timestamp_drift() -> None:
+    original = [
+        {"id": 1, "start": 0.12, "end": 2.45, "text": "你好"},
+        {"id": 2, "start": 2.50, "end": 5.00, "text": "欢迎来到我的频道"},
+    ]
+    translated = [
+        {"id": 2, "text": "Chào mừng đến với kênh của mình"},
+        {"id": 1, "text": "Xin chào"},
+    ]
+    remapped = remap_translations_1to1(original, translated)
+    assert remapped == [
+        {"id": 1, "start": 0.12, "end": 2.45, "text": "Xin chào"},
+        {"id": 2, "start": 2.50, "end": 5.00, "text": "Chào mừng đến với kênh của mình"},
+    ]
+
+    with pytest.raises(TranslationError):
+        remap_translations_1to1(original, [{"id": 1, "text": "Missing id 2"}])
+
+
+def test_translation_prompt_supports_vi_and_en() -> None:
+    segs = [{"id": 1, "text": "你好世界"}]
+    prompt_vi = build_translation_prompt(segs, "Title", target_language="vi")
+    prompt_en = build_translation_prompt(segs, "Title", target_language="en")
+    assert "Vietnamese" in prompt_vi
+    assert "English" in prompt_en
+
+
+def test_translator_manager_falls_back_on_quota_error() -> None:
+    class FailingGemini(BaseTranslator):
+        name = "gemini"
+
+        def translate_and_caption(
+            self,
+            segments: list[dict[str, Any]],
+            source_title: str = "",
+            target_language: TargetLanguage = "vi",
+            tone_prompt: Optional[str] = None,
+        ) -> TranslationResult:
+            raise TranslationError("429 RESOURCE_EXHAUSTED")
+
+    class WorkingGroq(BaseTranslator):
+        name = "groq_llm"
+
+        def translate_and_caption(
+            self,
+            segments: list[dict[str, Any]],
+            source_title: str = "",
+            target_language: TargetLanguage = "vi",
+            tone_prompt: Optional[str] = None,
+        ) -> TranslationResult:
+            return TranslationResult(
+                segments=[{**segments[0], "text": "Xin chào"}],
+                caption_options=["Cap 1 #fyp", "Cap 2 #viral", "Cap 3 #reels"],
+                provider=self.name,
+                target_language=target_language,
+            )
+
+    mgr = TranslatorManager(translators=[FailingGemini(), WorkingGroq()])
+    res = mgr.translate_and_caption(
+        [{"id": 1, "start": 0.0, "end": 1.5, "text": "你好"}],
+        target_language="vi",
+    )
+    assert res.provider == "groq_llm"
+    assert len(res.caption_options) == 3
+
+
+def test_subtitle_wrapping_and_ass_generation(tmp_path: Path) -> None:
+    vi_text = "Đây là một câu phụ đề tiếng Việt khá dài để kiểm tra tự động xuống dòng hợp lý"
+    wrapped_vi = wrap_subtitle_text(vi_text, target_language="vi")
+    assert r"\N" in wrapped_vi
+    assert len(wrapped_vi.split(r"\N")) <= 2
+
+    en_short = "This English subtitle fits under 40 chars"
+    wrapped_en = wrap_subtitle_text(en_short, target_language="en")
+    assert len(wrapped_en.split(r"\N")) <= 2
+
+    ass_box = generate_ass_subtitles(
+        segments=[{"id": 1, "start": 0.5, "end": 3.0, "text": "Xin chào các bạn!"}],
+        output_ass_path=tmp_path / "box.ass",
+        hardsub_mode="box_overlay",
+        target_language="vi",
+    )
+    content = ass_box.read_text(encoding="utf-8")
+    assert "PlayResX: 1080" in content
+    assert "PlayResY: 1920" in content
+    assert ",320," in content  # MarginV=320 Safe Zone
+    assert ",3," in content  # BorderStyle=3 for box_overlay
+
+
+def test_ffmpeg_render_command_flags_and_modes(tmp_path: Path) -> None:
+    inp = tmp_path / "in.mp4"
+    ass = tmp_path / "sub.ass"
+    out = tmp_path / "final.mp4"
+
+    # AAC audio -> copy; box_overlay -> -vf ass=...
+    cmd_aac = build_ffmpeg_render_command(
+        input_video=inp,
+        ass_path=ass,
+        output_video=out,
+        hardsub_mode="box_overlay",
+        probe=VideoProbeInfo(width=1080, height=1920, fps=60.0, audio_codec="aac"),
+    )
+    assert "-crf" in cmd_aac and cmd_aac[cmd_aac.index("-crf") + 1] == "18"
+    assert "-color_primaries" in cmd_aac and "bt709" in cmd_aac
+    assert "-r" not in cmd_aac  # Must NOT force -r 30
+    assert "-c:a" in cmd_aac and cmd_aac[cmd_aac.index("-c:a") + 1] == "copy"
+
+    # Non-AAC audio + blur mode -> re-encode AAC 192k + filter_complex boxblur
+    cmd_blur = build_ffmpeg_render_command(
+        input_video=inp,
+        ass_path=ass,
+        output_video=out,
+        hardsub_mode="blur",
+        probe=VideoProbeInfo(width=1080, height=1920, fps=30.0, audio_codec="mp3"),
+    )
+    assert "-filter_complex" in cmd_blur
+    fc = cmd_blur[cmd_blur.index("-filter_complex") + 1]
+    assert "boxblur=" in fc
+    assert cmd_blur[cmd_blur.index("-c:a") + 1] == "aac"
+
+    escaped = escape_ffmpeg_filter_path(ass)
+    assert "\\" not in escaped.replace(r"\:", "").replace(r"\'", "")
+
+
+def test_cli_arg_parsing() -> None:
+    from backend.test_pipeline import parse_args
+
+    args = parse_args(["https://v.douyin.com/abc/", "--lang", "en", "--hardsub", "blur"])
+    assert args.url == "https://v.douyin.com/abc/"
+    assert args.lang == "en"
+    assert args.hardsub == "blur"
+
+
+def test_model_chain_caps_at_5_backup_models() -> None:
+    from backend.core.config import Settings
+
+    chain = Settings.build_model_chain(
+        "primary-model",
+        "primary-model, b1, b2, b3, b4, b5, b6, b7",
+        max_fallbacks=5,
+    )
+    assert chain == ["primary-model", "b1", "b2", "b3", "b4", "b5"]
+    assert len(chain) == 6  # 1 primary + max 5 backup models
+
+
+def test_gemini_translator_falls_back_across_backup_models() -> None:
+    from backend.services.processor.translator import (
+        GeminiTranslator,
+        _TranslatedLineSchema,
+        _TranslationPayloadSchema,
+    )
+
+    attempted: list[str] = []
+
+    class StubGeminiTranslator(GeminiTranslator):
+        def _call_gemini_with_retry(self, prompt: str, model_name: str) -> _TranslationPayloadSchema:
+            attempted.append(model_name)
+            if model_name != "b3":
+                raise RuntimeError(f"simulated error on {model_name}")
+            return _TranslationPayloadSchema(
+                translations=[_TranslatedLineSchema(id=1, text="Xin chào")],
+                caption_options=["Cap 1 #fyp", "Cap 2 #viral", "Cap 3 #reels"],
+            )
+
+    translator = StubGeminiTranslator(
+        api_key="dummy",
+        model="primary",
+        fallback_models=["b1", "b2", "b3", "b4", "b5", "b6"],
+        pacing_seconds=0.0,
+    )
+    assert len(translator.model_chain) == 6
+    res = translator.translate_and_caption(
+        [{"id": 1, "start": 0.0, "end": 1.2, "text": "你好"}],
+        target_language="vi",
+    )
+    assert attempted == ["primary", "b1", "b2", "b3"]
+    assert res.model_used == "b3"
+    assert res.segments[0]["text"] == "Xin chào"
+
+
+def test_groq_llm_and_whisper_model_fallback(tmp_path: Path) -> None:
+    from backend.services.processor.transcriber import GroqTranscriber
+    from backend.services.processor.translator import (
+        GroqLLMTranslator,
+        _TranslatedLineSchema,
+        _TranslationPayloadSchema,
+    )
+
+    # Test Groq LLM fallback
+    llm_attempts: list[str] = []
+
+    class StubGroqLLM(GroqLLMTranslator):
+        def _call_groq_model(self, prompt: str, model_name: str) -> _TranslationPayloadSchema:
+            llm_attempts.append(model_name)
+            if model_name == "m0":
+                raise RuntimeError("rate limit")
+            return _TranslationPayloadSchema(
+                translations=[_TranslatedLineSchema(id=1, text="Hello")],
+                caption_options=["C1 #a", "C2 #b", "C3 #c"],
+            )
+
+    llm = StubGroqLLM(api_key="dummy", model="m0", fallback_models=["m1", "m2"])
+    res = llm.translate_and_caption(
+        [{"id": 1, "start": 0.0, "end": 1.0, "text": "你好"}],
+        target_language="en",
+    )
+    assert llm_attempts == ["m0", "m1"]
+    assert res.model_used == "m1"
+
+    # Test Groq Whisper fallback
+    dummy_audio = tmp_path / "audio.mp3"
+    dummy_audio.write_bytes(b"ID3")
+    whisper_attempts: list[str] = []
+
+    class StubWhisper(GroqTranscriber):
+        def _call_whisper_model(self, audio_path: Path, model_name: str, language: Optional[str]) -> Any:
+            whisper_attempts.append(model_name)
+            if model_name == "whisper-large-v3-turbo":
+                raise RuntimeError("overloaded")
+            return {
+                "language": "zh",
+                "duration": 1.5,
+                "segments": [{"start": 0.0, "end": 1.5, "text": "你好", "no_speech_prob": 0.05}],
+            }
+
+    tr = StubWhisper(
+        api_key="dummy",
+        model="whisper-large-v3-turbo",
+        fallback_models=["whisper-large-v3"],
+    )
+    out = tr.transcribe(dummy_audio)
+    assert whisper_attempts == ["whisper-large-v3-turbo", "whisper-large-v3"]
+    assert out.model_used == "whisper-large-v3"
+    assert len(out.segments) == 1
+
+

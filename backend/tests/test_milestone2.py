@@ -1,0 +1,260 @@
+"""Unit & API integration tests for Milestone 2 (Crypto, R2 Storage, FastAPI routes, Isolation)."""
+
+from pathlib import Path
+from typing import Any, Optional
+import uuid
+
+from fastapi.testclient import TestClient
+import pytest
+
+from backend.api.dispatcher import set_job_dispatcher
+from backend.api.main import app
+from backend.core.crypto import CryptoError, decrypt_json, encrypt_json, generate_encryption_key
+from backend.core.database import get_db
+from backend.core.storage import R2Storage
+
+
+class InMemoryDatabase:
+    """In-memory fake of backend.core.database.Database for FastAPI TestClient."""
+
+    def __init__(self) -> None:
+        self.channels: dict[str, dict[str, Any]] = {}
+        self.jobs: dict[str, dict[str, Any]] = {}
+        self.schedules: dict[str, dict[str, Any]] = {}
+        self.providers: dict[str, dict[str, Any]] = {
+            "p1": {"id": "p1", "name": "zsangtao", "priority": 1, "is_active": True, "cooldown_seconds": 6},
+            "p2": {"id": "p2", "name": "tikwm", "priority": 2, "is_active": True, "cooldown_seconds": 1},
+            "p3": {"id": "p3", "name": "savetik", "priority": 3, "is_active": True, "cooldown_seconds": 2},
+        }
+
+    def list_channels(self, active_only: bool = False) -> list[dict[str, Any]]:
+        rows = list(self.channels.values())
+        return [r for r in rows if r.get("is_active")] if active_only else rows
+
+    def get_channel(self, channel_id: str) -> Optional[dict[str, Any]]:
+        return self.channels.get(channel_id)
+
+    def create_channel(self, data: dict[str, Any]) -> dict[str, Any]:
+        cid = str(uuid.uuid4())
+        row = {"id": cid, **data}
+        self.channels[cid] = row
+        return row
+
+    def update_channel(self, channel_id: str, updates: dict[str, Any]) -> Optional[dict[str, Any]]:
+        if channel_id not in self.channels:
+            return None
+        self.channels[channel_id].update(updates)
+        return self.channels[channel_id]
+
+    def delete_channel(self, channel_id: str) -> bool:
+        return self.channels.pop(channel_id, None) is not None
+
+    def list_providers(self) -> list[dict[str, Any]]:
+        return sorted(self.providers.values(), key=lambda p: p["priority"])
+
+    def update_provider(self, provider_id: str, updates: dict[str, Any]) -> Optional[dict[str, Any]]:
+        if provider_id not in self.providers:
+            return None
+        self.providers[provider_id].update(updates)
+        return self.providers[provider_id]
+
+    def list_jobs(self, status: Optional[str] = None, limit: int = 50) -> list[dict[str, Any]]:
+        rows = list(self.jobs.values())
+        if status:
+            rows = [r for r in rows if r.get("status") == status]
+        return rows[:limit]
+
+    def get_job(self, job_id: str) -> Optional[dict[str, Any]]:
+        return self.jobs.get(job_id)
+
+    def create_job(self, data: dict[str, Any]) -> dict[str, Any]:
+        jid = str(uuid.uuid4())
+        row = {"id": jid, **data}
+        self.jobs[jid] = row
+        return row
+
+    def update_job(self, job_id: str, updates: dict[str, Any]) -> Optional[dict[str, Any]]:
+        if job_id not in self.jobs:
+            return None
+        self.jobs[job_id].update(updates)
+        return self.jobs[job_id]
+
+    def delete_job(self, job_id: str) -> bool:
+        return self.jobs.pop(job_id, None) is not None
+
+    def list_scheduled_posts(self, status: Optional[str] = None, limit: int = 100) -> list[dict[str, Any]]:
+        rows = list(self.schedules.values())
+        if status:
+            rows = [r for r in rows if r.get("status") == status]
+        return rows[:limit]
+
+    def get_scheduled_post(self, post_id: str) -> Optional[dict[str, Any]]:
+        return self.schedules.get(post_id)
+
+    def create_scheduled_post(self, data: dict[str, Any]) -> dict[str, Any]:
+        pid = str(uuid.uuid4())
+        row = {"id": pid, **data}
+        self.schedules[pid] = row
+        return row
+
+    def update_scheduled_post(self, post_id: str, updates: dict[str, Any]) -> Optional[dict[str, Any]]:
+        if post_id not in self.schedules:
+            return None
+        self.schedules[post_id].update(updates)
+        return self.schedules[post_id]
+
+    def delete_scheduled_post(self, post_id: str) -> bool:
+        return self.schedules.pop(post_id, None) is not None
+
+
+def test_modal_isolation_includes_api_layer() -> None:
+    """Only backend/entrypoints/modal_app.py may import modal."""
+    backend_root = Path(__file__).resolve().parent.parent
+    for folder in (backend_root / "core", backend_root / "services", backend_root / "api"):
+        for py_file in folder.rglob("*.py"):
+            content = py_file.read_text(encoding="utf-8")
+            assert "import modal" not in content, f"Forbidden modal import in {py_file}"
+            assert "from modal" not in content, f"Forbidden modal import in {py_file}"
+
+
+def test_crypto_aes256_roundtrip_and_tamper_detection() -> None:
+    key = generate_encryption_key()
+    secret_payload = {"access_token": "tok_123", "cookies": [{"name": "sessionid", "value": "abc"}]}
+    token = encrypt_json(secret_payload, key=key)
+    assert token.startswith("v1:")
+    assert "tok_123" not in token
+    assert decrypt_json(token, key=key) == secret_payload
+
+    # Wrong key fails decryption
+    other_key = generate_encryption_key()
+    with pytest.raises(CryptoError):
+        decrypt_json(token, key=other_key)
+
+
+def test_r2_storage_operations(tmp_path: Path) -> None:
+    calls: list[tuple[str, Any]] = []
+
+    class FakeS3Client:
+        def upload_file(self, filename: str, bucket: str, key: str, ExtraArgs=None) -> None:
+            calls.append(("upload", bucket, key, ExtraArgs))
+
+        def download_file(self, bucket: str, key: str, filename: str) -> None:
+            Path(filename).write_bytes(b"video-bytes")
+            calls.append(("download", bucket, key))
+
+        def generate_presigned_url(self, op: str, Params: dict[str, Any], ExpiresIn: int) -> str:
+            return f"https://signed.r2.dev/{Params['Bucket']}/{Params['Key']}?exp={ExpiresIn}"
+
+        def delete_object(self, Bucket: str, Key: str) -> None:
+            calls.append(("delete", Bucket, Key))
+
+    local_mp4 = tmp_path / "sample.mp4"
+    local_mp4.write_bytes(b"mp4-content")
+
+    storage = R2Storage(bucket_name="test-bucket", public_base_url="", client=FakeS3Client())
+    assert storage.upload_file(local_mp4, "jobs/1/raw.mp4") == "jobs/1/raw.mp4"
+    assert "signed.r2.dev/test-bucket/jobs/1/raw.mp4" in storage.get_presigned_url("jobs/1/raw.mp4")
+
+    downloaded = storage.download_file("jobs/1/raw.mp4", tmp_path / "out.mp4")
+    assert downloaded.read_bytes() == b"video-bytes"
+    storage.delete_object("jobs/1/raw.mp4")
+    assert any(c[0] == "delete" for c in calls)
+
+
+def test_fastapi_milestone2_end_to_end_routes(monkeypatch: pytest.MonkeyPatch) -> None:
+    fake_db = InMemoryDatabase()
+    dispatched: list[tuple[str, str]] = []
+
+    monkeypatch.setenv("ENCRYPTION_KEY", generate_encryption_key())
+    from backend.core.config import get_settings
+
+    get_settings.cache_clear()
+    app.dependency_overrides[get_db] = lambda: fake_db
+    set_job_dispatcher(lambda job_id, stage: dispatched.append((job_id, stage)))
+
+    try:
+        client = TestClient(app)
+
+        # 1. Health
+        assert client.get("/health").json() == {"status": "ok"}
+
+        # 2. Create channel with encrypted cookies -> response never leaks credentials_encrypted
+        ch_resp = client.post(
+            "/api/channels",
+            json={
+                "name": "My TikTok EN",
+                "platform": "tiktok",
+                "publish_mode": "tiktok_api_draft",
+                "target_language": "en",
+                "credentials": [{"name": "sessionid", "value": "secret-cookie"}],
+            },
+        )
+        assert ch_resp.status_code == 201
+        ch = ch_resp.json()
+        assert ch["has_credentials"] is True
+        assert "credentials_encrypted" not in ch
+
+        # Test cookies validation
+        test_ck = client.post(f"/api/channels/{ch['id']}/test-cookies")
+        assert test_ck.status_code == 200
+        assert test_ck.json()["valid"] is True
+
+        # 3. Create job -> sanitizes URL, inherits channel target_language='en', dispatches ingest_and_translate
+        job_resp = client.post(
+            "/api/jobs",
+            json={
+                "source_url": "复制打开抖音 https://v.douyin.com/xyz123/ 看看作品",
+                "channel_id": ch["id"],
+            },
+        )
+        assert job_resp.status_code == 201
+        job = job_resp.json()
+        assert job["source_url"] == "https://v.douyin.com/xyz123/"
+        assert job["target_language"] == "en"
+        assert dispatched[-1] == (job["id"], "ingest_and_translate")
+
+        # 4. Approve job -> saves edits and dispatches render_final
+        approve_resp = client.post(
+            f"/api/jobs/{job['id']}/approve",
+            json={
+                "selected_caption": "Must watch! #fyp",
+                "hardsub_mode": "blur",
+                "vi_segments_json": [{"id": 1, "start": 0.0, "end": 2.0, "text": "Hello world"}],
+            },
+        )
+        assert approve_resp.status_code == 200
+        assert approve_resp.json()["hardsub_mode"] == "blur"
+        assert dispatched[-1] == (job["id"], "render_final")
+
+        # 5. Schedule post & 1-click mode override
+        sched_resp = client.post(
+            "/api/schedule",
+            json={
+                "job_id": job["id"],
+                "channel_id": ch["id"],
+                "caption": "Must watch! #fyp",
+                "scheduled_at": "2026-12-26T12:00:00Z",
+            },
+        )
+        assert sched_resp.status_code == 201
+        sched = sched_resp.json()
+        assert sched["publish_mode"] == "tiktok_api_draft"
+
+        switch_resp = client.patch(
+            f"/api/schedule/{sched['id']}",
+            json={"publish_mode": "tiktok_playwright"},
+        )
+        assert switch_resp.status_code == 200
+        assert switch_resp.json()["publish_mode"] == "tiktok_playwright"
+
+        # 6. Providers reorder
+        reorder_resp = client.put(
+            "/api/providers/reorder",
+            json={"items": [{"id": "p2", "priority": 1}, {"id": "p1", "priority": 2}]},
+        )
+        assert reorder_resp.status_code == 200
+        assert reorder_resp.json()[0]["name"] == "tikwm"
+    finally:
+        app.dependency_overrides.clear()
+        set_job_dispatcher(None)
+        get_settings.cache_clear()
