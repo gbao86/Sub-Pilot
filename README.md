@@ -18,6 +18,7 @@
   <img src="https://img.shields.io/badge/FFmpeg-CRF%2018-007808?style=for-the-badge&logo=ffmpeg&logoColor=white" alt="FFmpeg" />
   <img src="https://img.shields.io/badge/Supabase-PostgreSQL-3ECF8E?style=for-the-badge&logo=supabase&logoColor=white" alt="Supabase" />
   <img src="https://img.shields.io/badge/Languages-VI%20%7C%20EN-6366F1?style=for-the-badge" alt="VI | EN" />
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-CC%20BY--NC--ND%204.0-lightgrey?style=for-the-badge&logo=creativecommons&logoColor=white" alt="CC BY-NC-ND 4.0" /></a>
 </p>
 
 <!-- Subtle Animated Coding Mascot -->
@@ -97,7 +98,7 @@ modal deploy backend/entrypoints/modal_app.py
 - 📋 [Changelog](CHANGELOG.md)
 - 🤝 [Contributing](CONTRIBUTING.md)
 - 🔒 [Security Policy](SECURITY.md)
-- 📜 [License](LICENSE) *(Source-Available — Non-Commercial, No Derivatives without permission)*
+- 📜 [License](LICENSE) *(CC BY-NC-ND 4.0 — Attribution, NonCommercial, NoDerivatives)*
 
 ---
 
