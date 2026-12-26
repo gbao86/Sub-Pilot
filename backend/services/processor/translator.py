@@ -560,30 +560,9 @@ class OpenAICompatibleTranslator(BaseTranslator):
 
 
 def build_default_translators() -> list[BaseTranslator]:
-    """Build ordered translation fallback chain (OpenRouter is strictly the last-resort fallback)."""
+    """Build ordered translation fallback chain: Gemini -> Groq LLM -> OpenRouter -> others."""
     settings = get_settings()
-    chain: list[BaseTranslator] = [GeminiTranslator()]
-
-    if settings.nvidia_api_key:
-        chain.append(
-            OpenAICompatibleTranslator(
-                name="nvidia_nim",
-                base_url="https://integrate.api.nvidia.com/v1",
-                api_key=settings.nvidia_api_key,
-                model_chain=settings.nvidia_model_chain,
-            )
-        )
-    if settings.github_models_token:
-        chain.append(
-            OpenAICompatibleTranslator(
-                name="github_models",
-                base_url="https://models.github.ai/inference",
-                api_key=settings.github_models_token,
-                model_chain=settings.github_model_chain,
-            )
-        )
-
-    chain.append(GroqLLMTranslator())
+    chain: list[BaseTranslator] = [GeminiTranslator(), GroqLLMTranslator()]
 
     if settings.openrouter_api_key:
         chain.append(
@@ -596,6 +575,24 @@ def build_default_translators() -> list[BaseTranslator]:
                     "HTTP-Referer": "https://sub-pilot-delta.vercel.app",
                     "X-Title": "Sub-Pilot",
                 },
+            )
+        )
+    if settings.github_models_token:
+        chain.append(
+            OpenAICompatibleTranslator(
+                name="github_models",
+                base_url="https://models.github.ai/inference",
+                api_key=settings.github_models_token,
+                model_chain=settings.github_model_chain,
+            )
+        )
+    if settings.nvidia_api_key:
+        chain.append(
+            OpenAICompatibleTranslator(
+                name="nvidia_nim",
+                base_url="https://integrate.api.nvidia.com/v1",
+                api_key=settings.nvidia_api_key,
+                model_chain=settings.nvidia_model_chain,
             )
         )
 
