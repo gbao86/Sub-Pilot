@@ -12,7 +12,7 @@
 
 <!-- Tech Stack Badges -->
 <p>
-  <img src="https://img.shields.io/badge/Version-0.0.2-4F46E5?style=for-the-badge" alt="Version" />
+  <img src="https://img.shields.io/badge/Version-0.0.3-4F46E5?style=for-the-badge" alt="Version" />
   <img src="https://img.shields.io/badge/Next.js-15-000000?style=for-the-badge&logo=nextdotjs&logoColor=white" alt="Next.js" />
   <img src="https://img.shields.io/badge/FastAPI-Python%203.11+-009688?style=for-the-badge&logo=fastapi&logoColor=white" alt="FastAPI" />
   <img src="https://img.shields.io/badge/FFmpeg-CRF%2018-007808?style=for-the-badge&logo=ffmpeg&logoColor=white" alt="FFmpeg" />

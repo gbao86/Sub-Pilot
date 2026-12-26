@@ -2,6 +2,22 @@
 
 All notable changes to **Sub-Pilot** will be documented in this file.
 
+## [0.0.3] - 2026-12-26
+
+### Added
+- **Milestone 4: Multi-Platform Publishers & Scheduler Cron (`backend/services/publisher/`)**
+  - `BasePublisher` adapter interface, `PublishContext`, `PublishResult`, and `PublishError` with error screenshot support (`base.py`).
+  - **Facebook Reels Publisher** (`platforms/facebook_reels.py`): Meta Graph API 3-step flow (`start` → presigned `file_url` upload → `finish` & `PUBLISHED`).
+  - **TikTok Mode 1 — Official API Inbox/Drafts** (`platforms/tiktok_api.py`): `/v2/post/publish/inbox/video/init/` (`FILE_UPLOAD` & `PULL_FROM_URL`), OAuth code exchange, and automatic `refresh_token` rotation persisted back to Supabase.
+  - **TikTok Mode 2 — Playwright Studio Web** (`platforms/tiktok_web.py`): cookie normalization, residential/ISP `proxy_url` support, automatic upload & captioning, and instant PNG screenshot capture on login/CAPTCHA detection.
+  - **Telegram Bot Notifier** (`notifier.py`): alerts for `PUBLISHED`, 1-tap copyable caption for TikTok `DRAFTED`, and `FAILED` alerts with error screenshots.
+  - **5-Minute Scheduler Cron** (`scheduler.py`): polls due `PENDING` posts, retries up to 2× with 10-minute backoff, uploads error screenshots to B2/R2, and cleans up media older than 48 hours.
+  - Wired TikTok OAuth token exchange into `GET /api/channels/oauth/tiktok/callback` and manual trigger `POST /api/schedule/run-now`.
+- **Encrypted `.env` Inspection**
+  - Added `python -m backend.scripts.env_crypto show` (safe masked preview) and `--key <NAME> --reveal`.
+- **Testing**
+  - Added `backend/tests/test_milestone4.py` — full suite now **23/23 passing tests**.
+
 ## [0.0.2] - 2026-12-25
 
 ### Added

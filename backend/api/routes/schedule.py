@@ -89,3 +89,11 @@ def update_scheduled_post(
 def delete_scheduled_post(post_id: str, db: Database = Depends(get_db)) -> None:
     if not db.delete_scheduled_post(post_id):
         raise HTTPException(status_code=404, detail="Scheduled post not found")
+
+
+@router.post("/run-now")
+def trigger_scheduler_now(db: Database = Depends(get_db)) -> dict[str, int]:
+    """Manually trigger a scheduler tick to process due scheduled posts immediately."""
+    from backend.services.publisher.scheduler import process_due_posts
+
+    return process_due_posts(db=db)

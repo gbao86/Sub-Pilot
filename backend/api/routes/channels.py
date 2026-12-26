@@ -134,11 +134,29 @@ def test_channel_cookies(channel_id: str, db: Database = Depends(get_db)) -> dic
 def tiktok_oauth_callback(
     code: str = Query(...),
     state: Optional[str] = Query(default=None),
+    db: Database = Depends(get_db),
 ) -> dict[str, Any]:
-    """TikTok OAuth 2.0 callback receiver (token exchange completed in Milestone 4)."""
+    """Exchange TikTok OAuth 2.0 code for tokens; encrypt & save if state=channel_id."""
+    from backend.services.publisher.base import PublishError
+    from backend.services.publisher.platforms.tiktok_api import exchange_oauth_code
+
+    try:
+        tokens = exchange_oauth_code(code)
+    except PublishError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    if state:
+        try:
+            encrypted = encrypt_json(tokens)
+            updated = db.update_channel(state, {"credentials_encrypted": encrypted})
+            if updated:
+                return {"status": "connected", "channel_id": state, "open_id": tokens.get("open_id")}
+        except CryptoError as exc:
+            raise HTTPException(status_code=500, detail=str(exc)) from exc
+
     return {
-        "status": "received",
-        "code_preview": f"{code[:6]}...",
-        "state": state,
-        "note": "Token exchange will be completed by Milestone 4 TikTok API module.",
+        "status": "exchanged",
+        "open_id": tokens.get("open_id"),
+        "scope": tokens.get("scope"),
+        "expires_at": tokens.get("expires_at"),
     }

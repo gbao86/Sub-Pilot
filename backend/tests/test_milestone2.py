@@ -166,12 +166,12 @@ def test_fastapi_milestone2_end_to_end_routes(monkeypatch: pytest.MonkeyPatch) -
     dispatched: list[tuple[str, str]] = []
 
     monkeypatch.setenv("ENCRYPTION_KEY", generate_encryption_key())
-    monkeypatch.setenv("SUPABASE_SERVICE_ROLE_KEY", "test-key")
-    monkeypatch.setenv("GROQ_API_KEY", "test-key")
-    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
-    from backend.core.config import get_settings
+    from backend.core.config import Settings, get_settings
 
     get_settings.cache_clear()
+    isolated_settings = Settings(_env_file=None)
+    monkeypatch.setattr("backend.core.config.get_settings", lambda: isolated_settings)
+    monkeypatch.setattr("backend.core.crypto.get_settings", lambda: isolated_settings)
     app.dependency_overrides[get_db] = lambda: fake_db
     set_job_dispatcher(lambda job_id, stage: dispatched.append((job_id, stage)))
 

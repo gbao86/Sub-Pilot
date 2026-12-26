@@ -36,5 +36,6 @@ frontend/.next/
 frontend/out/
 *.tsbuildinfo
 
-# Private Design Docs
+# Private Design Docs & Local Guides
 system_design_douyin_auto_edit_multi_platform_publisher.md
+ENV_CRYPTO_GUIDE.md

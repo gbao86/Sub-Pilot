@@ -1,7 +1,9 @@
-"""CLI tool to encrypt/decrypt sensitive keys in `.env` using AES-256-GCM (`enc:v1:...`).
+"""CLI tool to encrypt/decrypt/inspect sensitive keys in `.env` using AES-256-GCM (`enc:v1:...`).
 
 Usage:
     python -m backend.scripts.env_crypto status
+    python -m backend.scripts.env_crypto show
+    python -m backend.scripts.env_crypto show --key GEMINI_API_KEY --reveal
     python -m backend.scripts.env_crypto encrypt
     python -m backend.scripts.env_crypto decrypt
 """
@@ -122,10 +124,50 @@ def env_status(env_path: Path) -> dict[str, str]:
     return report
 
 
+def mask_secret(plain: str) -> str:
+    """Return a safe masked preview like `gsk_3K...oAaF`."""
+    if not plain:
+        return "(empty)"
+    if len(plain) <= 10:
+        return f"{plain[:2]}...{plain[-2:]}"
+    return f"{plain[:6]}...{plain[-4:]}"
+
+
+def inspect_env_secrets(
+    env_path: Path,
+    only_key: Optional[str] = None,
+    reveal: bool = False,
+) -> dict[str, str]:
+    """Decrypt in memory and return masked (or revealed) values for inspection."""
+    lines = env_path.read_text(encoding="utf-8").splitlines()
+    master_key, _, _ = _resolve_master_key(lines, create_if_missing=False)
+
+    values: dict[str, str] = {}
+    for line in lines:
+        k, v = _parse_env_line(line)
+        if k is not None and v is not None:
+            values[k] = v
+
+    targets = (only_key,) if only_key else SENSITIVE_ENV_KEYS
+    output: dict[str, str] = {}
+    for key in targets:
+        raw = values.get(key, "")
+        if not raw:
+            output[key] = "(empty)"
+            continue
+        plain = decrypt_secret(raw, key=master_key) if is_encrypted_secret(raw) else raw
+        tag = "ENC" if is_encrypted_secret(raw) else "PLAIN"
+        shown = plain if reveal else mask_secret(plain)
+        output[key] = f"[{tag}] {shown}"
+    return output
+
+
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Encrypt/decrypt sensitive keys in .env")
-    parser.add_argument("action", choices=["status", "encrypt", "decrypt"])
+    parser = argparse.ArgumentParser(description="Encrypt/decrypt/inspect sensitive keys in .env")
+    parser.add_argument("action", choices=["status", "show", "encrypt", "decrypt"])
     parser.add_argument("--env-file", type=Path, default=Path(".env"))
+    parser.add_argument("--key", type=str, default=None, help="Inspect a single key name with `show`")
+    parser.add_argument("--reveal", action="store_true", help="Print full plaintext value with `show`")
     args = parser.parse_args(argv)
 
     if not args.env_file.exists():
@@ -135,6 +177,11 @@ def main(argv: list[str] | None = None) -> int:
     if args.action == "status":
         for k, st in env_status(args.env_file).items():
             print(f"{k:28s}: {st}")
+        return 0
+
+    if args.action == "show":
+        for k, val in inspect_env_secrets(args.env_file, only_key=args.key, reveal=args.reveal).items():
+            print(f"{k:28s}: {val}")
         return 0
 
     if args.action == "encrypt":
