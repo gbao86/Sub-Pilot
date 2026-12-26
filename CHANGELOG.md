@@ -2,61 +2,37 @@
 
 All notable changes to **Sub-Pilot** will be documented in this file.
 
-## [0.0.6] - 2026-12-26
-
-### Improved
-- **Long-Video Auto-Chunking (`backend/services/processor/translator.py`)**
-  - Added automatic chunked translation (`<= 100` segments per batch) in `TranslatorManager`: short videos (`<= 100` cues) still run in 1 single request, while long videos (20–60 min) split cleanly into `<= 100`-cue batches with 3-line rolling context handoff (preventing Gemini `504 DEADLINE_EXCEEDED` and Groq `413 Request too large` errors).
-- **Updated Gemini Model Chain (`backend/core/config.py`)**
-  - Replaced deprecated `gemini-2.5-flash` (`404 NOT_FOUND`) with `gemini-3.5-flash-lite` (`gemini-3.8-flash` primary → `gemini-3.5-flash-lite`, `gemini-3.7-flash`, `gemini-helium`, `gemini-4-helium`, `gemini-4-hydrogen`), with `75s` per-batch timeout.
-- **Testing**
-  - Added `test_translator_auto_chunking_for_long_videos` — full backend suite now **26/26 passing tests**.
-
-## [0.0.5] - 2026-12-26
-
-### Improved
-- **Word-Level Subtitle Sync & Silence Split (`backend/services/processor/transcriber.py`)**
-  - Enabled Groq Whisper `timestamp_granularities=["word", "segment"]` with `align_segments_with_words()` so every subtitle cue snaps tightly to exact speech onset and offset (eliminating early appearance and lingering tails during pauses).
-  - Automatically splits long segments across silence gaps (`>= 0.55s`) and filters hallucinated music-only cues (`no_speech_prob` + `avg_logprob`), with CJK-aware word joining and non-overlapping monotonicity.
-- **Faster AI Translation & Timeout Protection (`backend/services/processor/translator.py`, `backend/core/config.py`)**
-  - Prioritized fast Flash models (`gemini-2.5-flash` → `gemini-3.8-flash` → `gemini-3.7-flash` → `gemini-helium` → `gemini-4-helium` → `gemini-4-hydrogen`) for low-latency 1-shot Structured JSON translation.
-  - Added strict per-model HTTP timeouts (`45s` for Gemini/Groq LLM, `60s` for Groq Whisper), skipped redundant pacing sleeps between failed fallback attempts, and shortened rate-limit backoff so jobs never hang in `TRANSLATING`.
-- **TikTok OAuth & Legal Pages (`backend/services/publisher/platforms/tiktok_api.py`, `frontend/`)**
-  - Hardened TikTok OAuth credential trimming (`.strip()`) for clean Sandbox/Production secret handling.
-  - Added `/terms` and `/privacy` legal pages plus TikTok domain verification file for Production App Review.
-- **Testing**
-  - Added `test_word_level_sync_and_silence_split` — full backend suite now **25/25 passing tests**.
-
-## [0.0.4] - 2026-12-26
-
-### Added
-- **Multi-Platform Video Downloader (`ytdlp.py`)**
-  - Added `YtDlpDownloader` supporting **YouTube / Shorts, Facebook, Instagram, X (Twitter), TikTok, and Douyin** with native DASH/HLS HD MP4 merging via FFmpeg.
-  - Added automatic platform detection (`detect_source_platform`) and explicit **Video Source** selector (`Auto`, `Douyin`, `TikTok`, `YouTube`, `Facebook`, `Instagram`, `X`) on the Quick Add screen so requests route directly to the optimal provider.
-- **Queue & Channel UX Upgrades**
-  - Added per-job delete (`Trash2`), **Clear Failed**, and **Clear All** queue buttons with automatic Backblaze B2/S3 file cleanup.
-  - Added **Download Final MP4** button in Review Studio with collision-free descriptive filenames (`<slug>_<lang>_<short_id>_<raw|final>.mp4`).
-  - Upgraded **Settings → Channels** form with dedicated fields for Facebook Reels (`Page ID` + `Page Access Token`), TikTok Mode 1 (`Access Token` + `Refresh Token`), and TikTok Mode 2 (`Cookies JSON` + `Proxy URL`).
-- **Cloud Cost Optimization & Root API Status Page**
-  - Optimized `modal_app.py` for Modal's Free Tier (`0.25 CPU / 512MB` ASGI API + on-demand `run_scheduler_tick` triggered by free `cron-job.org` `POST /api/schedule/run-now` only when posts are due).
-  - Added clean Light-mode API Status Landing Page at `GET /`.
-  - Refreshed `README.md`, `assets/banner.svg`, PWA `manifest.json`, and app metadata to reflect the full multi-platform architecture (Douyin, TikTok, YouTube, Facebook, Instagram, X + Backblaze B2 + Modal + Vercel).
-
 ## [0.0.3] - 2026-12-26
 
 ### Added
 - **Milestone 4: Multi-Platform Publishers & Scheduler Cron (`backend/services/publisher/`)**
   - `BasePublisher` adapter interface, `PublishContext`, `PublishResult`, and `PublishError` with error screenshot support (`base.py`).
   - **Facebook Reels Publisher** (`platforms/facebook_reels.py`): Meta Graph API 3-step flow (`start` → presigned `file_url` upload → `finish` & `PUBLISHED`).
-  - **TikTok Mode 1 — Official API Inbox/Drafts** (`platforms/tiktok_api.py`): `/v2/post/publish/inbox/video/init/` (`FILE_UPLOAD` & `PULL_FROM_URL`), OAuth code exchange, and automatic `refresh_token` rotation persisted back to Supabase.
+  - **TikTok Mode 1 — Official API Inbox/Drafts** (`platforms/tiktok_api.py`): `/v2/post/publish/inbox/video/init/` (`FILE_UPLOAD` & `PULL_FROM_URL`), OAuth code exchange, automatic `refresh_token` rotation persisted back to Supabase, and `.strip()` credential hardening.
   - **TikTok Mode 2 — Playwright Studio Web** (`platforms/tiktok_web.py`): cookie normalization, residential/ISP `proxy_url` support, automatic upload & captioning, and instant PNG screenshot capture on login/CAPTCHA detection.
   - **Telegram Bot Notifier** (`notifier.py`): alerts for `PUBLISHED`, 1-tap copyable caption for TikTok `DRAFTED`, and `FAILED` alerts with error screenshots.
-  - **5-Minute Scheduler Cron** (`scheduler.py`): polls due `PENDING` posts, retries up to 2× with 10-minute backoff, uploads error screenshots to B2/R2, and cleans up media older than 48 hours.
+  - **On-Demand Scheduler & Cron** (`scheduler.py`): polls due `PENDING` posts, retries up to 2× with 10-minute backoff, uploads error screenshots to B2/R2, and cleans up media older than 48 hours.
   - Wired TikTok OAuth token exchange into `GET /api/channels/oauth/tiktok/callback` and manual trigger `POST /api/schedule/run-now`.
+- **Multi-Platform Video Downloader (`ytdlp.py`)**
+  - Added `YtDlpDownloader` supporting **YouTube / Shorts, Facebook, Instagram, X (Twitter), TikTok, and Douyin** with native DASH/HLS HD MP4 merging via FFmpeg.
+  - Added automatic platform detection (`detect_source_platform`) and explicit **Video Source** selector (`Auto`, `Douyin`, `TikTok`, `YouTube`, `Facebook`, `Instagram`, `X`) on the Quick Add screen so requests route directly to the optimal provider.
+- **Queue, Channel, Legal & Cloud Free-Tier UX**
+  - Added per-job delete (`Trash2`), **Clear Failed**, and **Clear All** queue buttons with automatic Backblaze B2/S3 file cleanup.
+  - Added **Download Final MP4** button in Review Studio with collision-free descriptive filenames (`<slug>_<lang>_<short_id>_<raw|final>.mp4`).
+  - Upgraded **Settings → Channels** form with dedicated fields for Facebook Reels, TikTok Mode 1 (1-click OAuth + token fields), and TikTok Mode 2 (Cookies JSON + Proxy URL).
+  - Added `/terms` and `/privacy` legal pages plus TikTok domain verification file for Production App Review.
+  - Optimized `modal_app.py` for Modal's Free Tier (`0.25 CPU / 512MB` ASGI API + on-demand `run_scheduler_tick` triggered via free `cron-job.org` `POST /api/schedule/run-now`) and added a Light-mode API Status Landing Page at `GET /`.
 - **Encrypted `.env` Inspection**
   - Added `python -m backend.scripts.env_crypto show` (safe masked preview) and `--key <NAME> --reveal`.
+
+### Improved
+- **Word-Level Subtitle Sync & Silence Split (`backend/services/processor/transcriber.py`)**
+  - Enabled Groq Whisper `timestamp_granularities=["word", "segment"]` with `align_segments_with_words()` so every subtitle cue snaps tightly to exact speech onset and offset, splits across silence gaps (`>= 0.55s`), and filters hallucinated music-only cues.
+- **Long-Video Auto-Chunking & Faster AI Translation (`backend/services/processor/translator.py`, `backend/core/config.py`)**
+  - Added automatic chunked translation (`<= 100` segments per batch) with 3-line rolling context handoff so short clips run 1-shot while 20–60 min videos translate cleanly without `504 DEADLINE_EXCEEDED` or `413 Request too large`.
+  - Updated Gemini model chain (`gemini-3.8-flash` → `gemini-3.5-flash-lite`, `gemini-3.7-flash`, `gemini-helium`, `gemini-4-helium`, `gemini-4-hydrogen`) with strict `75s` per-batch timeouts and fast fallback pacing.
 - **Testing**
-  - Added `backend/tests/test_milestone4.py` — full suite now **23/23 passing tests**.
+  - Added `backend/tests/test_milestone4.py`, `test_word_level_sync_and_silence_split`, and `test_translator_auto_chunking_for_long_videos` — full backend suite now **26/26 passing tests**.
 
 ## [0.0.2] - 2026-12-25
 
