@@ -560,23 +560,10 @@ class OpenAICompatibleTranslator(BaseTranslator):
 
 
 def build_default_translators() -> list[BaseTranslator]:
-    """Build ordered translation fallback chain using all configured free/cloud API keys."""
+    """Build ordered translation fallback chain (OpenRouter is strictly the last-resort fallback)."""
     settings = get_settings()
     chain: list[BaseTranslator] = [GeminiTranslator()]
 
-    if settings.openrouter_api_key:
-        chain.append(
-            OpenAICompatibleTranslator(
-                name="openrouter",
-                base_url="https://openrouter.ai/api/v1",
-                api_key=settings.openrouter_api_key,
-                model_chain=settings.openrouter_model_chain,
-                extra_headers={
-                    "HTTP-Referer": "https://sub-pilot-delta.vercel.app",
-                    "X-Title": "Sub-Pilot",
-                },
-            )
-        )
     if settings.nvidia_api_key:
         chain.append(
             OpenAICompatibleTranslator(
@@ -597,6 +584,21 @@ def build_default_translators() -> list[BaseTranslator]:
         )
 
     chain.append(GroqLLMTranslator())
+
+    if settings.openrouter_api_key:
+        chain.append(
+            OpenAICompatibleTranslator(
+                name="openrouter",
+                base_url="https://openrouter.ai/api/v1",
+                api_key=settings.openrouter_api_key,
+                model_chain=settings.openrouter_model_chain,
+                extra_headers={
+                    "HTTP-Referer": "https://sub-pilot-delta.vercel.app",
+                    "X-Title": "Sub-Pilot",
+                },
+            )
+        )
+
     return chain
 
 
