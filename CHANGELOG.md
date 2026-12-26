@@ -30,6 +30,7 @@ All notable changes to **Sub-Pilot** will be documented in this file.
   - Enabled Groq Whisper `timestamp_granularities=["word", "segment"]` with `align_segments_with_words()` so every subtitle cue snaps tightly to exact speech onset and offset, splits across silence gaps (`>= 0.55s`), and filters hallucinated music-only cues.
 - **Long-Video Auto-Chunking & Faster AI Translation (`backend/services/processor/translator.py`, `backend/core/config.py`)**
   - Added automatic chunked translation (`<= 100` segments per batch) with 3-line rolling context handoff so short clips run 1-shot while 20–60 min videos translate cleanly without `504 DEADLINE_EXCEEDED` or `413 Request too large`.
+  - Added `OpenAICompatibleTranslator` fallback support for **OpenRouter (`OPENROUTER_API_KEY`)**, **NVIDIA NIM (`NVIDIA_API_KEY`)**, and **GitHub Models (`GITHUB_MODELS_TOKEN`)** (with AES-256-GCM `.env` encryption support in `env_crypto.py`).
   - Updated Gemini model chain (`gemini-3.8-flash` → `gemini-3.5-flash-lite`, `gemini-3.7-flash`, `gemini-helium`, `gemini-4-helium`, `gemini-4-hydrogen`) with strict `75s` per-batch timeouts and fast fallback pacing.
 - **Testing**
   - Added `backend/tests/test_milestone4.py`, `test_word_level_sync_and_silence_split`, and `test_translator_auto_chunking_for_long_videos` — full backend suite now **26/26 passing tests**.

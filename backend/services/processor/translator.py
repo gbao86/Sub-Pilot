@@ -4,10 +4,12 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass
 import json
 import logging
+import re
 import threading
 import time
 from typing import Any, Literal, Optional
 
+import httpx
 from pydantic import BaseModel, Field
 from tenacity import retry, retry_if_exception, stop_after_attempt, wait_exponential
 
@@ -425,8 +427,181 @@ class GroqLLMTranslator(BaseTranslator):
         raise TranslationError(f"All Groq LLM models failed: {'; '.join(errors)}")
 
 
+def _extract_json_object(raw_text: str) -> str:
+    """Strip markdown code fences or leading/trailing prose around a JSON object."""
+    text = (raw_text or "").strip()
+    if text.startswith("```"):
+        text = re.sub(r"^```(?:json)?\s*", "", text, flags=re.IGNORECASE)
+        text = re.sub(r"\s*```$", "", text)
+        text = text.strip()
+    if not text.startswith("{"):
+        start = text.find("{")
+        end = text.rfind("}")
+        if start != -1 and end > start:
+            text = text[start : end + 1]
+    return text
+
+
+class OpenAICompatibleTranslator(BaseTranslator):
+    """Generic OpenAI-compatible HTTP translator for OpenRouter, NVIDIA NIM, and GitHub Models."""
+
+    def __init__(
+        self,
+        name: str,
+        base_url: str,
+        api_key: Optional[str],
+        model_chain: list[str],
+        extra_headers: Optional[dict[str, str]] = None,
+        timeout_seconds: float = 75.0,
+    ) -> None:
+        self.name = name
+        self.base_url = base_url.rstrip("/")
+        self.api_key = (api_key or "").strip()
+        self.model_chain = model_chain
+        self.extra_headers = extra_headers or {}
+        self.timeout_seconds = timeout_seconds
+
+    def _call_model(
+        self,
+        prompt: str,
+        model_name: str,
+        include_captions: bool = True,
+    ) -> _TranslationPayloadSchema | _ChunkTranslationOnlySchema:
+        headers = {
+            "Authorization": f"Bearer {self.api_key}",
+            "Content-Type": "application/json",
+            **self.extra_headers,
+        }
+        payload: dict[str, Any] = {
+            "model": model_name,
+            "messages": [
+                {
+                    "role": "system",
+                    "content": "You output strictly valid JSON matching the requested schema. No markdown fences or extra commentary.",
+                },
+                {"role": "user", "content": prompt},
+            ],
+            "temperature": 0.3,
+        }
+        url = f"{self.base_url}/chat/completions"
+        logger.info("[%s] Calling %s...", self.name, model_name)
+        with httpx.Client(timeout=self.timeout_seconds) as client:
+            resp = client.post(url, headers=headers, json=payload)
+            if resp.status_code >= 400:
+                raise TranslationError(f"HTTP {resp.status_code}: {resp.text[:300]}")
+            data = resp.json()
+
+        choices = data.get("choices") or []
+        if not choices:
+            raise TranslationError(f"{self.name} ({model_name}) returned empty choices")
+        raw_text = str((choices[0].get("message") or {}).get("content") or "")
+        cleaned = _extract_json_object(raw_text)
+        schema_cls = _TranslationPayloadSchema if include_captions else _ChunkTranslationOnlySchema
+        return schema_cls.model_validate_json(cleaned)
+
+    def translate_and_caption(
+        self,
+        segments: list[dict[str, Any]],
+        source_title: str = "",
+        target_language: TargetLanguage = "vi",
+        tone_prompt: Optional[str] = None,
+        include_captions: bool = True,
+        previous_context: Optional[list[str]] = None,
+    ) -> TranslationResult:
+        if not self.api_key:
+            raise TranslationError(f"{self.name} API key is not configured")
+
+        minimal_segments = [{"id": int(s["id"]), "text": str(s["text"])} for s in segments]
+        prompt = build_translation_prompt(
+            minimal_segments=minimal_segments,
+            source_title=source_title,
+            target_language=target_language,
+            tone_prompt=tone_prompt,
+            include_captions=include_captions,
+            previous_context=previous_context,
+        )
+
+        errors: list[str] = []
+        for idx, model_name in enumerate(self.model_chain):
+            try:
+                t0 = time.monotonic()
+                parsed = self._call_model(prompt, model_name, include_captions=include_captions)
+                remapped = remap_translations_1to1(
+                    segments,
+                    [item.model_dump() for item in parsed.translations],
+                )
+                captions = list(parsed.caption_options) if isinstance(parsed, _TranslationPayloadSchema) else []
+                logger.info(
+                    "[%s] Translated %d segments in %.2fs (model=%s)",
+                    self.name,
+                    len(remapped),
+                    time.monotonic() - t0,
+                    model_name,
+                )
+                return TranslationResult(
+                    segments=remapped,
+                    caption_options=captions,
+                    provider=self.name,
+                    target_language=target_language,
+                    model_used=model_name,
+                )
+            except Exception as exc:
+                logger.warning(
+                    "[%s] Model '%s' failed (%d/%d): %s",
+                    self.name,
+                    model_name,
+                    idx + 1,
+                    len(self.model_chain),
+                    exc,
+                )
+                errors.append(f"{model_name}: {exc}")
+
+        raise TranslationError(f"All {self.name} models failed: {'; '.join(errors)}")
+
+
+def build_default_translators() -> list[BaseTranslator]:
+    """Build ordered translation fallback chain using all configured free/cloud API keys."""
+    settings = get_settings()
+    chain: list[BaseTranslator] = [GeminiTranslator()]
+
+    if settings.openrouter_api_key:
+        chain.append(
+            OpenAICompatibleTranslator(
+                name="openrouter",
+                base_url="https://openrouter.ai/api/v1",
+                api_key=settings.openrouter_api_key,
+                model_chain=settings.openrouter_model_chain,
+                extra_headers={
+                    "HTTP-Referer": "https://sub-pilot-delta.vercel.app",
+                    "X-Title": "Sub-Pilot",
+                },
+            )
+        )
+    if settings.nvidia_api_key:
+        chain.append(
+            OpenAICompatibleTranslator(
+                name="nvidia_nim",
+                base_url="https://integrate.api.nvidia.com/v1",
+                api_key=settings.nvidia_api_key,
+                model_chain=settings.nvidia_model_chain,
+            )
+        )
+    if settings.github_models_token:
+        chain.append(
+            OpenAICompatibleTranslator(
+                name="github_models",
+                base_url="https://models.github.ai/inference",
+                api_key=settings.github_models_token,
+                model_chain=settings.github_model_chain,
+            )
+        )
+
+    chain.append(GroqLLMTranslator())
+    return chain
+
+
 class TranslatorManager:
-    """Runs primary translator (Gemini + up to 5 backups) then Groq LLM (+ up to 5 backups).
+    """Runs primary translator (Gemini + up to 5 backups) then OpenRouter/NVIDIA/GitHub/Groq fallbacks.
 
     Automatically chunks long videos (> max_segments_per_chunk, default 100) into <=100-segment
     batches so both short clips (1-shot) and 20-60 min videos succeed without 504/413 errors.
@@ -437,7 +612,7 @@ class TranslatorManager:
         translators: Optional[list[BaseTranslator]] = None,
         max_segments_per_chunk: int = DEFAULT_MAX_SEGMENTS_PER_CHUNK,
     ) -> None:
-        self.translators = translators or [GeminiTranslator(), GroqLLMTranslator()]
+        self.translators = translators or build_default_translators()
         self.max_segments_per_chunk = max(10, int(max_segments_per_chunk))
 
     def _translate_single_batch(

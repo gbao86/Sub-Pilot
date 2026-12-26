@@ -42,12 +42,30 @@ class Settings(BaseSettings):
     # AI APIs
     groq_api_key: Optional[str] = Field(default=None, alias="GROQ_API_KEY")
     gemini_api_key: Optional[str] = Field(default=None, alias="GEMINI_API_KEY")
+    openrouter_api_key: Optional[str] = Field(default=None, alias="OPENROUTER_API_KEY")
+    nvidia_api_key: Optional[str] = Field(default=None, alias="NVIDIA_API_KEY")
+    github_models_token: Optional[str] = Field(default=None, alias="GITHUB_MODELS_TOKEN")
 
     # Model names & per-key fallback chains (max 5 backup models per key)
     gemini_model: str = Field(default="gemini-3.8-flash", alias="GEMINI_MODEL")
     gemini_fallback_models: str = Field(
         default="gemini-3.5-flash-lite,gemini-3.7-flash,gemini-helium,gemini-4-helium,gemini-4-hydrogen",
         alias="GEMINI_FALLBACK_MODELS",
+    )
+    openrouter_model: str = Field(default="google/gemma-4-31b-it:free", alias="OPENROUTER_MODEL")
+    openrouter_fallback_models: str = Field(
+        default="google/gemma-4-26b-a4b-it:free,openrouter/free",
+        alias="OPENROUTER_FALLBACK_MODELS",
+    )
+    nvidia_model: str = Field(default="deepseek-ai/deepseek-v3.2", alias="NVIDIA_MODEL")
+    nvidia_fallback_models: str = Field(
+        default="qwen/qwen3-235b-a22b,meta/llama-3.3-70b-instruct",
+        alias="NVIDIA_FALLBACK_MODELS",
+    )
+    github_model: str = Field(default="openai/gpt-4o-mini", alias="GITHUB_MODEL")
+    github_fallback_models: str = Field(
+        default="deepseek/DeepSeek-V3-0324,meta/Llama-3.3-70B-Instruct",
+        alias="GITHUB_FALLBACK_MODELS",
     )
     groq_whisper_model: str = Field(default="whisper-large-v3-turbo", alias="GROQ_WHISPER_MODEL")
     groq_whisper_fallback_models: str = Field(
@@ -86,6 +104,9 @@ class Settings(BaseSettings):
             "r2_secret_access_key",
             "groq_api_key",
             "gemini_api_key",
+            "openrouter_api_key",
+            "nvidia_api_key",
+            "github_models_token",
             "tiktok_client_secret",
             "telegram_bot_token",
         )
@@ -142,6 +163,18 @@ class Settings(BaseSettings):
     @property
     def groq_llm_model_chain(self) -> list[str]:
         return self.build_model_chain(self.groq_llm_model, self.groq_llm_fallback_models, max_fallbacks=5)
+
+    @property
+    def openrouter_model_chain(self) -> list[str]:
+        return self.build_model_chain(self.openrouter_model, self.openrouter_fallback_models, max_fallbacks=5)
+
+    @property
+    def nvidia_model_chain(self) -> list[str]:
+        return self.build_model_chain(self.nvidia_model, self.nvidia_fallback_models, max_fallbacks=5)
+
+    @property
+    def github_model_chain(self) -> list[str]:
+        return self.build_model_chain(self.github_model, self.github_fallback_models, max_fallbacks=5)
 
 
 @lru_cache(maxsize=1)
