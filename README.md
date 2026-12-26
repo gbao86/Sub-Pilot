@@ -1,131 +1,92 @@
 <div align="center">
 
-<!-- Animated Local SVG Header (zero external downtime) -->
+<!-- Header SVG động (nội bộ, không bao giờ lỗi tải ảnh) -->
 <img src="./assets/banner.svg" width="100%" alt="Sub-Pilot Banner" />
 
-<!-- Animated Typing Tagline -->
+<!-- Dòng giới thiệu động -->
 <a href="https://github.com/gbao86/Sub-Pilot">
-  <img src="https://readme-typing-svg.demolab.com?font=Be+Vietnam+Pro&weight=600&size=18&duration=3000&pause=900&color=4F46E5&center=true&vCenter=true&width=760&lines=Douyin+%C2%B7+TikTok+%C2%B7+YouTube+%C2%B7+Facebook+%C2%B7+Instagram+%C2%B7+X;Real-Time+Review+Studio+(9%3A16+%26+16%3A9+%C2%B7+Drag%2C+Resize+%26+Fonts);High-Retention+FFmpeg+CRF+18+%C2%B7+BT.709+%C2%B7+Zero+Timestamp+Drift;100%25+Cloud+Free-Tier%3A+Vercel+%2B+Modal+%2B+Supabase+%2B+Backblaze+B2" alt="Typing SVG" />
+  <img src="https://readme-typing-svg.demolab.com?font=Be+Vietnam+Pro&weight=600&size=18&duration=3000&pause=900&color=4F46E5&center=true&vCenter=true&width=780&lines=T%E1%BA%A3i+video+HD+%C4%91a+n%E1%BB%81n+t%E1%BA%A3ng%3A+Douyin+%C2%B7+TikTok+%C2%B7+YouTube+%C2%B7+FB+%C2%B7+IG+%C2%B7+X;D%E1%BB%8Bch+ph%E1%BB%A5+%C4%91%E1%BB%81+AI+b%C3%A1m+s%C3%A1t+t%E1%BB%ABng+t%E1%BB%AB+%C2%B7+T%E1%BB%B1+%C4%91%E1%BB%99ng+chia+l%C3%B4+phim+d%C3%A0i;Review+Studio+tr%E1%BB%B1c+quan+9%3A16+%26+16%3A9+%C2%B7+K%C3%A9o+th%E1%BA%A3+%C2%B7+Ch%E1%BB%89nh+Box+%26+Font;100%25+Cloud+Free-Tier%3A+Vercel+%2B+Modal+%2B+Supabase+%2B+Backblaze+B2" alt="Typing SVG" />
 </a>
 
 <br />
 
-<!-- Tech Stack Badges -->
+<!-- Huy hiệu công nghệ -->
 <p>
-  <img src="https://img.shields.io/badge/Version-0.0.3-4F46E5?style=for-the-badge" alt="Version" />
-  <img src="https://img.shields.io/badge/Next.js-15%20PWA-000000?style=for-the-badge&logo=nextdotjs&logoColor=white" alt="Next.js" />
+  <img src="https://img.shields.io/badge/Phi%C3%AAn%20b%E1%BA%A3n-0.0.3-4F46E5?style=for-the-badge" alt="Phiên bản 0.0.3" />
+  <img src="https://img.shields.io/badge/Next.js-15%20PWA-000000?style=for-the-badge&logo=nextdotjs&logoColor=white" alt="Next.js 15 PWA" />
   <img src="https://img.shields.io/badge/FastAPI-Python%203.11+-009688?style=for-the-badge&logo=fastapi&logoColor=white" alt="FastAPI" />
-  <img src="https://img.shields.io/badge/FFmpeg-CRF%2018-007808?style=for-the-badge&logo=ffmpeg&logoColor=white" alt="FFmpeg" />
+  <img src="https://img.shields.io/badge/FFmpeg-CRF%2018-007808?style=for-the-badge&logo=ffmpeg&logoColor=white" alt="FFmpeg CRF 18" />
   <img src="https://img.shields.io/badge/Supabase-PostgreSQL-3ECF8E?style=for-the-badge&logo=supabase&logoColor=white" alt="Supabase" />
-  <img src="https://img.shields.io/badge/Storage-Backblaze%20B2%20%2F%20S3-E21E29?style=for-the-badge" alt="Backblaze B2" />
-  <img src="https://img.shields.io/badge/Languages-VI%20%7C%20EN-6366F1?style=for-the-badge" alt="VI | EN" />
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-CC%20BY--NC--ND%204.0-lightgrey?style=for-the-badge&logo=creativecommons&logoColor=white" alt="CC BY-NC-ND 4.0" /></a>
+  <img src="https://img.shields.io/badge/Storage-Backblaze%20B2-E21E29?style=for-the-badge&logo=backblaze&logoColor=white" alt="Backblaze B2" />
+  <img src="https://img.shields.io/badge/Ng%C3%B4n%20ng%E1%BB%AF-VI%20%7C%20EN-6366F1?style=for-the-badge" alt="VI | EN" />
+  <a href="LICENSE"><img src="https://img.shields.io/badge/Gi%E1%BA%A5y%20ph%C3%A9p-CC%20BY--NC--ND%204.0-lightgrey?style=for-the-badge&logo=creativecommons&logoColor=white" alt="CC BY-NC-ND 4.0" /></a>
 </p>
 
-<!-- Subtle Animated Coding Mascot -->
-<img src="https://media.giphy.com/media/LmNwrBhejkK9EFP504/giphy.gif" width="150" alt="Auto-Pilot Coding Cat" />
+<img src="https://media.giphy.com/media/LmNwrBhejkK9EFP504/giphy.gif" width="145" alt="Sub-Pilot Auto-Pilot" />
 
 </div>
 
 ---
 
-## ✨ What Sub-Pilot Does
+## ✨ Giới thiệu Sub-Pilot
 
-> Paste any short-form or long-form video link from **Douyin, TikTok, YouTube, Facebook, Instagram, or X** → get a watermark-free HD video with **AI-translated Vietnamese or English subtitles**, 3 hook-driven captions, interactive visual styling, and scheduled multi-platform publishing.
+> Dán link video từ **Douyin, TikTok, YouTube, Facebook, Instagram hoặc X** → nhận ngay video HD không logo kèm **phụ đề tiếng Việt / tiếng Anh đồng bộ sát từng nhịp nói**, 3 gợi ý caption bắt tai, phòng chỉnh sửa trực quan như CapCut và tự động hẹn giờ đăng đa nền tảng — **chạy hoàn toàn trên Cloud Free-Tier**.
 
-| Stage | Highlights |
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <h3>🎬 Tải HD đa nền tảng thông minh</h3>
+      Tự nhận diện nguồn hoặc chọn thủ công <b>Douyin, TikTok, YouTube, Facebook, Instagram, X</b>. Tự động lọc rác văn bản chia sẻ, định tuyến qua chuỗi <code>zsangtao → tikwm → savetik → yt-dlp</code> và kiểm định chất lượng <code>&gt;=720p</code>.
+    </td>
+    <td width="50%" valign="top">
+      <h3>🧠 AI bám sát giọng nói &amp; dịch mượt</h3>
+      <b>Groq Whisper</b> chế độ <code>word-level</code> tự co mốc theo từng từ &amp; cắt khoảng lặng (<code>&gt;=0.55s</code>). Chuỗi dịch <b>Gemini → Groq LLM → OpenRouter</b> tự chia lô <code>&lt;=100</code> câu cho phim dài 20–60 phút, <b>không bao giờ trôi timestamp</b>.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <h3>🎨 Review Studio trực quan (9:16 &amp; 16:9)</h3>
+      Giao diện <b>Sáng / Tối</b> chuyên nghiệp (hỗ trợ <b>VI | EN</b>), xem trước phụ đề chạy real-time theo video, kéo thả vị trí <code>X%/Y%</code>, co giãn khung box, đổi font <code>.ttf</code> (<i>Be Vietnam Pro, Montserrat</i>), cỡ chữ, độ mờ hộp và tải MP4 thành phẩm.
+    </td>
+    <td width="50%" valign="top">
+      <h3>🚀 Tự động đăng &amp; Bảo mật cấp Production</h3>
+      Hỗ trợ <b>Facebook Reels</b> (Meta Graph API 3 bước), <b>TikTok 2 chế độ</b> (Mode 1 API Drafts an toàn &amp; Mode 2 Playwright tự đăng kèm caption), cảnh báo <b>Telegram</b>, hẹn giờ qua <b>cron-job.org</b> và mã hóa <b>AES-256-GCM</b> toàn bộ token/cookie.
+    </td>
+  </tr>
+</table>
+
+---
+
+## 🧭 Kiến trúc & Luồng dữ liệu
+
+<div align="center">
+  <img src="./assets/architecture.svg" width="100%" alt="Sơ đồ kiến trúc và luồng dữ liệu Sub-Pilot" />
+</div>
+
+<br />
+
+| Giai đoạn | Luồng xử lý dữ liệu |
 | :--- | :--- |
-| **1. Multi-Platform Download** | Smart platform auto-detection & manual selector (**Douyin, TikTok, YouTube, Facebook, Instagram, X**): routes Douyin/TikTok via `zsangtao` → `tikwm` → `savetik` → `yt-dlp`, and YouTube/FB/IG/X directly via `yt-dlp` HD MP4 merge. |
-| **2. AI Transcribe & Translate** | Groq Whisper (`whisper-large-v3-turbo`, **word-level timestamps + silence split** for frame-tight speech sync + `NO_SPEECH` filter) + fast Gemini Flash Structured JSON Output (1-shot for `<=100` cues, **auto-chunking** for long 20–60m videos, **zero timestamp drift**, up to **5 backup models per API key**, automatic Groq LLM fallback). |
-| **3. Interactive Review Studio** | Next.js 15 PWA with **Light / Dark Mode**, **VI \| EN** UI, real-time synced subtitle overlay, **Auto / 9:16 / 16:9** preview, drag-and-drop position (`X%/Y%`), resizable box, font size (`24–96px`), line height, padding, opacity, dynamic `.ttf` font picker (`Be Vietnam Pro`, `Montserrat`), and collision-free **Download Final MP4**. |
-| **4. High-Retention Render** | FFmpeg `libx264` (`-crf 18`, BT.709 color preservation, native FPS, AAC copy) with `box_overlay`, `blur` (follows dragged Y position), and `clean` hardsub modes. |
-| **5. Multi-Platform Publisher & Cron** | **Facebook Reels** (Meta Graph API 3-step), **TikTok Dual-Mode** (Mode 1 Official API Inbox/Drafts with OAuth auto-refresh & Mode 2 Playwright Studio Web with Cookies/Proxy + error screenshots), **Telegram Bot alerts**, 2×10m retry backoff, and 48h auto-cleanup triggered via free `cron-job.org`. |
-| **6. Security & Portability** | AES-256-GCM encrypted channel credentials & `.env` secrets (`env_crypto.py`), strict Modal isolation (`backend/entrypoints/modal_app.py` only), plus ready-to-run `Dockerfile` for VPS migration. |
+| **1. Nhập link & Phân tích AI** | Web PWA (Vercel) gửi URL → FastAPI (Modal `0.25 CPU`) tạo job trên Supabase → Worker `2 CPU` tải video HD đẩy lên **Backblaze B2**, tách audio gửi **Groq Whisper (Word-Sync)**, dịch & sinh 3 caption qua **Gemini / Groq / OpenRouter** → lưu trạng thái `WAITING_REVIEW`. |
+| **2. Chỉnh sửa trực quan** | Review Studio phát trực tiếp video qua link tạm (Presigned URL) từ B2, phủ phụ đề real-time, cho phép sửa lời thoại, kéo thả tọa độ, đổi font/cỡ chữ/khung box và lưu cấu hình JSON vào Supabase. |
+| **3. Render chất lượng cao** | Worker `2 CPU` dựng file `.ass` chuẩn tỷ lệ khung hình, chạy **FFmpeg (`libx264 -crf 18`, giữ màu BT.709, giữ nguyên FPS, copy âm thanh AAC)** đốt phụ đề cứng → lưu `final.mp4` (tên chống trùng) lên B2 (`READY`). |
+| **4. Hẹn giờ & Tự động đăng** | `cron-job.org` gọi `POST /api/schedule/run-now` mỗi 5–10 phút. Chỉ khi có bài đến giờ, Modal mới bật Worker `1 CPU` giải mã credentials **AES-256-GCM** → đẩy lên **Facebook Reels / TikTok Mode 1 & 2** → báo kết quả về **Telegram** và tự dọn file sau 48 giờ. |
 
 ---
 
-## 🧭 System Architecture
+## 📚 Tài liệu & Hướng dẫn
 
-```mermaid
-flowchart LR
-    A[Douyin · TikTok · YT · FB · IG · X] --> B[Smart Downloader Router\nzsangtao / tikwm / savetik / yt-dlp]
-    B --> C[FFmpeg Audio + Groq Whisper]
-    C --> D[Gemini / Groq 1-Shot Translate\n5-Model Fallback + 3 Captions]
-    D --> E[Review Studio PWA\nDrag · Resize · Fonts · 9:16 & 16:9]
-    E --> F[FFmpeg CRF 18 Render\nBackblaze B2 / S3]
-    F --> G[FB Reels · TikTok Dual-Mode\nTelegram Alerts · cron-job.org]
-```
-
----
-
-## 🚀 Quick Start (Local)
-
-### 1. Backend (FastAPI + Pipeline Worker)
-```powershell
-python -m venv .venv
-.venv\Scripts\pip.exe install -r backend/requirements.txt
-copy .env.example .env
-# Fill in SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, S3_* (Backblaze B2), GROQ_API_KEY, GEMINI_API_KEY
-```
-
-*(Optional)* Encrypt & inspect sensitive keys in `.env` (AES-256-GCM `enc:v1:...`):
-```powershell
-.venv\Scripts\python.exe -m backend.scripts.env_crypto encrypt
-.venv\Scripts\python.exe -m backend.scripts.env_crypto show
-```
-
-Start Backend API:
-```powershell
-.venv\Scripts\uvicorn.exe backend.api.main:app --reload --port 8000
-```
-
-### 2. Frontend (Next.js 15 PWA)
-```powershell
-npm --prefix frontend install
-npm --prefix frontend run dev
-```
-Open **http://localhost:3000** 🎉
-
-### 3. Tests & Standalone CLI
-```powershell
-# Run full test suite (26 tests covering Milestones 1–4)
-.venv\Scripts\python.exe -m pytest -v
-
-# Run standalone CLI pipeline on 1 URL
-.venv\Scripts\python.exe -m backend.test_pipeline "https://v.douyin.com/xxxx/" --lang vi --hardsub box_overlay
-```
-
----
-
-## ☁️ 100% Cloud Free-Tier Deployment
-
-1. **Database (Supabase):** Run [supabase/schema.sql](supabase/schema.sql) in SQL Editor.
-2. **Media Storage (Backblaze B2 — 10GB Free, No Card):** Create a Private bucket with 48h Lifecycle auto-delete + CORS for S3 API.
-3. **Backend (Modal.com):** Create Modal Secret `tool-auto-vietsub` with your `.env` keys and deploy:
-   ```powershell
-   .venv\Scripts\modal.exe deploy backend/entrypoints/modal_app.py
-   ```
-4. **Frontend (Vercel):** Import `gbao86/Sub-Pilot`, set Root Directory to `frontend`, add `NEXT_PUBLIC_API_BASE_URL=<your-modal-url>`, and deploy.
-5. **Scheduler (cron-job.org — Free):** Schedule a `POST` request to `<your-modal-url>/api/schedule/run-now` every 5–10 minutes (spawns heavy worker only when posts are due).
-
----
-
-## 📄 Docs & Policies
-- 📋 [Changelog](CHANGELOG.md)
-- 🤝 [Contributing](CONTRIBUTING.md)
-- 🔒 [Security Policy](SECURITY.md)
-- 📜 [License](LICENSE) *(CC BY-NC-ND 4.0 — Attribution, NonCommercial, NoDerivatives)*
+- 🛠️ **[Hướng dẫn Cài đặt, Chạy Local, Deploy Cloud & Đóng góp](CONTRIBUTING.md)** *(toàn bộ Quick Start, mã hóa `.env`, pytest và triển khai Cloud Free-Tier)*
+- 📋 **[Lịch sử cập nhật (Changelog)](CHANGELOG.md)**
+- 🔒 **[Chính sách bảo mật (Security)](SECURITY.md)**
+- 📜 **[Giấy phép sử dụng (CC BY-NC-ND 4.0)](LICENSE)**
 
 ---
 
 <div align="center">
 
-### 👨‍💻 Author
+Tác giả: **Trịnh Gia Bảo ([`@gbao86`](https://github.com/gbao86))** · Liên hệ: [tiktokthu10@gmail.com](mailto:tiktokthu10@gmail.com)
 
-**Trịnh Gia Bảo (`gbao86`)**  
-[![GitHub](https://img.shields.io/badge/GitHub-gbao86-181717?style=flat-square&logo=github)](https://github.com/gbao86)
-[![Email](https://img.shields.io/badge/Email-tiktokthu10%40gmail.com-EA4335?style=flat-square&logo=gmail&logoColor=white)](mailto:tiktokthu10@gmail.com)
-
-<img src="./assets/footer.svg" width="100%" alt="Footer Wave" />
+<img src="./assets/footer.svg" width="100%" alt="Sub-Pilot Footer" />
 
 </div>

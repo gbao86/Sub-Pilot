@@ -1,0 +1,250 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 620" width="100%" role="img" aria-label="Sơ đồ kiến trúc và luồng dữ liệu Sub-Pilot">
+  <defs>
+    <linearGradient id="canvasBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#F8FAFC" />
+      <stop offset="50%" stop-color="#EEF2FF" />
+      <stop offset="100%" stop-color="#F0F9FF" />
+    </linearGradient>
+
+    <linearGradient id="headerGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#3730A3" />
+      <stop offset="55%" stop-color="#4F46E5" />
+      <stop offset="100%" stop-color="#0284C7" />
+    </linearGradient>
+
+    <linearGradient id="indigoCard" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#4F46E5" />
+      <stop offset="100%" stop-color="#6366F1" />
+    </linearGradient>
+
+    <linearGradient id="cyanCard" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0284C7" />
+      <stop offset="100%" stop-color="#06B6D4" />
+    </linearGradient>
+
+    <linearGradient id="emeraldCard" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#059669" />
+      <stop offset="100%" stop-color="#10B981" />
+    </linearGradient>
+
+    <linearGradient id="roseCard" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#E11D48" />
+      <stop offset="100%" stop-color="#F43F5E" />
+    </linearGradient>
+
+    <filter id="cardShadow" x="-8%" y="-8%" width="116%" height="122%">
+      <feDropShadow dx="0" dy="6" stdDeviation="8" flood-color="#1E1B4B" flood-opacity="0.09" />
+    </filter>
+
+    <marker id="arrowIndigo" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#4F46E5" />
+    </marker>
+    <marker id="arrowCyan" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#0284C7" />
+    </marker>
+    <marker id="arrowEmerald" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#059669" />
+    </marker>
+
+    <style>
+      .font { font-family: system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; }
+      .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+      .flow-line {
+        fill: none;
+        stroke-width: 2.8;
+        stroke-dasharray: 8 6;
+        stroke-linecap: round;
+      }
+      .card-box {
+        fill: #FFFFFF;
+        stroke: #CBD5E1;
+        stroke-width: 1.5;
+        rx: 14;
+      }
+      .title-text { fill: #0F172A; font-size: 15px; font-weight: 700; }
+      .sub-text { fill: #475569; font-size: 12px; font-weight: 500; }
+      .badge-text { fill: #FFFFFF; font-size: 11px; font-weight: 700; letter-spacing: 0.4px; }
+      .edge-label { fill: #334155; font-size: 11px; font-weight: 600; }
+    </style>
+  </defs>
+
+  <!-- Outer Rounded Canvas -->
+  <rect x="2" y="2" width="1196" height="616" rx="22" fill="url(#canvasBg)" stroke="#CBD5E1" stroke-width="1.5" />
+
+  <!-- Top Header Strip -->
+  <rect x="24" y="20" width="1152" height="54" rx="14" fill="url(#headerGrad)" />
+  <circle cx="52" cy="47" r="6" fill="#34D399">
+    <animate attributeName="opacity" values="1;0.35;1" dur="2.2s" repeatCount="indefinite" />
+  </circle>
+  <text x="70" y="52" class="font" fill="#FFFFFF" font-size="18" font-weight="800">
+    Kiến trúc &amp; Luồng dữ liệu Sub-Pilot
+  </text>
+  <text x="1152" y="51" text-anchor="end" class="mono" fill="#E0E7FF" font-size="12" font-weight="600">
+    100% CLOUD FREE-TIER · ZERO TIMESTAMP DRIFT · AES-256-GCM
+  </text>
+
+  <!-- ==================== ROW 1: STAGE 1 (INGEST & AI) ==================== -->
+  <!-- Node 1: User / Vercel PWA -->
+  <g filter="url(#cardShadow)">
+    <rect x="36" y="102" width="270" height="122" class="card-box" />
+    <rect x="36" y="102" width="270" height="30" rx="14" fill="url(#indigoCard)" />
+    <rect x="36" y="118" width="270" height="14" fill="url(#indigoCard)" />
+    <text x="52" y="122" class="font badge-text">GIAI ĐOẠN 1 · GIAO DIỆN WEB PWA</text>
+    <text x="52" y="156" class="font title-text">Next.js 15 trên Vercel</text>
+    <text x="52" y="177" class="font sub-text">Dán link Douyin · TikTok · YT · FB · IG · X</text>
+    <text x="52" y="196" class="font sub-text">Chọn ngôn ngữ (VI / EN) &amp; chế độ sub</text>
+    <text x="52" y="213" class="mono" fill="#4F46E5" font-size="11" font-weight="600">POST /api/jobs · Light &amp; Dark Mode</text>
+  </g>
+
+  <!-- Node 2: FastAPI on Modal 0.25 CPU -->
+  <g filter="url(#cardShadow)">
+    <rect x="415" y="102" width="275" height="122" class="card-box" />
+    <rect x="415" y="102" width="275" height="30" rx="14" fill="url(#cyanCard)" />
+    <rect x="415" y="118" width="275" height="14" fill="url(#cyanCard)" />
+    <text x="431" y="122" class="font badge-text">BỘ ĐIỀU PHỐI · MODAL 0.25 CPU</text>
+    <text x="431" y="156" class="font title-text">FastAPI Gateway (Nhẹ)</text>
+    <text x="431" y="177" class="font sub-text">Tạo job QUEUED · Phục vụ API &amp; Font</text>
+    <text x="431" y="196" class="font sub-text">Spawn Worker nặng chỉ khi có việc</text>
+    <text x="431" y="213" class="mono" fill="#0284C7" font-size="11" font-weight="600">512MB RAM · Chạy xong tự ngủ ($0)</text>
+  </g>
+
+  <!-- Node 3: AI Pipeline Worker 2 CPU -->
+  <g filter="url(#cardShadow)">
+    <rect x="800" y="102" width="364" height="122" class="card-box" />
+    <rect x="800" y="102" width="364" height="30" rx="14" fill="url(#indigoCard)" />
+    <rect x="800" y="118" width="364" height="14" fill="url(#indigoCard)" />
+    <text x="816" y="122" class="font badge-text">WORKER PHÂN TÍCH AI · MODAL 2 CPU / 4GB</text>
+    <text x="816" y="156" class="font title-text">Tải HD · Whisper Word-Sync · Dịch AI</text>
+    <text x="816" y="177" class="font sub-text">1. zsangtao / tikwm / savetik / yt-dlp (&gt;=720p)</text>
+    <text x="816" y="196" class="font sub-text">2. Groq Whisper (word + silence split &gt;=0.55s)</text>
+    <text x="816" y="213" class="font sub-text">3. Gemini → Groq → OpenRouter (lô &lt;=100 câu)</text>
+  </g>
+
+  <!-- Animated Arrows Row 1 -->
+  <path d="M 306 163 L 407 163" class="flow-line" stroke="#4F46E5" marker-end="url(#arrowIndigo)">
+    <animate attributeName="stroke-dashoffset" from="28" to="0" dur="1.4s" repeatCount="indefinite" />
+  </path>
+  <text x="356" y="154" text-anchor="middle" class="font edge-label">URL + Cấu hình</text>
+
+  <path d="M 690 163 L 792 163" class="flow-line" stroke="#0284C7" marker-end="url(#arrowCyan)">
+    <animate attributeName="stroke-dashoffset" from="28" to="0" dur="1.4s" repeatCount="indefinite" />
+  </path>
+  <text x="741" y="154" text-anchor="middle" class="font edge-label">Spawn nền</text>
+
+  <!-- ==================== ROW 2: STORAGE & REVIEW STUDIO ==================== -->
+  <!-- Node 4: Supabase DB -->
+  <g filter="url(#cardShadow)">
+    <rect x="36" y="280" width="340" height="122" class="card-box" />
+    <rect x="36" y="280" width="340" height="30" rx="14" fill="url(#emeraldCard)" />
+    <rect x="36" y="296" width="340" height="14" fill="url(#emeraldCard)" />
+    <text x="52" y="300" class="font badge-text">CƠ SỞ DỮ LIỆU · SUPABASE POSTGRESQL</text>
+    <text x="52" y="334" class="font title-text">4 Bảng dữ liệu &amp; Trạng thái Job</text>
+    <text x="52" y="355" class="font sub-text">video_jobs · channels · scheduled_posts · providers</text>
+    <text x="52" y="374" class="font sub-text">Lưu phụ đề JSON, style kéo thả, 3 caption</text>
+    <text x="52" y="391" class="mono" fill="#059669" font-size="11" font-weight="600">Token &amp; Cookie mã hóa AES-256-GCM</text>
+  </g>
+
+  <!-- Node 5: Backblaze B2 -->
+  <g filter="url(#cardShadow)">
+    <rect x="424" y="280" width="340" height="122" class="card-box" />
+    <rect x="424" y="280" width="340" height="30" rx="14" fill="url(#roseCard)" />
+    <rect x="424" y="296" width="340" height="14" fill="url(#roseCard)" />
+    <text x="440" y="300" class="font badge-text">LƯU TRỮ MEDIA · BACKBLAZE B2 (10GB FREE)</text>
+    <text x="440" y="334" class="font title-text">Private Bucket · Không cần thẻ Visa</text>
+    <text x="440" y="355" class="font sub-text">Chứa raw.mp4, final.mp4 (tên chống trùng)</text>
+    <text x="440" y="374" class="font sub-text">Cấp link tạm Presigned URL (hạn 1 giờ)</text>
+    <text x="440" y="391" class="mono" fill="#E11D48" font-size="11" font-weight="600">Lifecycle tự động xóa sau 48 giờ</text>
+  </g>
+
+  <!-- Node 6: Review Studio + FFmpeg Render -->
+  <g filter="url(#cardShadow)">
+    <rect x="812" y="280" width="352" height="122" class="card-box" />
+    <rect x="812" y="280" width="352" height="30" rx="14" fill="url(#indigoCard)" />
+    <rect x="812" y="296" width="352" height="14" fill="url(#indigoCard)" />
+    <text x="828" y="300" class="font badge-text">GIAI ĐOẠN 2 &amp; 3 · REVIEW &amp; RENDER</text>
+    <text x="828" y="334" class="font title-text">Review Studio → FFmpeg CRF 18</text>
+    <text x="828" y="355" class="font sub-text">Xem trước 9:16 &amp; 16:9 · Kéo X%/Y% · Font · Box</text>
+    <text x="828" y="374" class="font sub-text">pysubs2 .ass → FFmpeg libx264 BT.709 (AAC copy)</text>
+    <text x="828" y="391" class="mono" fill="#4F46E5" font-size="11" font-weight="600">WAITING_REVIEW → RENDERING → READY</text>
+  </g>
+
+  <!-- Vertical Connectors Row 1 <-> Row 2 -->
+  <path d="M 552 224 L 552 248 L 206 248 L 206 272" class="flow-line" stroke="#059669" marker-end="url(#arrowEmerald)">
+    <animate attributeName="stroke-dashoffset" from="28" to="0" dur="1.8s" repeatCount="indefinite" />
+  </path>
+  <path d="M 982 224 L 982 250 L 594 250 L 594 272" class="flow-line" stroke="#4F46E5" marker-end="url(#arrowIndigo)">
+    <animate attributeName="stroke-dashoffset" from="28" to="0" dur="1.6s" repeatCount="indefinite" />
+  </path>
+  <text x="790" y="244" text-anchor="middle" class="font edge-label">Upload raw.mp4 &amp; lưu phụ đề</text>
+
+  <path d="M 764 341 L 804 341" class="flow-line" stroke="#0284C7" marker-end="url(#arrowCyan)">
+    <animate attributeName="stroke-dashoffset" from="28" to="0" dur="1.4s" repeatCount="indefinite" />
+  </path>
+
+  <!-- ==================== ROW 3: STAGE 4 (SCHEDULE & PUBLISH) ==================== -->
+  <!-- Node 7: cron-job.org -->
+  <g filter="url(#cardShadow)">
+    <rect x="36" y="464" width="230" height="122" class="card-box" />
+    <rect x="36" y="464" width="230" height="30" rx="14" fill="url(#cyanCard)" />
+    <rect x="36" y="480" width="230" height="14" fill="url(#cyanCard)" />
+    <text x="52" y="484" class="font badge-text">HẸN GIỜ · MIỄN PHÍ</text>
+    <text x="52" y="518" class="font title-text">cron-job.org</text>
+    <text x="52" y="539" class="font sub-text">Gọi mỗi 5–10 phút (VN)</text>
+    <text x="52" y="558" class="font sub-text">Không có bài → thoát ngay</text>
+    <text x="52" y="575" class="mono" fill="#0284C7" font-size="11" font-weight="600">POST /api/schedule/run-now</text>
+  </g>
+
+  <!-- Node 8: Scheduler Worker -->
+  <g filter="url(#cardShadow)">
+    <rect x="328" y="464" width="275" height="122" class="card-box" />
+    <rect x="328" y="464" width="275" height="30" rx="14" fill="url(#indigoCard)" />
+    <rect x="328" y="480" width="275" height="14" fill="url(#indigoCard)" />
+    <text x="344" y="484" class="font badge-text">GIAI ĐOẠN 4 · MODAL 1 CPU / 2GB</text>
+    <text x="344" y="518" class="font title-text">Scheduler &amp; Publisher</text>
+    <text x="344" y="539" class="font sub-text">Giải mã AES-256-GCM trong RAM</text>
+    <text x="344" y="558" class="font sub-text">Retry 2x (cách 10p) · Dọn file &gt;48h</text>
+    <text x="344" y="575" class="mono" fill="#4F46E5" font-size="11" font-weight="600">run_scheduler_tick (On-Demand)</text>
+  </g>
+
+  <!-- Node 9: Social Platforms -->
+  <g filter="url(#cardShadow)">
+    <rect x="665" y="464" width="275" height="122" class="card-box" />
+    <rect x="665" y="464" width="275" height="30" rx="14" fill="url(#emeraldCard)" />
+    <rect x="665" y="480" width="275" height="14" fill="url(#emeraldCard)" />
+    <text x="681" y="484" class="font badge-text">ĐĂNG ĐA NỀN TẢNG</text>
+    <text x="681" y="518" class="font title-text">Facebook &amp; TikTok 2 Chế độ</text>
+    <text x="681" y="539" class="font sub-text">• FB Reels (Meta Graph API 3 bước)</text>
+    <text x="681" y="558" class="font sub-text">• TikTok Mode 1 (API Inbox Drafts)</text>
+    <text x="681" y="575" class="font sub-text">• TikTok Mode 2 (Playwright + Cookies)</text>
+  </g>
+
+  <!-- Node 10: Telegram Bot -->
+  <g filter="url(#cardShadow)">
+    <rect x="992" y="464" width="172" height="122" class="card-box" />
+    <rect x="992" y="464" width="172" height="30" rx="14" fill="url(#cyanCard)" />
+    <rect x="992" y="480" width="172" height="14" fill="url(#cyanCard)" />
+    <text x="1008" y="484" class="font badge-text">CẢNH BÁO</text>
+    <text x="1008" y="518" class="font title-text">Telegram Bot</text>
+    <text x="1008" y="539" class="font sub-text">• Báo đăng xong</text>
+    <text x="1008" y="558" class="font sub-text">• Gửi Caption copy</text>
+    <text x="1008" y="575" class="font sub-text">• Ảnh lỗi CAPTCHA</text>
+  </g>
+
+  <!-- Connectors Row 2 -> Row 3 & Across Row 3 -->
+  <path d="M 594 402 L 594 432 L 465 432 L 465 456" class="flow-line" stroke="#E11D48" marker-end="url(#arrowIndigo)">
+    <animate attributeName="stroke-dashoffset" from="28" to="0" dur="1.6s" repeatCount="indefinite" />
+  </path>
+  <text x="530" y="426" text-anchor="middle" class="font edge-label">Lấy final.mp4</text>
+
+  <path d="M 266 525 L 320 525" class="flow-line" stroke="#0284C7" marker-end="url(#arrowCyan)">
+    <animate attributeName="stroke-dashoffset" from="28" to="0" dur="1.4s" repeatCount="indefinite" />
+  </path>
+
+  <path d="M 603 525 L 657 525" class="flow-line" stroke="#4F46E5" marker-end="url(#arrowIndigo)">
+    <animate attributeName="stroke-dashoffset" from="28" to="0" dur="1.4s" repeatCount="indefinite" />
+  </path>
+
+  <path d="M 940 525 L 984 525" class="flow-line" stroke="#059669" marker-end="url(#arrowEmerald)">
+    <animate attributeName="stroke-dashoffset" from="28" to="0" dur="1.4s" repeatCount="indefinite" />
+  </path>
+</svg>

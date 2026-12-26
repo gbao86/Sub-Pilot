@@ -1,82 +1,78 @@
-# Changelog
+# Lịch sử cập nhật (Changelog)
 
-All notable changes to **Sub-Pilot** will be documented in this file.
+Mọi thay đổi quan trọng của **Sub-Pilot** đều được ghi nhận đầy đủ tại đây.
 
 ## [0.0.3] - 2026-12-26
 
-### Added
-- **Milestone 4: Multi-Platform Publishers & Scheduler Cron (`backend/services/publisher/`)**
-  - `BasePublisher` adapter interface, `PublishContext`, `PublishResult`, and `PublishError` with error screenshot support (`base.py`).
-  - **Facebook Reels Publisher** (`platforms/facebook_reels.py`): Meta Graph API 3-step flow (`start` → presigned `file_url` upload → `finish` & `PUBLISHED`).
-  - **TikTok Mode 1 — Official API Inbox/Drafts** (`platforms/tiktok_api.py`): `/v2/post/publish/inbox/video/init/` (`FILE_UPLOAD` & `PULL_FROM_URL`), OAuth code exchange, automatic `refresh_token` rotation persisted back to Supabase, and `.strip()` credential hardening.
-  - **TikTok Mode 2 — Playwright Studio Web** (`platforms/tiktok_web.py`): cookie normalization, residential/ISP `proxy_url` support, automatic upload & captioning, and instant PNG screenshot capture on login/CAPTCHA detection.
-  - **Telegram Bot Notifier** (`notifier.py`): alerts for `PUBLISHED`, 1-tap copyable caption for TikTok `DRAFTED`, and `FAILED` alerts with error screenshots.
-  - **On-Demand Scheduler & Cron** (`scheduler.py`): polls due `PENDING` posts, retries up to 2× with 10-minute backoff, uploads error screenshots to B2/R2, and cleans up media older than 48 hours.
-  - Wired TikTok OAuth token exchange into `GET /api/channels/oauth/tiktok/callback` and manual trigger `POST /api/schedule/run-now`.
-- **Multi-Platform Video Downloader (`ytdlp.py`)**
-  - Added `YtDlpDownloader` supporting **YouTube / Shorts, Facebook, Instagram, X (Twitter), TikTok, and Douyin** with native DASH/HLS HD MP4 merging via FFmpeg.
-  - Added automatic platform detection (`detect_source_platform`) and explicit **Video Source** selector (`Auto`, `Douyin`, `TikTok`, `YouTube`, `Facebook`, `Instagram`, `X`) on the Quick Add screen so requests route directly to the optimal provider.
-- **Queue, Channel, Legal & Cloud Free-Tier UX**
-  - Added per-job delete (`Trash2`), **Clear Failed**, and **Clear All** queue buttons with automatic Backblaze B2/S3 file cleanup.
-  - Added **Download Final MP4** button in Review Studio with collision-free descriptive filenames (`<slug>_<lang>_<short_id>_<raw|final>.mp4`).
-  - Upgraded **Settings → Channels** form with dedicated fields for Facebook Reels, TikTok Mode 1 (1-click OAuth + token fields), and TikTok Mode 2 (Cookies JSON + Proxy URL).
-  - Added `/terms` and `/privacy` legal pages plus TikTok domain verification file for Production App Review.
-  - Optimized `modal_app.py` for Modal's Free Tier (`0.25 CPU / 512MB` ASGI API + on-demand `run_scheduler_tick` triggered via free `cron-job.org` `POST /api/schedule/run-now`) and added a Light-mode API Status Landing Page at `GET /`.
-- **Encrypted `.env` Inspection**
-  - Added `python -m backend.scripts.env_crypto show` (safe masked preview) and `--key <NAME> --reveal`.
+### Tính năng mới
+- **Milestone 4: Hệ thống tự động đăng đa nền tảng & Hẹn giờ (`backend/services/publisher/`)**
+  - Xây dựng kiến trúc adapter `BasePublisher`, `PublishContext`, `PublishResult` và `PublishError` hỗ trợ đính kèm ảnh chụp lỗi (`base.py`).
+  - **Facebook Reels (`platforms/facebook_reels.py`):** Luồng Meta Graph API 3 bước (`start` → truyền presigned `file_url` từ B2 → `finish` & `PUBLISHED`).
+  - **TikTok Chế độ 1 — Official API Drafts (`platforms/tiktok_api.py`):** Tích hợp `/v2/post/publish/inbox/video/init/` (`FILE_UPLOAD` & `PULL_FROM_URL`), luồng kết nối OAuth 1-click, tự động xoay vòng `refresh_token` lưu ngược vào Supabase và chuẩn hóa `.strip()` cho thông tin xác thực.
+  - **TikTok Chế độ 2 — Playwright Studio Web (`platforms/tiktok_web.py`):** Chuẩn hóa Cookies JSON, hỗ trợ `proxy_url`, tự động upload kèm caption/hashtag và chụp ảnh PNG ngay khi gặp CAPTCHA hoặc yêu cầu đăng nhập.
+  - **Thông báo Telegram Bot (`notifier.py`):** Gửi báo cáo khi đăng thành công (`PUBLISHED`), gửi sẵn caption 1 chạm copy cho TikTok Drafts (`DRAFTED`) và cảnh báo kèm ảnh chụp khi lỗi (`FAILED`).
+  - **Bộ lập lịch On-Demand (`scheduler.py`):** Quét các bài `PENDING` đến giờ, tự thử lại tối đa 2 lần (cách nhau 10 phút), upload ảnh lỗi lên B2 và tự dọn media cũ hơn 48 giờ.
+- **Tải video đa nền tảng (`ytdlp.py`)**
+  - Bổ sung `YtDlpDownloader` hỗ trợ **YouTube / Shorts, Facebook, Instagram, X (Twitter), TikTok và Douyin** tự ghép video + audio HD MP4 qua FFmpeg.
+  - Tự động nhận diện nền tảng (`detect_source_platform`) kèm bộ chọn **Nguồn video** (`Auto`, `Douyin`, `TikTok`, `YouTube`, `Facebook`, `Instagram`, `X`) trên màn hình Thêm nhanh.
+- **Nâng cấp trải nghiệm Hàng đợi, Kênh, Pháp lý & Tối ưu Cloud Free-Tier**
+  - Thêm nút xóa từng job, **Xoá lỗi** và **Xoá tất cả** tự động dọn sạch file media trên Backblaze B2 và Supabase.
+  - Thêm nút **Tải video thành phẩm (MP4)** trong Review Studio với quy tắc đặt tên file chống trùng (`<slug>_<lang>_<short_id>_<raw|final>.mp4`).
+  - Nâng cấp form **Cài đặt → Kênh đăng** tách biệt rõ cho Facebook Reels, TikTok Mode 1 (OAuth 1-click) và TikTok Mode 2 (Cookies JSON + Proxy).
+  - Bổ sung trang pháp lý `/terms`, `/privacy` và tệp xác minh tên miền phục vụ duyệt TikTok App Production.
+  - Tối ưu `modal_app.py` cho gói Free Tier (`0.25 CPU / 512MB` cho FastAPI + chỉ bật Worker nặng khi `cron-job.org` gọi `POST /api/schedule/run-now` có bài đến giờ) và trang trạng thái API chế độ Sáng tại `GET /`.
+- **Quản lý `.env` mã hóa**
+  - Thêm lệnh `python -m backend.scripts.env_crypto show` (xem dạng ẩn khúc giữa an toàn) và `--key <TÊN> --reveal`.
 
-### Improved
-- **Word-Level Subtitle Sync & Silence Split (`backend/services/processor/transcriber.py`)**
-  - Enabled Groq Whisper `timestamp_granularities=["word", "segment"]` with `align_segments_with_words()` so every subtitle cue snaps tightly to exact speech onset and offset, splits across silence gaps (`>= 0.55s`), and filters hallucinated music-only cues.
-- **Long-Video Auto-Chunking & Faster AI Translation (`backend/services/processor/translator.py`, `backend/core/config.py`)**
-  - Added automatic chunked translation (`<= 100` segments per batch) with 3-line rolling context handoff so short clips run 1-shot while 20–60 min videos translate cleanly without `504 DEADLINE_EXCEEDED` or `413 Request too large`.
-  - Added `OpenAICompatibleTranslator` fallback support for **OpenRouter (`OPENROUTER_API_KEY`)**, **NVIDIA NIM (`NVIDIA_API_KEY`)**, and **GitHub Models (`GITHUB_MODELS_TOKEN`)** (with AES-256-GCM `.env` encryption support in `env_crypto.py`).
-  - Updated Gemini model chain (`gemini-3.8-flash` → `gemini-3.5-flash-lite`, `gemini-3.7-flash`, `gemini-helium`, `gemini-4-helium`, `gemini-4-hydrogen`) with strict `75s` per-batch timeouts and fast fallback pacing.
-- **Testing**
-  - Added `backend/tests/test_milestone4.py`, `test_word_level_sync_and_silence_split`, and `test_translator_auto_chunking_for_long_videos` — full backend suite now **26/26 passing tests**.
+### Cải tiến
+- **Đồng bộ phụ đề theo từng từ & Tách khoảng lặng (`backend/services/processor/transcriber.py`)**
+  - Bật `timestamp_granularities=["word", "segment"]` trên Groq Whisper cùng `align_segments_with_words()` giúp phụ đề bám sát thời điểm bắt đầu/kết thúc giọng nói, tự tách câu tại khoảng lặng (`>= 0.55s`) và lọc bỏ đoạn nhạc nền bị nhận diện nhầm.
+- **Tự động chia lô phim dài & Đa tầng dự phòng AI (`backend/services/processor/translator.py`, `backend/core/config.py`)**
+  - Tự động chia lô dịch `<= 100` câu/lần kèm 3 dòng ngữ cảnh nối tiếp giúp video ngắn chạy 1-shot còn phim dài 20–60 phút không gặp lỗi `504 DEADLINE_EXCEEDED` hay `413 Request too large`.
+  - Bổ sung `OpenAICompatibleTranslator` hỗ trợ **OpenRouter (`OPENROUTER_API_KEY`)**, **GitHub Models (`GITHUB_MODELS_TOKEN`)** và **NVIDIA NIM (`NVIDIA_API_KEY`)** theo thứ tự ưu tiên: **Gemini → Groq LLM → OpenRouter → khác**.
+  - Cập nhật chuỗi model Gemini thay `gemini-2.5-flash` (đã ngừng hỗ trợ) bằng `gemini-3.5-flash-lite` cùng timeout `75s`/lô.
+- **Kiểm thử**
+  - Bổ sung `backend/tests/test_milestone4.py`, `test_word_level_sync_and_silence_split` và `test_translator_auto_chunking_for_long_videos` — toàn bộ bộ test đạt **26/26 passed**.
 
 ## [0.0.2] - 2026-12-25
 
-### Added
-- **Milestone 3: Next.js PWA Frontend (`frontend/`)**
-  - Clean Light-first design system with persisted Light / Dark mode toggle (`Be Vietnam Pro` + `JetBrains Mono`).
-  - Global Vietnamese & English (`VI | EN`) i18n (`frontend/messages/vi.json`, `en.json`) in header and Settings.
-  - PWA `manifest.json` with Web Share Target support and responsive Desktop sidebar / Mobile bottom navigation.
-  - 4 live API-connected screens: **Quick Add** (`/`), **Review Studio** (`/review`), **Schedule & Queue** (`/schedule` with 1-click TikTok mode switch), and **Settings** (`/settings`).
-- **Review Studio Pro Subtitle Controls**
-  - Real-time subtitle overlay synced to `<video>` playback (`onTimeUpdate` / click-to-seek) + Raw vs Rendered Final switcher.
-  - Auto-detected & manual `Auto / 9:16 / 16:9` video preview aspect ratio.
-  - Drag-and-drop subtitle positioning (`X% / Y%`), left/right box resize handles (`35%–96%`), font size slider (`24px–96px`), line spacing, padding, and box opacity — synced 1:1 to FFmpeg `.ass` (`{\an5\pos(x,y)}`) and `boxblur` band.
-  - Dynamic font discovery & live `@font-face` serving (`backend/api/routes/fonts.py`) from `backend/services/processor/presets/fonts/` with portable `/usr/share/fonts/custom` fallback on Modal/Docker.
-- **Encrypted `.env` Secret Management**
-  - AES-256-GCM `enc:v1:...` secret encryption/decryption in `backend/core/crypto.py`, transparent auto-decryption in `Settings`, and CLI utility `backend/scripts/env_crypto.py` (`status` / `encrypt` / `decrypt`).
-- **Generic S3-Compatible Storage**
-  - Updated `backend/core/storage.py` and `config.py` to support **Backblaze B2** (10GB free, no credit card), Cloudflare R2, or MinIO via `S3_ENDPOINT_URL`, with automatic local-disk fallback (`/api/media/{path}`) for local development.
+### Tính năng mới
+- **Milestone 3: Giao diện Web Next.js 15 PWA (`frontend/`)**
+  - Thiết kế tối ưu chế độ **Sáng (Light Mode)** mặc định kèm nút chuyển đổi Sáng/Tối (`Be Vietnam Pro` + `JetBrains Mono`).
+  - Hỗ trợ song ngữ toàn ứng dụng **Tiếng Việt | English (`VI | EN`)** (`frontend/messages/vi.json`, `en.json`).
+  - Cấu hình PWA `manifest.json` hỗ trợ Web Share Target, giao diện đáp ứng cho cả máy tính và điện thoại.
+  - 4 màn hình kết nối API thật: **Thêm nhanh** (`/`), **Review Studio** (`/review`), **Lịch đăng** (`/schedule` kèm nút chuyển nhanh Mode 1 ↔ Mode 2 TikTok), và **Cài đặt** (`/settings`).
+- **Công cụ chỉnh phụ đề chuyên sâu trong Review Studio**
+  - Xem trước phụ đề chạy real-time đồng bộ với trình phát `<video>`, bấm vào câu thoại để tua nhanh, chuyển đổi xem bản Gốc / Thành phẩm.
+  - Tự nhận diện & chọn tỷ lệ khung hình `Auto / 9:16 / 16:9`.
+  - Kéo thả vị trí phụ đề (`X% / Y%`), co giãn khung box (`35%–96%`), thanh trượt cỡ chữ (`24px–96px`), giãn dòng, đệm khung và độ mờ hộp — đồng bộ 1:1 xuống FFmpeg `.ass` (`{\an5\pos(x,y)}`) và vùng làm mờ `boxblur`.
+  - Tự động quét & phục vụ font `.ttf` trực tiếp (`backend/api/routes/fonts.py`) từ thư mục `presets/fonts/` (hỗ trợ đường dẫn di động `/usr/share/fonts/custom` trên Modal/Docker).
+- **Mã hóa `.env` bằng AES-256-GCM**
+  - Bổ sung cơ chế mã hóa/giải mã chuỗi `enc:v1:...` trong `backend/core/crypto.py`, tự động giải mã trong `Settings` và công cụ CLI `backend/scripts/env_crypto.py`.
+- **Lưu trữ S3 đa nhà cung cấp**
+  - Nâng cấp `backend/core/storage.py` hỗ trợ **Backblaze B2** (10GB miễn phí không cần thẻ), Cloudflare R2 hoặc MinIO qua `S3_ENDPOINT_URL`, kèm fallback lưu ổ cứng local (`/api/media/{path}`) khi phát triển.
 
-### Fixed
-- Upgraded `zsangtao.py` to use the live 2-step `check.php` → `tiktok.php` (`D10` / `T10`) JSON API and direct CDN URL unwrapping, plus `Content-Type` validation and landscape resolution support in `DownloaderManager`.
-- Added `subtitle_style JSONB` column to `supabase/schema.sql` and FastAPI `jobs` update/approve routes.
+### Sửa lỗi
+- Nâng cấp `zsangtao.py` sang API JSON 2 bước (`check.php` → `tiktok.php` `D10`/`T10`) và giải mã link CDN trực tiếp; bổ sung kiểm tra `Content-Type` và hỗ trợ video ngang 16:9 trong `DownloaderManager`.
+- Bổ sung cột `subtitle_style JSONB` vào `supabase/schema.sql` và các API cập nhật/duyệt job.
 
 ## [0.0.1] - 2026-12-25
 
-### Added
-- **Project Structure & Configuration**
-  - Backend scaffold (`backend/`), `.env.example`, `.gitignore`, `pyproject.toml`, and `README.md`.
-  - Vietnamese & English subtitle font presets (`Be Vietnam Pro`, `Montserrat`) and `styles.json`.
-- **Module 1: Douyin Downloader (`backend/services/downloaders/`)**
-  - Pluggable `BaseDownloader` adapter interface and `DownloaderManager` with URL sanitizer (strips Chinese share text), priority fallback chain, and `>=720p` `ffprobe` quality gate.
-  - Providers: `zsangtao` (primary, `curl_cffi` + Playwright fallback, 6s cooldown), `tikwm` (fallback 1), `savetik` (fallback 2).
-- **Module 2: AI Processing & Auto-Edit (`backend/services/processor/`)**
-  - FFmpeg 16kHz mono MP3 audio extractor (`audio.py`).
-  - Groq Whisper STT (`transcriber.py`) with `verbose_json` timestamps, `NO_SPEECH` detection, and multi-model fallback.
-  - Gemini Structured JSON Output translator & caption generator (`translator.py`) with zero timestamp drift, 1-request-per-video pacing, Vietnamese (`vi`) & English (`en`) support, up to 5 backup models per API key, and automatic Groq LLM fallback.
-  - `pysubs2` `.ass` Safe Zone 9:16 subtitle generator (`subtitle.py`) with `box_overlay`, `blur`, and `clean` modes.
-  - High-retention FFmpeg renderer (`editor.py`: `-crf 18`, BT.709 color preservation, native FPS, AAC audio copy).
-  - Local CLI test runner (`backend/test_pipeline.py`).
-- **Milestone 2: Cloud Database, Storage, FastAPI & Deployment Entrypoints**
-  - Supabase PostgreSQL schema (`supabase/schema.sql`) with multi-language `target_language` support.
-  - AES-256-GCM credential encryption (`core/crypto.py`), Supabase repository (`core/database.py`), and Cloudflare R2 storage helper (`core/storage.py`).
-  - Platform-agnostic FastAPI routes (`jobs`, `channels`, `schedule`, `providers`) with pluggable background job dispatcher.
-  - Thin deployment wrappers: `backend/entrypoints/modal_app.py`, `backend/entrypoints/docker_worker.py`, and `backend/Dockerfile`.
-- **Testing**
-  - Automated unit and FastAPI integration tests (`backend/tests/test_milestone1.py`, `backend/tests/test_milestone2.py` — 17 passing tests).
+### Tính năng mới
+- **Cấu trúc dự án & Cấu hình nền tảng**
+  - Khởi tạo cấu trúc `backend/`, `.env.example`, `.gitignore`, `pyproject.toml`, `README.md` và bộ font phụ đề tiếng Việt/Anh (`Be Vietnam Pro`, `Montserrat`).
+- **Module 1: Tải video Douyin không logo (`backend/services/downloaders/`)**
+  - Giao diện `BaseDownloader` và `DownloaderManager` tích hợp bộ lọc link rác tiếng Trung, cơ chế chuyển đổi dự phòng theo thứ tự ưu tiên và cổng kiểm tra độ phân giải `>=720p` bằng `ffprobe`.
+  - Các provider ban đầu: `zsangtao` (chính), `tikwm` (dự phòng 1), `savetik` (dự phòng 2).
+- **Module 2: Xử lý AI & Tự động ghép sub (`backend/services/processor/`)**
+  - Tách âm thanh MP3 16kHz mono bằng FFmpeg (`audio.py`).
+  - Nhận diện giọng nói bằng Groq Whisper (`transcriber.py`) hỗ trợ phát hiện `NO_SPEECH` và dự phòng nhiều model.
+  - Dịch thuật & viết 3 caption 1-shot bằng Gemini Structured JSON (`translator.py`), chống trôi timestamp, hỗ trợ VI/EN, tối đa 5 model dự phòng mỗi key và fallback sang Groq LLM.
+  - Sinh phụ đề `.ass` vùng an toàn 9:16 bằng `pysubs2` (`subtitle.py`) với 3 chế độ `box_overlay`, `blur`, `clean`.
+  - Render FFmpeg chất lượng cao (`editor.py`: `-crf 18`, chuẩn màu BT.709, giữ nguyên FPS gốc, copy âm thanh AAC) và công cụ chạy thử CLI `backend/test_pipeline.py`.
+- **Milestone 2: Cơ sở dữ liệu Cloud, Lưu trữ, FastAPI & Wrapper triển khai**
+  - Lược đồ PostgreSQL trên Supabase (`supabase/schema.sql`), mã hóa AES-256-GCM (`core/crypto.py`), repository (`core/database.py`), helper lưu trữ (`core/storage.py`).
+  - API FastAPI độc lập nền tảng (`jobs`, `channels`, `schedule`, `providers`) kèm bộ điều phối job tách rời.
+  - Wrapper triển khai mỏng: `backend/entrypoints/modal_app.py`, `backend/entrypoints/docker_worker.py` và `backend/Dockerfile`.
+- **Kiểm thử**
+  - Bộ test tự động `backend/tests/test_milestone1.py` và `test_milestone2.py` (17 test đầu tiên pass).

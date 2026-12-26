@@ -1,24 +1,25 @@
-# Security Policy
+# Chính sách Bảo mật (Security Policy)
 
-## Supported Versions
+## Phiên bản được hỗ trợ
 
-| Version | Supported |
-| ------- | --------- |
-| 0.0.x   | Yes       |
+| Phiên bản | Hỗ trợ bảo mật |
+| --------- | -------------- |
+| 0.0.x     | ✅ Đang hỗ trợ |
 
-## Reporting a Vulnerability
+## Báo cáo lỗ hổng bảo mật
 
-If you discover a security vulnerability in **Sub-Pilot**, please **do not** open a public GitHub issue.
+Nếu bạn phát hiện lỗ hổng bảo mật trong **Sub-Pilot**, vui lòng **không** mở GitHub Issue công khai.
 
-Instead, report it privately via GitHub Security Advisories:
-- Go to **Security → Advisories → Report a vulnerability** on https://github.com/gbao86/Sub-Pilot
+Hãy báo cáo riêng tư qua một trong hai kênh sau:
+- **GitHub Security Advisories:** Vào mục **Security → Advisories → Report a vulnerability** tại https://github.com/gbao86/Sub-Pilot
+- **Email tác giả:** [tiktokthu10@gmail.com](mailto:tiktokthu10@gmail.com)
 
-Please include:
-- A clear description of the issue and potential impact.
-- Steps to reproduce or proof of concept.
+Vui lòng cung cấp:
+- Mô tả rõ lỗ hổng và mức độ ảnh hưởng.
+- Các bước tái hiện hoặc minh chứng (PoC).
 
-## Best Practices for Users
+## Nguyên tắc an toàn cho người sử dụng
 
-- Never commit `.env`, API keys (`GROQ_API_KEY`, `GEMINI_API_KEY`, `SUPABASE_SERVICE_ROLE_KEY`), or TikTok/Facebook cookies to version control.
-- Always set a strong random 32-byte `ENCRYPTION_KEY` in production.
-- Rotate any API key immediately if it is accidentally exposed.
+- **Không bao giờ** commit file `.env`, API key (`GROQ_API_KEY`, `GEMINI_API_KEY`, `OPENROUTER_API_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `S3_SECRET_ACCESS_KEY`) hoặc cookie/token TikTok & Facebook lên Git.
+- Luôn tạo khóa `ENCRYPTION_KEY` ngẫu nhiên đủ 32-byte (AES-256-GCM) cho môi trường Production và bật mã hóa `.env` qua `python -m backend.scripts.env_crypto encrypt`.
+- Thu hồi và tạo lại API key / OAuth secret ngay lập tức nếu nghi ngờ bị lộ.
