@@ -2,6 +2,21 @@
 
 All notable changes to **Sub-Pilot** will be documented in this file.
 
+## [0.0.5] - 2026-12-26
+
+### Improved
+- **Word-Level Subtitle Sync & Silence Split (`backend/services/processor/transcriber.py`)**
+  - Enabled Groq Whisper `timestamp_granularities=["word", "segment"]` with `align_segments_with_words()` so every subtitle cue snaps tightly to exact speech onset and offset (eliminating early appearance and lingering tails during pauses).
+  - Automatically splits long segments across silence gaps (`>= 0.55s`) and filters hallucinated music-only cues (`no_speech_prob` + `avg_logprob`), with CJK-aware word joining and non-overlapping monotonicity.
+- **Faster AI Translation & Timeout Protection (`backend/services/processor/translator.py`, `backend/core/config.py`)**
+  - Prioritized fast Flash models (`gemini-2.5-flash` → `gemini-3.8-flash` → `gemini-3.7-flash` → `gemini-helium` → `gemini-4-helium` → `gemini-4-hydrogen`) for low-latency 1-shot Structured JSON translation.
+  - Added strict per-model HTTP timeouts (`45s` for Gemini/Groq LLM, `60s` for Groq Whisper), skipped redundant pacing sleeps between failed fallback attempts, and shortened rate-limit backoff so jobs never hang in `TRANSLATING`.
+- **TikTok OAuth & Legal Pages (`backend/services/publisher/platforms/tiktok_api.py`, `frontend/`)**
+  - Hardened TikTok OAuth credential trimming (`.strip()`) for clean Sandbox/Production secret handling.
+  - Added `/terms` and `/privacy` legal pages plus TikTok domain verification file for Production App Review.
+- **Testing**
+  - Added `test_word_level_sync_and_silence_split` — full backend suite now **25/25 passing tests**.
+
 ## [0.0.4] - 2026-12-26
 
 ### Added

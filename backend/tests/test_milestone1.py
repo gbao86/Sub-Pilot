@@ -346,4 +346,47 @@ def test_multi_platform_detection_and_provider_routing() -> None:
     assert dy_provs[-1].name == "ytdlp"
 
 
+def test_word_level_sync_and_silence_split() -> None:
+    from backend.services.processor.transcriber import align_segments_with_words
+
+    # Simulate Whisper segment that starts too early (0.0) and lingers too long (7.5)
+    # with a 1.45s silence gap in the middle, plus a hallucinated music-only segment
+    raw_segments = [
+        {"start": 0.0, "end": 7.5, "text": "快把我抓走！年兽下山吃人", "no_speech_prob": 0.05},
+        {"start": 8.0, "end": 12.0, "text": "谢谢观看", "no_speech_prob": 0.92},
+    ]
+    raw_words = [
+        {"word": "快", "start": 1.20, "end": 1.35},
+        {"word": "把", "start": 1.35, "end": 1.50},
+        {"word": "我", "start": 1.50, "end": 1.65},
+        {"word": "抓", "start": 1.65, "end": 1.80},
+        {"word": "走！", "start": 1.80, "end": 2.05},
+        # 1.45s silence gap here -> must split into 2 separate cues
+        {"word": "年兽", "start": 3.50, "end": 3.85},
+        {"word": "下山", "start": 3.85, "end": 4.20},
+        {"word": "吃人", "start": 4.20, "end": 4.60},
+        # Words inside hallucinated segment should be ignored
+        {"word": "谢谢", "start": 8.50, "end": 9.00},
+    ]
+
+    cues, is_no_speech = align_segments_with_words(
+        raw_segments=raw_segments,
+        raw_words=raw_words,
+        audio_duration=12.0,
+    )
+    assert is_no_speech is False
+    assert len(cues) == 2
+
+    # Cue 1 snapped tightly to actual speech (1.20 -> 2.15), NOT 0.0
+    assert cues[0].start == pytest.approx(1.20, abs=0.01)
+    assert cues[0].end == pytest.approx(2.15, abs=0.01)
+    assert cues[0].text == "快把我抓走！"
+
+    # Cue 2 snapped tightly to actual speech (3.50 -> 4.70), NOT lingering to 7.5
+    assert cues[1].start == pytest.approx(3.50, abs=0.01)
+    assert cues[1].end == pytest.approx(4.70, abs=0.01)
+    assert cues[1].text == "年兽下山吃人"
+
+
+
 

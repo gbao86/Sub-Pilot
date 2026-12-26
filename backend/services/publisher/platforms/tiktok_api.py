@@ -29,9 +29,9 @@ def exchange_oauth_code(
 ) -> dict[str, Any]:
     """Exchange a TikTok OAuth 2.0 authorization code for access + refresh tokens."""
     settings = get_settings()
-    ck = client_key or settings.tiktok_client_key
-    cs = client_secret or settings.tiktok_client_secret
-    ru = redirect_uri or settings.tiktok_redirect_uri
+    ck = (client_key or settings.tiktok_client_key or "").strip()
+    cs = (client_secret or settings.tiktok_client_secret or "").strip()
+    ru = (redirect_uri or settings.tiktok_redirect_uri or "").strip()
     if not all([ck, cs, ru]):
         raise PublishError("TIKTOK_CLIENT_KEY, TIKTOK_CLIENT_SECRET, TIKTOK_REDIRECT_URI must be configured")
 
@@ -65,8 +65,8 @@ def refresh_oauth_token(
 ) -> dict[str, Any]:
     """Refresh an expired TikTok OAuth access_token using refresh_token."""
     settings = get_settings()
-    ck = client_key or settings.tiktok_client_key
-    cs = client_secret or settings.tiktok_client_secret
+    ck = (client_key or settings.tiktok_client_key or "").strip()
+    cs = (client_secret or settings.tiktok_client_secret or "").strip()
     if not all([ck, cs]):
         raise PublishError("TIKTOK_CLIENT_KEY and TIKTOK_CLIENT_SECRET must be configured for token refresh")
 

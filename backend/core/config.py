@@ -44,9 +44,9 @@ class Settings(BaseSettings):
     gemini_api_key: Optional[str] = Field(default=None, alias="GEMINI_API_KEY")
 
     # Model names & per-key fallback chains (max 5 backup models per key)
-    gemini_model: str = Field(default="gemini-helium", alias="GEMINI_MODEL")
+    gemini_model: str = Field(default="gemini-2.5-flash", alias="GEMINI_MODEL")
     gemini_fallback_models: str = Field(
-        default="gemini-4-helium,gemini-4-hydrogen,gemini-3.8-flash,gemini-3.7-flash,gemini-2.5-flash",
+        default="gemini-3.8-flash,gemini-3.7-flash,gemini-helium,gemini-4-helium,gemini-4-hydrogen",
         alias="GEMINI_FALLBACK_MODELS",
     )
     groq_whisper_model: str = Field(default="whisper-large-v3-turbo", alias="GROQ_WHISPER_MODEL")

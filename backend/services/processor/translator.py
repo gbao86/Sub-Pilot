@@ -153,7 +153,8 @@ class GeminiTranslator(BaseTranslator):
         api_key: Optional[str] = None,
         model: Optional[str] = None,
         fallback_models: Optional[list[str]] = None,
-        pacing_seconds: float = 6.0,
+        pacing_seconds: float = 2.0,
+        timeout_seconds: float = 45.0,
     ) -> None:
         settings = get_settings()
         self.api_key = api_key or settings.gemini_api_key
@@ -165,6 +166,7 @@ class GeminiTranslator(BaseTranslator):
             self.model_chain = Settings.build_model_chain(primary, fb_csv, max_fallbacks=MAX_FALLBACK_MODELS)
         self.model = self.model_chain[0] if self.model_chain else settings.gemini_model
         self.pacing_seconds = pacing_seconds
+        self.timeout_seconds = timeout_seconds
 
     def _pace_request(self) -> None:
         if self.pacing_seconds <= 0:
@@ -199,13 +201,21 @@ class GeminiTranslator(BaseTranslator):
         errors: list[str] = []
         for idx, model_name in enumerate(self.model_chain):
             try:
+                t0 = time.monotonic()
                 with GeminiTranslator._global_lock:
-                    self._pace_request()
+                    if idx == 0:
+                        self._pace_request()
                     parsed = self._call_gemini_with_retry(prompt, model_name)
 
                 remapped = remap_translations_1to1(
                     segments,
                     [item.model_dump() for item in parsed.translations],
+                )
+                logger.info(
+                    "[gemini] Translated %d segments in %.2fs (model=%s)",
+                    len(remapped),
+                    time.monotonic() - t0,
+                    model_name,
                 )
                 return TranslationResult(
                     segments=remapped,
@@ -228,7 +238,7 @@ class GeminiTranslator(BaseTranslator):
 
     @retry(
         retry=retry_if_exception(_is_retryable_rate_limit),
-        wait=wait_exponential(multiplier=2, min=4, max=20),
+        wait=wait_exponential(multiplier=1, min=2, max=6),
         stop=stop_after_attempt(2),
         reraise=True,
     )
@@ -239,7 +249,8 @@ class GeminiTranslator(BaseTranslator):
         except ImportError as exc:
             raise TranslationError("google-genai package is not installed") from exc
 
-        client = genai.Client(api_key=self.api_key)
+        http_opts = types.HttpOptions(timeout=int(self.timeout_seconds * 1000))
+        client = genai.Client(api_key=self.api_key, http_options=http_opts)
         logger.info("Calling Gemini (%s) for 1-shot translation & captions...", model_name)
         response = client.models.generate_content(
             model=model_name,
@@ -266,6 +277,7 @@ class GroqLLMTranslator(BaseTranslator):
         api_key: Optional[str] = None,
         model: Optional[str] = None,
         fallback_models: Optional[list[str]] = None,
+        timeout_seconds: float = 45.0,
     ) -> None:
         settings = get_settings()
         self.api_key = api_key or settings.groq_api_key
@@ -276,6 +288,7 @@ class GroqLLMTranslator(BaseTranslator):
             fb_csv = ",".join(fallback_models) if fallback_models is not None else settings.groq_llm_fallback_models
             self.model_chain = Settings.build_model_chain(primary, fb_csv, max_fallbacks=MAX_FALLBACK_MODELS)
         self.model = self.model_chain[0] if self.model_chain else settings.groq_llm_model
+        self.timeout_seconds = timeout_seconds
 
     def _call_groq_model(self, prompt: str, model_name: str) -> _TranslationPayloadSchema:
         try:
@@ -283,7 +296,7 @@ class GroqLLMTranslator(BaseTranslator):
         except ImportError as exc:
             raise TranslationError("groq package is not installed") from exc
 
-        client = Groq(api_key=self.api_key)
+        client = Groq(api_key=self.api_key, timeout=self.timeout_seconds)
         logger.info("Calling Groq LLM fallback (%s)...", model_name)
         response = client.chat.completions.create(
             model=model_name,
