@@ -17,6 +17,7 @@ logger = logging.getLogger(__name__)
 
 TargetLanguage = Literal["vi", "en"]
 MAX_FALLBACK_MODELS = 5
+DEFAULT_MAX_SEGMENTS_PER_CHUNK = 100
 
 LANGUAGE_LABELS: dict[str, str] = {
     "vi": "Vietnamese (Tiếng Việt)",
@@ -44,6 +45,12 @@ class _TranslationPayloadSchema(BaseModel):
     )
 
 
+class _ChunkTranslationOnlySchema(BaseModel):
+    translations: list[_TranslatedLineSchema] = Field(
+        description="1-to-1 translated subtitle segments preserving exact input IDs"
+    )
+
+
 @dataclass
 class TranslationResult:
     """Combined translated segments (with original timestamps preserved) + 3 caption options."""
@@ -65,8 +72,10 @@ def build_translation_prompt(
     source_title: str,
     target_language: TargetLanguage = "vi",
     tone_prompt: Optional[str] = None,
+    include_captions: bool = True,
+    previous_context: Optional[list[str]] = None,
 ) -> str:
-    """Build the single-request prompt for both subtitle translation and 3 captions."""
+    """Build the single-request prompt for subtitle translation (and optional 3 captions)."""
     lang_label = LANGUAGE_LABELS.get(target_language, LANGUAGE_LABELS["vi"])
     default_tone = (
         "Dịch tự nhiên, ngắn gọn, bắt tai theo phong cách video ngắn TikTok/Reels Việt Nam."
@@ -75,20 +84,39 @@ def build_translation_prompt(
     )
     tone = tone_prompt or default_tone
 
+    context_block = ""
+    if previous_context:
+        joined_ctx = "\n".join(f"- {line}" for line in previous_context[-3:])
+        context_block = (
+            f"Previous translated lines (for pronoun/character consistency only, DO NOT include in output):\n"
+            f"{joined_ctx}\n\n"
+        )
+
+    if include_captions:
+        caption_rule = (
+            f"4. Generate exactly 3 `caption_options` in {lang_label}: engaging, hook-driven, non-spoiler captions, each ending with 3-5 relevant hashtags.\n"
+            f"5. Return ONLY valid JSON matching the schema: "
+            f'{{"translations": [{{"id": 1, "text": "..."}}], "caption_options": ["...", "...", "..."]}}.'
+        )
+    else:
+        caption_rule = (
+            f"4. Return ONLY valid JSON matching the schema: "
+            f'{{"translations": [{{"id": 1, "text": "..."}}]}}.'
+        )
+
     return (
         f"You are an expert short-form video localizer and social media copywriter.\n"
         f"Target output language: {lang_label} (code: '{target_language}').\n"
         f"Style / Tone instructions: {tone}\n\n"
         f"Original video title/context: {source_title or '(none)'}\n\n"
+        f"{context_block}"
         f"Input subtitle segments (JSON array of {{id, text}}):\n"
         f"{json.dumps(minimal_segments, ensure_ascii=False)}\n\n"
         f"STRICT RULES:\n"
         f"1. Translate EVERY segment into natural {lang_label}.\n"
         f"2. Return the EXACT same number of items in `translations` with the EXACT same integer `id`s (1-to-1 mapping, do not merge or split IDs).\n"
-        f"3. Keep each subtitle concise and easy to read on a 9:16 mobile screen.\n"
-        f"4. Generate exactly 3 `caption_options` in {lang_label}: engaging, hook-driven, non-spoiler captions, each ending with 3-5 relevant hashtags.\n"
-        f"5. Return ONLY valid JSON matching the schema: "
-        f'{{"translations": [{{"id": 1, "text": "..."}}], "caption_options": ["...", "...", "..."]}}.'
+        f"3. Keep each subtitle concise and easy to read on a mobile screen.\n"
+        f"{caption_rule}"
     )
 
 
@@ -154,7 +182,7 @@ class GeminiTranslator(BaseTranslator):
         model: Optional[str] = None,
         fallback_models: Optional[list[str]] = None,
         pacing_seconds: float = 2.0,
-        timeout_seconds: float = 45.0,
+        timeout_seconds: float = 75.0,
     ) -> None:
         settings = get_settings()
         self.api_key = api_key or settings.gemini_api_key
@@ -185,6 +213,8 @@ class GeminiTranslator(BaseTranslator):
         source_title: str = "",
         target_language: TargetLanguage = "vi",
         tone_prompt: Optional[str] = None,
+        include_captions: bool = True,
+        previous_context: Optional[list[str]] = None,
     ) -> TranslationResult:
         if not self.api_key:
             raise TranslationError("GEMINI_API_KEY is not configured")
@@ -196,6 +226,8 @@ class GeminiTranslator(BaseTranslator):
             source_title=source_title,
             target_language=target_language,
             tone_prompt=tone_prompt,
+            include_captions=include_captions,
+            previous_context=previous_context,
         )
 
         errors: list[str] = []
@@ -205,21 +237,28 @@ class GeminiTranslator(BaseTranslator):
                 with GeminiTranslator._global_lock:
                     if idx == 0:
                         self._pace_request()
-                    parsed = self._call_gemini_with_retry(prompt, model_name)
+                    if include_captions:
+                        parsed = self._call_gemini_with_retry(prompt, model_name)
+                        captions = list(parsed.caption_options)
+                    else:
+                        parsed_chunk = self._call_gemini_chunk_with_retry(prompt, model_name)
+                        parsed = parsed_chunk
+                        captions = []
 
                 remapped = remap_translations_1to1(
                     segments,
                     [item.model_dump() for item in parsed.translations],
                 )
                 logger.info(
-                    "[gemini] Translated %d segments in %.2fs (model=%s)",
+                    "[gemini] Translated %d segments in %.2fs (model=%s, captions=%s)",
                     len(remapped),
                     time.monotonic() - t0,
                     model_name,
+                    include_captions,
                 )
                 return TranslationResult(
                     segments=remapped,
-                    caption_options=list(parsed.caption_options),
+                    caption_options=captions,
                     provider=self.name,
                     target_language=target_language,
                     model_used=model_name,
@@ -243,6 +282,18 @@ class GeminiTranslator(BaseTranslator):
         reraise=True,
     )
     def _call_gemini_with_retry(self, prompt: str, model_name: str) -> _TranslationPayloadSchema:
+        return self._invoke_gemini_schema(prompt, model_name, _TranslationPayloadSchema)
+
+    @retry(
+        retry=retry_if_exception(_is_retryable_rate_limit),
+        wait=wait_exponential(multiplier=1, min=2, max=6),
+        stop=stop_after_attempt(2),
+        reraise=True,
+    )
+    def _call_gemini_chunk_with_retry(self, prompt: str, model_name: str) -> _ChunkTranslationOnlySchema:
+        return self._invoke_gemini_schema(prompt, model_name, _ChunkTranslationOnlySchema)
+
+    def _invoke_gemini_schema(self, prompt: str, model_name: str, schema_cls: Any) -> Any:
         try:
             from google import genai
             from google.genai import types
@@ -251,20 +302,20 @@ class GeminiTranslator(BaseTranslator):
 
         http_opts = types.HttpOptions(timeout=int(self.timeout_seconds * 1000))
         client = genai.Client(api_key=self.api_key, http_options=http_opts)
-        logger.info("Calling Gemini (%s) for 1-shot translation & captions...", model_name)
+        logger.info("Calling Gemini (%s) for translation...", model_name)
         response = client.models.generate_content(
             model=model_name,
             contents=prompt,
             config=types.GenerateContentConfig(
                 response_mime_type="application/json",
-                response_schema=_TranslationPayloadSchema,
+                response_schema=schema_cls,
                 temperature=0.4,
             ),
         )
         raw_text = response.text
         if not raw_text:
             raise TranslationError(f"Gemini ({model_name}) returned empty response text")
-        return _TranslationPayloadSchema.model_validate_json(raw_text)
+        return schema_cls.model_validate_json(raw_text)
 
 
 class GroqLLMTranslator(BaseTranslator):
@@ -290,7 +341,12 @@ class GroqLLMTranslator(BaseTranslator):
         self.model = self.model_chain[0] if self.model_chain else settings.groq_llm_model
         self.timeout_seconds = timeout_seconds
 
-    def _call_groq_model(self, prompt: str, model_name: str) -> _TranslationPayloadSchema:
+    def _call_groq_model(
+        self,
+        prompt: str,
+        model_name: str,
+        include_captions: bool = True,
+    ) -> _TranslationPayloadSchema | _ChunkTranslationOnlySchema:
         try:
             from groq import Groq
         except ImportError as exc:
@@ -311,7 +367,8 @@ class GroqLLMTranslator(BaseTranslator):
             temperature=0.4,
         )
         raw_text = response.choices[0].message.content or ""
-        return _TranslationPayloadSchema.model_validate_json(raw_text)
+        schema_cls = _TranslationPayloadSchema if include_captions else _ChunkTranslationOnlySchema
+        return schema_cls.model_validate_json(raw_text)
 
     def translate_and_caption(
         self,
@@ -319,6 +376,8 @@ class GroqLLMTranslator(BaseTranslator):
         source_title: str = "",
         target_language: TargetLanguage = "vi",
         tone_prompt: Optional[str] = None,
+        include_captions: bool = True,
+        previous_context: Optional[list[str]] = None,
     ) -> TranslationResult:
         if not self.api_key:
             raise TranslationError("GROQ_API_KEY is not configured for Groq LLM fallback")
@@ -329,19 +388,26 @@ class GroqLLMTranslator(BaseTranslator):
             source_title=source_title,
             target_language=target_language,
             tone_prompt=tone_prompt,
+            include_captions=include_captions,
+            previous_context=previous_context,
         )
 
         errors: list[str] = []
         for idx, model_name in enumerate(self.model_chain):
             try:
-                parsed = self._call_groq_model(prompt, model_name)
+                parsed = (
+                    self._call_groq_model(prompt, model_name)
+                    if include_captions
+                    else self._call_groq_model(prompt, model_name, include_captions=False)
+                )
                 remapped = remap_translations_1to1(
                     segments,
                     [item.model_dump() for item in parsed.translations],
                 )
+                captions = list(parsed.caption_options) if isinstance(parsed, _TranslationPayloadSchema) else []
                 return TranslationResult(
                     segments=remapped,
-                    caption_options=list(parsed.caption_options),
+                    caption_options=captions,
                     provider=self.name,
                     target_language=target_language,
                     model_used=model_name,
@@ -360,10 +426,54 @@ class GroqLLMTranslator(BaseTranslator):
 
 
 class TranslatorManager:
-    """Runs primary translator (Gemini + up to 5 backups) then Groq LLM (+ up to 5 backups)."""
+    """Runs primary translator (Gemini + up to 5 backups) then Groq LLM (+ up to 5 backups).
 
-    def __init__(self, translators: Optional[list[BaseTranslator]] = None) -> None:
+    Automatically chunks long videos (> max_segments_per_chunk, default 100) into <=100-segment
+    batches so both short clips (1-shot) and 20-60 min videos succeed without 504/413 errors.
+    """
+
+    def __init__(
+        self,
+        translators: Optional[list[BaseTranslator]] = None,
+        max_segments_per_chunk: int = DEFAULT_MAX_SEGMENTS_PER_CHUNK,
+    ) -> None:
         self.translators = translators or [GeminiTranslator(), GroqLLMTranslator()]
+        self.max_segments_per_chunk = max(10, int(max_segments_per_chunk))
+
+    def _translate_single_batch(
+        self,
+        batch: list[dict[str, Any]],
+        source_title: str,
+        target_language: TargetLanguage,
+        tone_prompt: Optional[str],
+        include_captions: bool,
+        previous_context: Optional[list[str]],
+    ) -> TranslationResult:
+        errors: list[str] = []
+        for translator in self.translators:
+            try:
+                # Pass extra chunking kwargs only when translator supports them (keeps custom stubs compatible)
+                try:
+                    return translator.translate_and_caption(
+                        segments=batch,
+                        source_title=source_title,
+                        target_language=target_language,
+                        tone_prompt=tone_prompt,
+                        include_captions=include_captions,
+                        previous_context=previous_context,
+                    )
+                except TypeError:
+                    return translator.translate_and_caption(
+                        segments=batch,
+                        source_title=source_title,
+                        target_language=target_language,
+                        tone_prompt=tone_prompt,
+                    )
+            except Exception as exc:
+                logger.warning("Translator '%s' failed: %s", translator.name, exc)
+                errors.append(f"{translator.name}: {exc}")
+
+        raise TranslationError(f"All translators failed: {'; '.join(errors)}")
 
     def translate_and_caption(
         self,
@@ -372,17 +482,52 @@ class TranslatorManager:
         target_language: TargetLanguage = "vi",
         tone_prompt: Optional[str] = None,
     ) -> TranslationResult:
-        errors: list[str] = []
-        for translator in self.translators:
-            try:
-                return translator.translate_and_caption(
-                    segments=segments,
-                    source_title=source_title,
-                    target_language=target_language,
-                    tone_prompt=tone_prompt,
-                )
-            except Exception as exc:
-                logger.warning("Translator '%s' failed: %s", translator.name, exc)
-                errors.append(f"{translator.name}: {exc}")
+        if len(segments) <= self.max_segments_per_chunk:
+            return self._translate_single_batch(
+                batch=segments,
+                source_title=source_title,
+                target_language=target_language,
+                tone_prompt=tone_prompt,
+                include_captions=True,
+                previous_context=None,
+            )
 
-        raise TranslationError(f"All translators failed: {'; '.join(errors)}")
+        total_chunks = (len(segments) + self.max_segments_per_chunk - 1) // self.max_segments_per_chunk
+        logger.info(
+            "Long video detected (%d segments): auto-chunking into %d batches (<=%d segments/batch)",
+            len(segments),
+            total_chunks,
+            self.max_segments_per_chunk,
+        )
+
+        all_translated: list[dict[str, Any]] = []
+        caption_options: list[str] = []
+        last_provider = ""
+        last_model = ""
+
+        for chunk_idx in range(total_chunks):
+            start_i = chunk_idx * self.max_segments_per_chunk
+            batch = segments[start_i : start_i + self.max_segments_per_chunk]
+            prev_ctx = [seg["text"] for seg in all_translated[-3:]] if all_translated else None
+
+            res = self._translate_single_batch(
+                batch=batch,
+                source_title=source_title,
+                target_language=target_language,
+                tone_prompt=tone_prompt,
+                include_captions=(chunk_idx == 0),
+                previous_context=prev_ctx,
+            )
+            all_translated.extend(res.segments)
+            if chunk_idx == 0 and res.caption_options:
+                caption_options = res.caption_options
+            last_provider = res.provider
+            last_model = res.model_used
+
+        return TranslationResult(
+            segments=all_translated,
+            caption_options=caption_options,
+            provider=last_provider,
+            target_language=target_language,
+            model_used=last_model,
+        )

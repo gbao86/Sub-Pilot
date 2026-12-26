@@ -12,7 +12,7 @@
 
 <!-- Tech Stack Badges -->
 <p>
-  <img src="https://img.shields.io/badge/Version-0.0.5-4F46E5?style=for-the-badge" alt="Version" />
+  <img src="https://img.shields.io/badge/Version-0.0.6-4F46E5?style=for-the-badge" alt="Version" />
   <img src="https://img.shields.io/badge/Next.js-15%20PWA-000000?style=for-the-badge&logo=nextdotjs&logoColor=white" alt="Next.js" />
   <img src="https://img.shields.io/badge/FastAPI-Python%203.11+-009688?style=for-the-badge&logo=fastapi&logoColor=white" alt="FastAPI" />
   <img src="https://img.shields.io/badge/FFmpeg-CRF%2018-007808?style=for-the-badge&logo=ffmpeg&logoColor=white" alt="FFmpeg" />
@@ -36,7 +36,7 @@
 | Stage | Highlights |
 | :--- | :--- |
 | **1. Multi-Platform Download** | Smart platform auto-detection & manual selector (**Douyin, TikTok, YouTube, Facebook, Instagram, X**): routes Douyin/TikTok via `zsangtao` → `tikwm` → `savetik` → `yt-dlp`, and YouTube/FB/IG/X directly via `yt-dlp` HD MP4 merge. |
-| **2. AI Transcribe & Translate** | Groq Whisper (`whisper-large-v3-turbo`, **word-level timestamps + silence split** for frame-tight speech sync + `NO_SPEECH` filter) + fast Gemini Flash Structured JSON Output (`45s` timeout, 1 request/video, **zero timestamp drift**, up to **5 backup models per API key**, automatic Groq LLM fallback). |
+| **2. AI Transcribe & Translate** | Groq Whisper (`whisper-large-v3-turbo`, **word-level timestamps + silence split** for frame-tight speech sync + `NO_SPEECH` filter) + fast Gemini Flash Structured JSON Output (1-shot for `<=100` cues, **auto-chunking** for long 20–60m videos, **zero timestamp drift**, up to **5 backup models per API key**, automatic Groq LLM fallback). |
 | **3. Interactive Review Studio** | Next.js 15 PWA with **Light / Dark Mode**, **VI \| EN** UI, real-time synced subtitle overlay, **Auto / 9:16 / 16:9** preview, drag-and-drop position (`X%/Y%`), resizable box, font size (`24–96px`), line height, padding, opacity, dynamic `.ttf` font picker (`Be Vietnam Pro`, `Montserrat`), and collision-free **Download Final MP4**. |
 | **4. High-Retention Render** | FFmpeg `libx264` (`-crf 18`, BT.709 color preservation, native FPS, AAC copy) with `box_overlay`, `blur` (follows dragged Y position), and `clean` hardsub modes. |
 | **5. Multi-Platform Publisher & Cron** | **Facebook Reels** (Meta Graph API 3-step), **TikTok Dual-Mode** (Mode 1 Official API Inbox/Drafts with OAuth auto-refresh & Mode 2 Playwright Studio Web with Cookies/Proxy + error screenshots), **Telegram Bot alerts**, 2×10m retry backoff, and 48h auto-cleanup triggered via free `cron-job.org`. |
@@ -88,7 +88,7 @@ Open **http://localhost:3000** 🎉
 
 ### 3. Tests & Standalone CLI
 ```powershell
-# Run full test suite (25 tests covering Milestones 1–4)
+# Run full test suite (26 tests covering Milestones 1–4)
 .venv\Scripts\python.exe -m pytest -v
 
 # Run standalone CLI pipeline on 1 URL

@@ -388,5 +388,61 @@ def test_word_level_sync_and_silence_split() -> None:
     assert cues[1].text == "年兽下山吃人"
 
 
+def test_translator_auto_chunking_for_long_videos() -> None:
+    calls: list[dict[str, Any]] = []
+
+    class ChunkRecordingTranslator(BaseTranslator):
+        name = "stub_chunker"
+
+        def translate_and_caption(
+            self,
+            segments: list[dict[str, Any]],
+            source_title: str = "",
+            target_language: TargetLanguage = "vi",
+            tone_prompt: Optional[str] = None,
+            include_captions: bool = True,
+            previous_context: Optional[list[str]] = None,
+        ) -> TranslationResult:
+            calls.append(
+                {
+                    "count": len(segments),
+                    "include_captions": include_captions,
+                    "has_prev_ctx": bool(previous_context),
+                }
+            )
+            translated = [{**s, "text": f"VI_{s['id']}"} for s in segments]
+            return TranslationResult(
+                segments=translated,
+                caption_options=["Cap 1 #a", "Cap 2 #b", "Cap 3 #c"] if include_captions else [],
+                provider=self.name,
+                target_language=target_language,
+                model_used="stub-model",
+            )
+
+    mgr = TranslatorManager(translators=[ChunkRecordingTranslator()], max_segments_per_chunk=100)
+
+    # Short video (100 segments) -> 1 single request
+    short_segs = [{"id": i, "start": float(i), "end": float(i) + 0.8, "text": f"ZH_{i}"} for i in range(1, 101)]
+    res_short = mgr.translate_and_caption(short_segs, source_title="Short", target_language="vi")
+    assert len(calls) == 1
+    assert calls[0] == {"count": 100, "include_captions": True, "has_prev_ctx": False}
+    assert len(res_short.segments) == 100
+    assert len(res_short.caption_options) == 3
+
+    # Long 23-min video (250 segments) -> 3 chunks (100, 100, 50)
+    calls.clear()
+    long_segs = [{"id": i, "start": float(i), "end": float(i) + 0.8, "text": f"ZH_{i}"} for i in range(1, 251)]
+    res_long = mgr.translate_and_caption(long_segs, source_title="23m Movie", target_language="vi")
+    assert [c["count"] for c in calls] == [100, 100, 50]
+    assert [c["include_captions"] for c in calls] == [True, False, False]
+    assert [c["has_prev_ctx"] for c in calls] == [False, True, True]
+    assert len(res_long.segments) == 250
+    assert res_long.segments[0]["text"] == "VI_1"
+    assert res_long.segments[-1]["text"] == "VI_250"
+    assert res_long.segments[-1]["start"] == 250.0
+    assert len(res_long.caption_options) == 3
+
+
+
 
 

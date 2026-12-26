@@ -2,6 +2,16 @@
 
 All notable changes to **Sub-Pilot** will be documented in this file.
 
+## [0.0.6] - 2026-12-26
+
+### Improved
+- **Long-Video Auto-Chunking (`backend/services/processor/translator.py`)**
+  - Added automatic chunked translation (`<= 100` segments per batch) in `TranslatorManager`: short videos (`<= 100` cues) still run in 1 single request, while long videos (20–60 min) split cleanly into `<= 100`-cue batches with 3-line rolling context handoff (preventing Gemini `504 DEADLINE_EXCEEDED` and Groq `413 Request too large` errors).
+- **Updated Gemini Model Chain (`backend/core/config.py`)**
+  - Replaced deprecated `gemini-2.5-flash` (`404 NOT_FOUND`) with `gemini-3.5-flash-lite` (`gemini-3.8-flash` primary → `gemini-3.5-flash-lite`, `gemini-3.7-flash`, `gemini-helium`, `gemini-4-helium`, `gemini-4-hydrogen`), with `75s` per-batch timeout.
+- **Testing**
+  - Added `test_translator_auto_chunking_for_long_videos` — full backend suite now **26/26 passing tests**.
+
 ## [0.0.5] - 2026-12-26
 
 ### Improved
