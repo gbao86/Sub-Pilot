@@ -92,7 +92,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           })}
         </nav>
 
-        <div className="p-4 border-t border-zinc-100 dark:border-zinc-800/80">
+        <div className="p-4 border-t border-zinc-100 dark:border-zinc-800/80 space-y-2.5">
           <div className="flex items-center gap-2 text-xs text-zinc-500 dark:text-zinc-400">
             {backendOnline ? (
               <>
@@ -105,6 +105,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 <span>API Offline</span>
               </>
             )}
+          </div>
+          <div className="flex items-center gap-2 text-[11px] text-zinc-400 dark:text-zinc-500">
+            <Link href="/terms" className="hover:text-zinc-700 dark:hover:text-zinc-300 transition">
+              Terms
+            </Link>
+            <span>·</span>
+            <Link href="/privacy" className="hover:text-zinc-700 dark:hover:text-zinc-300 transition">
+              Privacy
+            </Link>
           </div>
         </div>
       </aside>
@@ -179,6 +188,19 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 md:px-8 md:py-8">
           {children}
         </main>
+
+        <footer className="mx-auto w-full max-w-6xl border-t border-zinc-200/70 px-4 py-4 md:px-8 flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-400 dark:border-zinc-800/80 dark:text-zinc-500">
+          <span>© 2026 Sub-Pilot · Trịnh Gia Bảo</span>
+          <div className="flex items-center gap-3">
+            <Link href="/terms" className="hover:text-zinc-700 dark:hover:text-zinc-300 transition">
+              Terms of Service
+            </Link>
+            <span>·</span>
+            <Link href="/privacy" className="hover:text-zinc-700 dark:hover:text-zinc-300 transition">
+              Privacy Policy
+            </Link>
+          </div>
+        </footer>
       </div>
 
       {/* Mobile Bottom Navigation */}
