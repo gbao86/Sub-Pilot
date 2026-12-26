@@ -4,9 +4,11 @@ from dataclasses import dataclass, field
 import json
 import logging
 from pathlib import Path
+import re
 import shutil
 import tempfile
 from typing import Any, Literal, Optional, cast
+import unicodedata
 
 from backend.core.database import Database, get_db
 from backend.core.storage import R2Storage
@@ -179,6 +181,23 @@ def run_local_pipeline(
 JobStage = Literal["ingest_and_translate", "render_final"]
 
 
+def build_media_filename(
+    source_title: Optional[str],
+    job_id: str,
+    target_language: str,
+    stage_suffix: str,
+) -> str:
+    """Build a collision-free, human-readable MP4 filename: `<slug>_<lang>_<short_id>_<suffix>.mp4`."""
+    short_id = re.sub(r"[^a-zA-Z0-9]", "", str(job_id))[:8] or "video"
+    raw_title = (source_title or "").strip()
+    # Convert Vietnamese diacritics to ASCII slug; drop non-ASCII (e.g. CJK) cleanly
+    normalized = unicodedata.normalize("NFKD", raw_title).encode("ascii", "ignore").decode("ascii")
+    slug = re.sub(r"[^a-zA-Z0-9]+", "-", normalized).strip("-").lower()[:40]
+    if not slug:
+        slug = "douyin"
+    return f"{slug}_{target_language}_{short_id}_{stage_suffix}.mp4"
+
+
 def execute_job_stage(
     job_id: str,
     stage: str,
@@ -251,11 +270,19 @@ def _stage_ingest_and_translate(
             if provider_rows
             else DownloaderManager()
         )
+        source_platform = "auto"
+        if isinstance(job.get("subtitle_style"), dict):
+            sp = job["subtitle_style"].get("source_platform")
+            if sp in ("auto", "douyin", "tiktok", "youtube", "facebook", "instagram", "x"):
+                source_platform = sp
+
         raw_path, video_info = downloader.download_video(
             raw_url=job["source_url"],
             output_path=work_dir / "raw.mp4",
+            source_platform=source_platform,
         )
-        raw_r2_key = f"jobs/{job_id}/raw.mp4"
+        raw_filename = build_media_filename(video_info.title, job_id, target_language, "raw")
+        raw_r2_key = f"jobs/{job_id}/{raw_filename}"
         storage.upload_file(raw_path, raw_r2_key, content_type="video/mp4")
 
         db.update_job(
@@ -369,7 +396,13 @@ def _stage_render_final(
         else:
             shutil.copy2(raw_path, final_path)
 
-        final_r2_key = f"jobs/{job_id}/final.mp4"
+        final_filename = build_media_filename(
+            job.get("source_title") or job.get("selected_caption"),
+            job_id,
+            target_language,
+            "final",
+        )
+        final_r2_key = f"jobs/{job_id}/{final_filename}"
         storage.upload_file(final_path, final_r2_key, content_type="video/mp4")
 
     updated = db.update_job(

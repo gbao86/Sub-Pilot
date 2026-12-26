@@ -6,6 +6,7 @@ import {
   AlignCenterHorizontal,
   Check,
   CheckCircle2,
+  Download,
   Eye,
   EyeOff,
   Minus,
@@ -906,25 +907,45 @@ function ReviewStudioContent() {
               </div>
 
               {/* Action Bar */}
-              <div className="flex flex-col-reverse gap-2.5 pt-2 border-t border-zinc-100 sm:flex-row sm:justify-end dark:border-zinc-800">
-                <button
-                  type="button"
-                  disabled={saving}
-                  onClick={() => void handleSaveDraft()}
-                  className="btn-secondary"
-                >
-                  <Save className="h-4 w-4" />
-                  {t.review.saveDraft}
-                </button>
-                <button
-                  type="button"
-                  disabled={saving}
-                  onClick={() => void handleApproveRender()}
-                  className="btn-primary"
-                >
-                  <CheckCircle2 className="h-4 w-4" />
-                  {t.review.approveRender}
-                </button>
+              <div className="flex flex-col-reverse gap-2.5 pt-2 border-t border-zinc-100 sm:flex-row sm:items-center sm:justify-between dark:border-zinc-800">
+                <div>
+                  {selectedJob.final_video_url && (
+                    <a
+                      href={selectedJob.final_video_url}
+                      download={
+                        selectedJob.final_video_r2_key?.split("/").pop() ||
+                        `subpilot_${selectedJob.id.slice(0, 8)}_final.mp4`
+                      }
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="btn-secondary w-full sm:w-auto"
+                    >
+                      <Download className="h-4 w-4" />
+                      Download Final MP4
+                    </a>
+                  )}
+                </div>
+
+                <div className="flex flex-col-reverse gap-2.5 sm:flex-row">
+                  <button
+                    type="button"
+                    disabled={saving}
+                    onClick={() => void handleSaveDraft()}
+                    className="btn-secondary"
+                  >
+                    <Save className="h-4 w-4" />
+                    {t.review.saveDraft}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={saving}
+                    onClick={() => void handleApproveRender()}
+                    className="btn-primary"
+                  >
+                    <CheckCircle2 className="h-4 w-4" />
+                    {t.review.approveRender}
+                  </button>
+                </div>
               </div>
             </div>
           </div>

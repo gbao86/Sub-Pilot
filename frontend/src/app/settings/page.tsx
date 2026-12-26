@@ -38,6 +38,10 @@ export default function SettingsPage() {
   const [platform, setPlatform] = useState<PlatformType>("tiktok");
   const [publishMode, setPublishMode] = useState<PublishMode>("tiktok_api_draft");
   const [defaultLang, setDefaultLang] = useState<TargetLanguage>("vi");
+  const [fbPageId, setFbPageId] = useState("");
+  const [fbAccessToken, setFbAccessToken] = useState("");
+  const [tiktokAccessToken, setTiktokAccessToken] = useState("");
+  const [tiktokRefreshToken, setTiktokRefreshToken] = useState("");
   const [credentialsText, setCredentialsText] = useState('[{"name": "sessionid", "value": ""}]');
   const [proxyUrl, setProxyUrl] = useState("");
   const [formMsg, setFormMsg] = useState<string | null>(null);
@@ -69,11 +73,28 @@ export default function SettingsPage() {
     e.preventDefault();
     setFormMsg(null);
     let parsedCreds: Record<string, unknown> | unknown[];
-    try {
-      parsedCreds = JSON.parse(credentialsText);
-    } catch {
-      setFormMsg("Invalid JSON in credentials field.");
-      return;
+    if (publishMode === "facebook_reels_api") {
+      if (!fbPageId.trim() || !fbAccessToken.trim()) {
+        setFormMsg("Vui lòng nhập đủ Facebook Page ID và Page Access Token.");
+        return;
+      }
+      parsedCreds = { page_id: fbPageId.trim(), page_access_token: fbAccessToken.trim() };
+    } else if (publishMode === "tiktok_api_draft") {
+      if (!tiktokAccessToken.trim()) {
+        setFormMsg("Vui lòng nhập TikTok Access Token (hoặc kết nối qua OAuth).");
+        return;
+      }
+      parsedCreds = {
+        access_token: tiktokAccessToken.trim(),
+        refresh_token: tiktokRefreshToken.trim(),
+      };
+    } else {
+      try {
+        parsedCreds = JSON.parse(credentialsText);
+      } catch {
+        setFormMsg("Cookies JSON không hợp lệ — hãy dán đúng mảng JSON xuất từ Cookie-Editor.");
+        return;
+      }
     }
 
     try {
@@ -87,6 +108,10 @@ export default function SettingsPage() {
       });
       setChannels((prev) => [created, ...prev]);
       setName("");
+      setFbPageId("");
+      setFbAccessToken("");
+      setTiktokAccessToken("");
+      setTiktokRefreshToken("");
       setProxyUrl("");
       setFormMsg("Channel saved (credentials encrypted with AES-256).");
     } catch (err) {
@@ -268,29 +293,87 @@ export default function SettingsPage() {
               </select>
             </div>
 
-            <div>
-              <label className="mb-1 block text-xs font-medium text-zinc-600 dark:text-zinc-400">
-                {t.settings.credentials}
-              </label>
-              <textarea
-                rows={3}
-                value={credentialsText}
-                onChange={(e) => setCredentialsText(e.target.value)}
-                className="input-field font-mono text-xs"
-              />
-            </div>
+            {publishMode === "facebook_reels_api" ? (
+              <div className="space-y-3">
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-zinc-600 dark:text-zinc-400">
+                    Facebook Page ID
+                  </label>
+                  <input
+                    required
+                    value={fbPageId}
+                    onChange={(e) => setFbPageId(e.target.value)}
+                    placeholder="e.g. 102938475610293"
+                    className="input-field font-mono text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-zinc-600 dark:text-zinc-400">
+                    Page Access Token (Meta Graph API)
+                  </label>
+                  <textarea
+                    rows={2}
+                    required
+                    value={fbAccessToken}
+                    onChange={(e) => setFbAccessToken(e.target.value)}
+                    placeholder="EAAG..."
+                    className="input-field font-mono text-xs"
+                  />
+                </div>
+              </div>
+            ) : publishMode === "tiktok_api_draft" ? (
+              <div className="space-y-3">
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-zinc-600 dark:text-zinc-400">
+                    TikTok Access Token
+                  </label>
+                  <input
+                    required
+                    value={tiktokAccessToken}
+                    onChange={(e) => setTiktokAccessToken(e.target.value)}
+                    placeholder="act.xxxx..."
+                    className="input-field font-mono text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-zinc-600 dark:text-zinc-400">
+                    TikTok Refresh Token (auto-refresh)
+                  </label>
+                  <input
+                    value={tiktokRefreshToken}
+                    onChange={(e) => setTiktokRefreshToken(e.target.value)}
+                    placeholder="rft.xxxx..."
+                    className="input-field font-mono text-xs"
+                  />
+                </div>
+              </div>
+            ) : (
+              <div>
+                <label className="mb-1 block text-xs font-medium text-zinc-600 dark:text-zinc-400">
+                  TikTok Cookies JSON (xuất từ Cookie-Editor)
+                </label>
+                <textarea
+                  rows={3}
+                  value={credentialsText}
+                  onChange={(e) => setCredentialsText(e.target.value)}
+                  className="input-field font-mono text-xs"
+                />
+              </div>
+            )}
 
-            <div>
-              <label className="mb-1 block text-xs font-medium text-zinc-600 dark:text-zinc-400">
-                {t.settings.proxyUrl}
-              </label>
-              <input
-                value={proxyUrl}
-                onChange={(e) => setProxyUrl(e.target.value)}
-                placeholder="http://user:pass@isp-proxy:8080"
-                className="input-field font-mono text-xs"
-              />
-            </div>
+            {publishMode === "tiktok_playwright" && (
+              <div>
+                <label className="mb-1 block text-xs font-medium text-zinc-600 dark:text-zinc-400">
+                  {t.settings.proxyUrl}
+                </label>
+                <input
+                  value={proxyUrl}
+                  onChange={(e) => setProxyUrl(e.target.value)}
+                  placeholder="http://user:pass@isp-proxy:8080"
+                  className="input-field font-mono text-xs"
+                />
+              </div>
+            )}
 
             {formMsg && (
               <p className="text-xs font-medium text-indigo-600 dark:text-indigo-400">{formMsg}</p>

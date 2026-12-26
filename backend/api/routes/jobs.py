@@ -14,10 +14,12 @@ router = APIRouter(prefix="/jobs", tags=["jobs"])
 
 HardsubMode = Literal["box_overlay", "blur", "clean"]
 TargetLanguage = Literal["vi", "en"]
+SourcePlatform = Literal["auto", "douyin", "tiktok", "youtube", "facebook", "instagram", "x"]
 
 
 class JobCreateRequest(BaseModel):
     source_url: str = Field(..., min_length=5)
+    source_platform: SourcePlatform = "auto"
     channel_id: Optional[str] = None
     target_language: Optional[TargetLanguage] = None
     hardsub_mode: HardsubMode = "box_overlay"
@@ -26,6 +28,7 @@ class JobCreateRequest(BaseModel):
 
 class JobBatchCreateRequest(BaseModel):
     source_urls: list[str] = Field(..., min_length=1, max_length=50)
+    source_platform: SourcePlatform = "auto"
     channel_id: Optional[str] = None
     target_language: Optional[TargetLanguage] = None
     hardsub_mode: HardsubMode = "box_overlay"
@@ -104,16 +107,17 @@ def create_job(
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     target_lang = _resolve_target_language(payload.target_language, payload.channel_id, db)
-    created = db.create_job(
-        {
-            "source_url": clean_url,
-            "channel_id": payload.channel_id,
-            "target_language": target_lang,
-            "hardsub_mode": payload.hardsub_mode,
-            "auto_approve": payload.auto_approve,
-            "status": "QUEUED",
-        }
-    )
+    job_data: dict[str, Any] = {
+        "source_url": clean_url,
+        "channel_id": payload.channel_id,
+        "target_language": target_lang,
+        "hardsub_mode": payload.hardsub_mode,
+        "auto_approve": payload.auto_approve,
+        "status": "QUEUED",
+    }
+    if payload.source_platform != "auto":
+        job_data["subtitle_style"] = {"source_platform": payload.source_platform}
+    created = db.create_job(job_data)
     dispatch_job_stage(str(created["id"]), "ingest_and_translate", background_tasks=background_tasks)
     return created
 
@@ -135,16 +139,17 @@ def create_jobs_batch(
             skipped.append({"input": raw_url, "reason": str(exc)})
             continue
 
-        job = db.create_job(
-            {
-                "source_url": clean_url,
-                "channel_id": payload.channel_id,
-                "target_language": target_lang,
-                "hardsub_mode": payload.hardsub_mode,
-                "auto_approve": payload.auto_approve,
-                "status": "QUEUED",
-            }
-        )
+        job_data: dict[str, Any] = {
+            "source_url": clean_url,
+            "channel_id": payload.channel_id,
+            "target_language": target_lang,
+            "hardsub_mode": payload.hardsub_mode,
+            "auto_approve": payload.auto_approve,
+            "status": "QUEUED",
+        }
+        if payload.source_platform != "auto":
+            job_data["subtitle_style"] = {"source_platform": payload.source_platform}
+        job = db.create_job(job_data)
         dispatch_job_stage(str(job["id"]), "ingest_and_translate", background_tasks=background_tasks)
         created_jobs.append(job)
 
@@ -205,6 +210,17 @@ def retry_job(
 
 @router.delete("/{job_id}", status_code=204)
 def delete_job(job_id: str, db: Database = Depends(get_db)) -> None:
-    deleted = db.delete_job(job_id)
-    if not deleted:
+    job = db.get_job(job_id)
+    if not job:
         raise HTTPException(status_code=404, detail="Job not found")
+
+    # Clean up stored media files on B2/R2/local when deleting a job
+    try:
+        storage = R2Storage()
+        for key in (job.get("raw_video_r2_key"), job.get("final_video_r2_key")):
+            if key:
+                storage.delete_object(key)
+    except Exception:
+        pass
+
+    db.delete_job(job_id)

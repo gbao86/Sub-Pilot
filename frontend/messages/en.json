@@ -39,12 +39,12 @@
     "DRAFTED": "Drafted"
   },
   "quickAdd": {
-    "title": "Quick Add Douyin Videos",
-    "subtitle": "Paste one or multiple Douyin share links — Chinese share text is automatically stripped.",
+    "title": "Quick Add Multi-Platform Videos",
+    "subtitle": "Paste one or multiple links from Douyin, TikTok, YouTube, Facebook, Instagram, or X — share text is stripped automatically.",
     "singleMode": "Single URL",
     "batchMode": "Batch Links",
-    "urlPlaceholder": "Paste a Douyin URL or raw share text...\nExample: 8.72 复制打开抖音 https://v.douyin.com/xxxx/",
-    "batchPlaceholder": "One Douyin link per line...\nhttps://v.douyin.com/link1/\nhttps://v.douyin.com/link2/",
+    "urlPlaceholder": "Paste a Douyin, TikTok, YouTube, Facebook, Instagram, or X link...\nExample: https://v.douyin.com/xxxx/ or https://youtube.com/shorts/xxxx",
+    "batchPlaceholder": "One video link per line (Douyin, TikTok, YouTube, FB, IG, X)...\nhttps://v.douyin.com/link1/\nhttps://youtube.com/shorts/link2",
     "channelLabel": "Target Channel",
     "noChannel": "No channel (default)",
     "outputLangLabel": "Subtitle & Caption Language",

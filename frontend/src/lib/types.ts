@@ -1,6 +1,7 @@
 export type Locale = "vi" | "en";
 export type TargetLanguage = "vi" | "en";
 export type HardsubMode = "box_overlay" | "blur" | "clean";
+export type SourcePlatform = "auto" | "douyin" | "tiktok" | "youtube" | "facebook" | "instagram" | "x";
 export type PlatformType = "tiktok" | "facebook_reels";
 export type PublishMode = "tiktok_api_draft" | "tiktok_playwright" | "facebook_reels_api";
 

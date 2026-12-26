@@ -39,12 +39,12 @@
     "DRAFTED": "Đã gửi nháp"
   },
   "quickAdd": {
-    "title": "Thêm nhanh video Douyin",
-    "subtitle": "Dán 1 hoặc nhiều link chia sẻ từ Douyin (tự động lọc bỏ chữ tiếng Trung thừa).",
+    "title": "Thêm nhanh video đa nền tảng",
+    "subtitle": "Dán 1 hoặc nhiều link từ Douyin, TikTok, YouTube, Facebook, Instagram hoặc X (tự động lọc bỏ text thừa).",
     "singleMode": "1 link",
     "batchMode": "Hàng loạt",
-    "urlPlaceholder": "Dán link Douyin hoặc đoạn text chia sẻ...\nVí dụ: 8.72 复制打开抖音 https://v.douyin.com/xxxx/",
-    "batchPlaceholder": "Mỗi dòng 1 link Douyin...\nhttps://v.douyin.com/link1/\nhttps://v.douyin.com/link2/",
+    "urlPlaceholder": "Dán link Douyin, TikTok, YouTube, Facebook, Instagram hoặc X...\nVí dụ: https://v.douyin.com/xxxx/ hoặc https://youtube.com/shorts/xxxx",
+    "batchPlaceholder": "Mỗi dòng 1 link video (Douyin, TikTok, YouTube, FB, IG, X)...\nhttps://v.douyin.com/link1/\nhttps://youtube.com/shorts/link2",
     "channelLabel": "Kênh đích",
     "noChannel": "Chưa chọn kênh (mặc định)",
     "outputLangLabel": "Ngôn ngữ phụ đề & caption",

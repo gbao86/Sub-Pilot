@@ -2,6 +2,20 @@
 
 All notable changes to **Sub-Pilot** will be documented in this file.
 
+## [0.0.4] - 2026-12-26
+
+### Added
+- **Multi-Platform Video Downloader (`ytdlp.py`)**
+  - Added `YtDlpDownloader` supporting **YouTube / Shorts, Facebook, Instagram, X (Twitter), TikTok, and Douyin** with native DASH/HLS HD MP4 merging via FFmpeg.
+  - Added automatic platform detection (`detect_source_platform`) and explicit **Video Source** selector (`Auto`, `Douyin`, `TikTok`, `YouTube`, `Facebook`, `Instagram`, `X`) on the Quick Add screen so requests route directly to the optimal provider.
+- **Queue & Channel UX Upgrades**
+  - Added per-job delete (`Trash2`), **Clear Failed**, and **Clear All** queue buttons with automatic Backblaze B2/S3 file cleanup.
+  - Added **Download Final MP4** button in Review Studio with collision-free descriptive filenames (`<slug>_<lang>_<short_id>_<raw|final>.mp4`).
+  - Upgraded **Settings → Channels** form with dedicated fields for Facebook Reels (`Page ID` + `Page Access Token`), TikTok Mode 1 (`Access Token` + `Refresh Token`), and TikTok Mode 2 (`Cookies JSON` + `Proxy URL`).
+- **Cloud Cost Optimization & Root API Status Page**
+  - Optimized `modal_app.py` for Modal's Free Tier (`0.25 CPU / 512MB` ASGI API + on-demand `run_scheduler_tick` triggered by free `cron-job.org` `POST /api/schedule/run-now` only when posts are due).
+  - Added clean Light-mode API Status Landing Page at `GET /`.
+
 ## [0.0.3] - 2026-12-26
 
 ### Added

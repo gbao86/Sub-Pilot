@@ -11,13 +11,35 @@ import {
   RefreshCw,
   RotateCcw,
   Sparkles,
+  Trash2,
 } from "lucide-react";
 import { useApp } from "@/components/providers";
 import { StatusBadge } from "@/components/app-shell";
 import { api } from "@/lib/api";
-import type { Channel, HardsubMode, TargetLanguage, VideoJob } from "@/lib/types";
+import type { Channel, HardsubMode, SourcePlatform, TargetLanguage, VideoJob } from "@/lib/types";
 
 const URL_REGEX = /https?:\/\/[^\s]+/g;
+
+const SOURCE_PLATFORMS: Array<{ id: SourcePlatform; label: string; hint: string }> = [
+  { id: "auto", label: "Auto", hint: "Tự nhận diện" },
+  { id: "douyin", label: "Douyin", hint: "zsangtao → tikwm" },
+  { id: "tiktok", label: "TikTok", hint: "zsangtao → tikwm" },
+  { id: "youtube", label: "YouTube", hint: "yt-dlp HD" },
+  { id: "facebook", label: "Facebook", hint: "yt-dlp HD" },
+  { id: "instagram", label: "Instagram", hint: "yt-dlp HD" },
+  { id: "x", label: "X / Twitter", hint: "yt-dlp HD" },
+];
+
+function detectPlatformFromUrl(url: string): SourcePlatform {
+  const low = url.toLowerCase();
+  if (low.includes("douyin.com") || low.includes("iesdouyin.com")) return "douyin";
+  if (low.includes("tiktok.com")) return "tiktok";
+  if (low.includes("youtube.com") || low.includes("youtu.be")) return "youtube";
+  if (low.includes("facebook.com") || low.includes("fb.watch") || low.includes("fb.com")) return "facebook";
+  if (low.includes("instagram.com") || low.includes("instagr.am")) return "instagram";
+  if (low.includes("x.com") || low.includes("twitter.com") || low.includes("t.co")) return "x";
+  return "auto";
+}
 
 function extractLinks(input: string): string[] {
   const matches = input.match(URL_REGEX) || [];
@@ -29,6 +51,7 @@ function QuickAddContent() {
   const searchParams = useSearchParams();
 
   const [mode, setMode] = useState<"single" | "batch">("single");
+  const [sourcePlatform, setSourcePlatform] = useState<SourcePlatform>("auto");
   const [urlInput, setUrlInput] = useState("");
   const [channelId, setChannelId] = useState<string>("");
   const [targetLanguage, setTargetLanguage] = useState<TargetLanguage>("vi");
@@ -69,6 +92,11 @@ function QuickAddContent() {
   }, [backendOnline]);
 
   const detectedLinks = useMemo(() => extractLinks(urlInput), [urlInput]);
+  const detectedPlatform = useMemo(
+    () => (detectedLinks.length > 0 ? detectPlatformFromUrl(detectedLinks[0]) : "auto"),
+    [detectedLinks]
+  );
+  const effectivePlatform = sourcePlatform === "auto" ? detectedPlatform : sourcePlatform;
 
   const handleChannelChange = (newChannelId: string) => {
     setChannelId(newChannelId);
@@ -88,6 +116,7 @@ function QuickAddContent() {
       if (mode === "single" && detectedLinks.length === 1) {
         const created = await api.createJob({
           source_url: detectedLinks[0],
+          source_platform: sourcePlatform,
           channel_id: channelId || null,
           target_language: targetLanguage,
           hardsub_mode: hardsubMode,
@@ -97,6 +126,7 @@ function QuickAddContent() {
       } else {
         const res = await api.createJobsBatch({
           source_urls: detectedLinks,
+          source_platform: sourcePlatform,
           channel_id: channelId || null,
           target_language: targetLanguage,
           hardsub_mode: hardsubMode,
@@ -120,6 +150,34 @@ function QuickAddContent() {
       setJobs((prev) => prev.map((j) => (j.id === jobId ? updated : j)));
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : "Failed to retry job");
+    }
+  };
+
+  const handleDeleteJob = async (jobId: string) => {
+    setErrorMsg(null);
+    try {
+      await api.deleteJob(jobId);
+      setJobs((prev) => prev.filter((j) => j.id !== jobId));
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Failed to delete job");
+    }
+  };
+
+  const handleClearQueue = async (onlyFailed: boolean) => {
+    const targets = onlyFailed ? jobs.filter((j) => j.status === "FAILED") : jobs;
+    if (targets.length === 0) return;
+    const msg = onlyFailed
+      ? `Xoá ${targets.length} job bị lỗi khỏi hàng đợi?`
+      : `Xoá toàn bộ ${targets.length} job trong hàng đợi?`;
+    if (!window.confirm(msg)) return;
+
+    setErrorMsg(null);
+    try {
+      await Promise.all(targets.map((j) => api.deleteJob(j.id)));
+      const deletedIds = new Set(targets.map((j) => j.id));
+      setJobs((prev) => prev.filter((j) => !deletedIds.has(j.id)));
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Failed to clear queue");
     }
   };
 
@@ -170,6 +228,44 @@ function QuickAddContent() {
               {t.quickAdd.detectedLinks.replace("{count}", String(detectedLinks.length))}
             </span>
           )}
+        </div>
+
+        {/* Source Platform Selector */}
+        <div className="space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <label className="text-xs font-medium text-zinc-700 dark:text-zinc-300">
+              Nguồn video / Video Source
+            </label>
+            <span className="font-mono text-[11px] text-zinc-500 dark:text-zinc-400">
+              Route:{" "}
+              <strong className="text-indigo-600 dark:text-indigo-400">
+                {effectivePlatform === "auto"
+                  ? "Auto"
+                  : effectivePlatform === "douyin" || effectivePlatform === "tiktok"
+                  ? `${effectivePlatform.toUpperCase()} (zsangtao → tikwm → ytdlp)`
+                  : `${effectivePlatform.toUpperCase()} (yt-dlp HD)`}
+              </strong>
+            </span>
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {SOURCE_PLATFORMS.map((sp) => {
+              const active = sourcePlatform === sp.id;
+              return (
+                <button
+                  key={sp.id}
+                  type="button"
+                  onClick={() => setSourcePlatform(sp.id)}
+                  className={`rounded-lg border px-3 py-1.5 text-xs font-medium transition ${
+                    active
+                      ? "border-indigo-600 bg-indigo-50 text-indigo-700 dark:border-indigo-400 dark:bg-indigo-950/60 dark:text-indigo-200"
+                      : "border-zinc-200 bg-white text-zinc-600 hover:bg-zinc-50 dark:border-zinc-800 dark:bg-[#0F1115] dark:text-zinc-400 dark:hover:bg-zinc-800/60"
+                  }`}
+                >
+                  {sp.label}
+                </button>
+              );
+            })}
+          </div>
         </div>
 
         {/* URL Input */}
@@ -279,14 +375,36 @@ function QuickAddContent() {
 
       {/* Recent Jobs Queue */}
       <section className="space-y-3">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-base font-semibold text-zinc-900 dark:text-zinc-100">
-            {t.quickAdd.recentJobs}
+            {t.quickAdd.recentJobs} ({jobs.length})
           </h2>
-          <button type="button" onClick={() => void loadData()} className="btn-secondary text-xs py-1.5">
-            <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
-            {t.common.refresh}
-          </button>
+          <div className="flex items-center gap-2">
+            {jobs.some((j) => j.status === "FAILED") && (
+              <button
+                type="button"
+                onClick={() => void handleClearQueue(true)}
+                className="btn-secondary text-xs py-1.5 text-rose-600 hover:text-rose-700 dark:text-rose-400"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                Xoá lỗi
+              </button>
+            )}
+            {jobs.length > 0 && (
+              <button
+                type="button"
+                onClick={() => void handleClearQueue(false)}
+                className="btn-secondary text-xs py-1.5 text-zinc-600 hover:text-rose-600 dark:text-zinc-300"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                Xoá tất cả
+              </button>
+            )}
+            <button type="button" onClick={() => void loadData()} className="btn-secondary text-xs py-1.5">
+              <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
+              {t.common.refresh}
+            </button>
+          </div>
         </div>
 
         {jobs.length === 0 && !loading ? (
@@ -341,6 +459,15 @@ function QuickAddContent() {
                       <ArrowRight className="h-3.5 w-3.5" />
                     </Link>
                   )}
+                  <button
+                    type="button"
+                    onClick={() => void handleDeleteJob(job.id)}
+                    title={t.common.delete}
+                    className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-200 text-zinc-400 transition hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600 dark:border-zinc-800 dark:hover:border-rose-900 dark:hover:bg-rose-950/40"
+                    aria-label={t.common.delete}
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
                 </div>
               </div>
             ))}

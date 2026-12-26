@@ -3,9 +3,10 @@
 from datetime import datetime
 from typing import Any, Literal, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
+from backend.api.dispatcher import dispatch_scheduler_tick
 from backend.core.database import Database, get_db
 
 router = APIRouter(prefix="/schedule", tags=["schedule"])
@@ -92,8 +93,15 @@ def delete_scheduled_post(post_id: str, db: Database = Depends(get_db)) -> None:
 
 
 @router.post("/run-now")
-def trigger_scheduler_now(db: Database = Depends(get_db)) -> dict[str, int]:
-    """Manually trigger a scheduler tick to process due scheduled posts immediately."""
-    from backend.services.publisher.scheduler import process_due_posts
+def trigger_scheduler_now(
+    background_tasks: BackgroundTasks,
+    force: bool = Query(default=False),
+    db: Database = Depends(get_db),
+) -> dict[str, Any]:
+    """Lightweight cron-job.org endpoint: only spawns heavy worker when due posts exist."""
+    due = db.get_due_scheduled_posts()
+    if not due and not force:
+        return {"due_count": 0, "dispatched": False, "mode": "idle"}
 
-    return process_due_posts(db=db)
+    mode = dispatch_scheduler_tick(background_tasks=background_tasks)
+    return {"due_count": len(due), "dispatched": True, "mode": mode}

@@ -6,6 +6,7 @@ import type {
   PlatformType,
   PublishMode,
   ScheduledPost,
+  SourcePlatform,
   SubtitleSegment,
   SubtitleStyle,
   TargetLanguage,
@@ -55,6 +56,7 @@ export const api = {
   getJob: (jobId: string) => apiFetch<VideoJob>(`/api/jobs/${jobId}`),
   createJob: (payload: {
     source_url: string;
+    source_platform?: SourcePlatform;
     channel_id?: string | null;
     target_language?: TargetLanguage;
     hardsub_mode: HardsubMode;
@@ -62,6 +64,7 @@ export const api = {
   }) => apiFetch<VideoJob>("/api/jobs", { method: "POST", body: JSON.stringify(payload) }),
   createJobsBatch: (payload: {
     source_urls: string[];
+    source_platform?: SourcePlatform;
     channel_id?: string | null;
     target_language?: TargetLanguage;
     hardsub_mode: HardsubMode;

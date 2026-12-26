@@ -5,7 +5,8 @@ import logging
 from pathlib import Path
 import re
 import subprocess
-from typing import Iterable, Optional
+from typing import Iterable, Literal, Optional
+from urllib.parse import urlparse
 
 import httpx
 
@@ -13,12 +14,35 @@ from backend.core.config import get_settings
 from backend.services.downloaders.base import BaseDownloader, DownloaderError, VideoInfo
 from backend.services.downloaders.providers.savetik import SavetikDownloader
 from backend.services.downloaders.providers.tikwm import TikwmDownloader
+from backend.services.downloaders.providers.ytdlp import YtDlpDownloader
 from backend.services.downloaders.providers.zsangtao import ZsangtaoDownloader
 
 logger = logging.getLogger(__name__)
 
+SourcePlatform = Literal["auto", "douyin", "tiktok", "youtube", "facebook", "instagram", "x"]
+DOUYIN_TIKTOK_PLATFORMS = {"douyin", "tiktok"}
+YTDLP_FIRST_PLATFORMS = {"youtube", "facebook", "instagram", "x"}
+
 URL_REGEX = re.compile(r"https?://[^\s]+")
 TRAILING_PUNCTUATION = "\"')]}.,!?;:。，！？》】"
+
+
+def detect_source_platform(url: str) -> SourcePlatform:
+    """Detect source platform from a sanitized URL's hostname."""
+    host = (urlparse(url).hostname or "").lower()
+    if any(d in host for d in ("douyin.com", "iesdouyin.com")):
+        return "douyin"
+    if "tiktok.com" in host:
+        return "tiktok"
+    if any(d in host for d in ("youtube.com", "youtu.be")):
+        return "youtube"
+    if any(d in host for d in ("facebook.com", "fb.watch", "fb.com")):
+        return "facebook"
+    if any(d in host for d in ("instagram.com", "instagr.am")):
+        return "instagram"
+    if any(d in host for d in ("x.com", "twitter.com", "t.co")):
+        return "x"
+    return "auto"
 
 
 def sanitize_url(raw_text: str) -> str:
@@ -70,6 +94,7 @@ class DownloaderManager:
                 ZsangtaoDownloader(),
                 TikwmDownloader(),
                 SavetikDownloader(),
+                YtDlpDownloader(),
             ]
         else:
             self.providers = list(providers)
@@ -81,6 +106,7 @@ class DownloaderManager:
             "zsangtao": ZsangtaoDownloader,
             "tikwm": TikwmDownloader,
             "savetik": SavetikDownloader,
+            "ytdlp": YtDlpDownloader,
         }
         active_configs = sorted(
             (c for c in configs if c.get("is_active", True) and c.get("name") in registry),
@@ -90,14 +116,29 @@ class DownloaderManager:
             registry[c["name"]](cooldown_seconds=c.get("cooldown_seconds"))
             for c in active_configs
         ]
+        # Always keep YtDlpDownloader available for YouTube/Facebook/Instagram/X & final fallback
+        if not any(isinstance(p, YtDlpDownloader) for p in instances):
+            instances.append(YtDlpDownloader())
         return cls(providers=instances)
 
-    def extract(self, raw_url: str) -> VideoInfo:
+    def _select_providers_for_platform(
+        self, clean_url: str, source_platform: SourcePlatform = "auto"
+    ) -> list[BaseDownloader]:
+        """Route providers based on explicit or auto-detected source platform."""
+        resolved = detect_source_platform(clean_url) if source_platform == "auto" else source_platform
+        if resolved in YTDLP_FIRST_PLATFORMS:
+            ytdlp_providers = [p for p in self.providers if isinstance(p, YtDlpDownloader)]
+            if ytdlp_providers:
+                return ytdlp_providers
+            return [YtDlpDownloader()]
+        return list(self.providers)
+
+    def extract(self, raw_url: str, source_platform: SourcePlatform = "auto") -> VideoInfo:
         """Sanitize URL and extract VideoInfo using the first succeeding provider."""
         clean_url = sanitize_url(raw_url)
         errors: list[str] = []
 
-        for provider in self.providers:
+        for provider in self._select_providers_for_platform(clean_url, source_platform):
             try:
                 logger.info("Extracting video with provider '%s' for URL: %s", provider.name, clean_url)
                 info = provider.extract(clean_url)
@@ -115,23 +156,33 @@ class DownloaderManager:
         output_path: Path,
         min_height: int = 720,
         timeout: float = 120.0,
+        source_platform: SourcePlatform = "auto",
     ) -> tuple[Path, VideoInfo]:
-        """Download watermark-free video with fallback and >=720p quality gate."""
+        """Download watermark-free video with platform-aware provider routing & quality gate."""
         clean_url = sanitize_url(raw_url)
         output_path = Path(output_path)
         output_path.parent.mkdir(parents=True, exist_ok=True)
 
         errors: list[str] = []
         best_fallback: Optional[tuple[Path, VideoInfo, int]] = None
+        selected_providers = self._select_providers_for_platform(clean_url, source_platform)
 
-        for idx, provider in enumerate(self.providers):
+        for provider in selected_providers:
             try:
-                logger.info("Trying provider '%s' for download...", provider.name)
-                info = provider.extract(clean_url)
-                info.provider = provider.name
-
+                logger.info(
+                    "Trying provider '%s' (platform=%s) for download...",
+                    provider.name,
+                    source_platform,
+                )
                 candidate_path = output_path.with_name(f"{output_path.stem}.{provider.name}{output_path.suffix}")
-                self._stream_to_file(info.video_url, candidate_path, timeout=timeout)
+
+                if isinstance(provider, YtDlpDownloader):
+                    info = provider.download_to(clean_url, candidate_path)
+                    info.provider = provider.name
+                else:
+                    info = provider.extract(clean_url)
+                    info.provider = provider.name
+                    self._stream_to_file(info.video_url, candidate_path, timeout=timeout)
 
                 # Quality Gate via ffprobe (non-fatal if ffprobe is unavailable locally)
                 try:

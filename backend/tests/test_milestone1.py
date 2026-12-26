@@ -322,3 +322,28 @@ def test_groq_llm_and_whisper_model_fallback(tmp_path: Path) -> None:
     assert len(out.segments) == 1
 
 
+def test_multi_platform_detection_and_provider_routing() -> None:
+    from backend.services.downloaders.manager import detect_source_platform
+    from backend.services.downloaders.providers.ytdlp import YtDlpDownloader
+
+    assert detect_source_platform("https://v.douyin.com/abc/") == "douyin"
+    assert detect_source_platform("https://www.tiktok.com/@u/video/123") == "tiktok"
+    assert detect_source_platform("https://youtube.com/shorts/xyz") == "youtube"
+    assert detect_source_platform("https://youtu.be/xyz") == "youtube"
+    assert detect_source_platform("https://www.facebook.com/reel/123") == "facebook"
+    assert detect_source_platform("https://www.instagram.com/reel/abc/") == "instagram"
+    assert detect_source_platform("https://x.com/user/status/123") == "x"
+
+    mgr = DownloaderManager()
+    yt_provs = mgr._select_providers_for_platform("https://youtube.com/shorts/xyz", "auto")
+    assert len(yt_provs) == 1 and isinstance(yt_provs[0], YtDlpDownloader)
+
+    fb_provs = mgr._select_providers_for_platform("https://example.com/v", "facebook")
+    assert len(fb_provs) == 1 and isinstance(fb_provs[0], YtDlpDownloader)
+
+    dy_provs = mgr._select_providers_for_platform("https://v.douyin.com/abc/", "douyin")
+    assert dy_provs[0].name == "zsangtao"
+    assert dy_provs[-1].name == "ytdlp"
+
+
+
