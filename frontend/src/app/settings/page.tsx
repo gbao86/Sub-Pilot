@@ -119,6 +119,21 @@ export default function SettingsPage() {
     }
   };
 
+  const handleConnectTikTokOAuth = async () => {
+    setFormMsg(null);
+    try {
+      const returnUrl = `${window.location.origin}/settings`;
+      const res = await api.getTikTokOAuthUrl({
+        channelName: name.trim() || "TikTok Channel",
+        targetLanguage: defaultLang,
+        returnUrl,
+      });
+      window.location.href = res.auth_url;
+    } catch (err) {
+      setFormMsg(err instanceof Error ? err.message : "Failed to start TikTok OAuth");
+    }
+  };
+
   const handleTestCookies = async (channelId: string) => {
     try {
       const res = await api.testChannelCookies(channelId);
@@ -323,6 +338,16 @@ export default function SettingsPage() {
               </div>
             ) : publishMode === "tiktok_api_draft" ? (
               <div className="space-y-3">
+                <button
+                  type="button"
+                  onClick={() => void handleConnectTikTokOAuth()}
+                  className="btn-secondary w-full border-zinc-900 bg-zinc-900 text-white hover:bg-zinc-800 hover:text-white dark:border-zinc-100 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-200"
+                >
+                  Kết nối TikTok 1-click (OAuth)
+                </button>
+                <div className="text-center text-[11px] text-zinc-400">
+                  — hoặc dán token thủ công bên dưới —
+                </div>
                 <div>
                   <label className="mb-1 block text-xs font-medium text-zinc-600 dark:text-zinc-400">
                     TikTok Access Token

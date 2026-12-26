@@ -117,6 +117,10 @@ export const api = {
       `/api/channels/${channelId}/test-cookies`,
       { method: "POST" }
     ),
+  getTikTokOAuthUrl: (params: { channelName: string; targetLanguage: TargetLanguage; returnUrl: string }) =>
+    apiFetch<{ auth_url: string }>(
+      `/api/channels/oauth/tiktok/start?channel_name=${encodeURIComponent(params.channelName)}&target_language=${encodeURIComponent(params.targetLanguage)}&return_url=${encodeURIComponent(params.returnUrl)}`
+    ),
 
   // Schedule
   listSchedule: () => apiFetch<ScheduledPost[]>("/api/schedule"),

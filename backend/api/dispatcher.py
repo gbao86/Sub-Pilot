@@ -1,7 +1,7 @@
 """Pluggable background job stage dispatcher (keeps FastAPI decoupled from Modal/Docker)."""
 
 import logging
-from typing import Callable, Optional
+from typing import Any, Callable, Optional
 
 from fastapi import BackgroundTasks
 
@@ -9,8 +9,8 @@ from backend.services.pipeline import execute_job_stage
 
 logger = logging.getLogger(__name__)
 
-JobDispatcherFn = Callable[[str, str], None]
-SchedulerDispatcherFn = Callable[[], None]
+JobDispatcherFn = Callable[[str, str], Any]
+SchedulerDispatcherFn = Callable[[], Any]
 
 _custom_dispatcher: Optional[JobDispatcherFn] = None
 _custom_scheduler_dispatcher: Optional[SchedulerDispatcherFn] = None

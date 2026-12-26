@@ -1,10 +1,13 @@
 """Channel CRUD, encrypted credential management, cookie validation, and OAuth callback."""
 
 from typing import Any, Literal, Optional
+from urllib.parse import urlencode
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi.responses import HTMLResponse, RedirectResponse
 from pydantic import BaseModel, Field
 
+from backend.core.config import get_settings
 from backend.core.crypto import CryptoError, decrypt_json, encrypt_json
 from backend.core.database import Database, get_db
 
@@ -130,13 +133,55 @@ def test_channel_cookies(channel_id: str, db: Database = Depends(get_db)) -> dic
     }
 
 
-@router.get("/oauth/tiktok/callback")
+@router.get("/oauth/tiktok/start")
+def tiktok_oauth_start(
+    channel_name: str = Query(default="TikTok Channel"),
+    target_language: TargetLanguage = Query(default="vi"),
+    return_url: Optional[str] = Query(default=None),
+) -> dict[str, str]:
+    """Generate the TikTok OAuth 2.0 authorization URL for 1-click channel connection."""
+    settings = get_settings()
+    if not settings.tiktok_client_key or not settings.tiktok_redirect_uri:
+        raise HTTPException(
+            status_code=400,
+            detail="TIKTOK_CLIENT_KEY and TIKTOK_REDIRECT_URI are not configured on backend.",
+        )
+
+    import base64
+    import json
+
+    state_payload = json.dumps(
+        {
+            "name": channel_name.strip() or "TikTok Channel",
+            "lang": target_language,
+            "return_url": return_url or "",
+        },
+        ensure_ascii=False,
+    )
+    state_token = base64.urlsafe_b64encode(state_payload.encode("utf-8")).decode("ascii")
+
+    params = urlencode(
+        {
+            "client_key": settings.tiktok_client_key,
+            "scope": "user.info.basic,video.upload",
+            "response_type": "code",
+            "redirect_uri": settings.tiktok_redirect_uri,
+            "state": state_token,
+        }
+    )
+    return {"auth_url": f"https://www.tiktok.com/v2/auth/authorize/?{params}"}
+
+
+@router.get("/oauth/tiktok/callback", response_model=None)
 def tiktok_oauth_callback(
     code: str = Query(...),
     state: Optional[str] = Query(default=None),
     db: Database = Depends(get_db),
-) -> dict[str, Any]:
-    """Exchange TikTok OAuth 2.0 code for tokens; encrypt & save if state=channel_id."""
+):
+    """Exchange TikTok OAuth 2.0 code for tokens, create/update channel, and redirect back to UI."""
+    import base64
+    import json
+
     from backend.services.publisher.base import PublishError
     from backend.services.publisher.platforms.tiktok_api import exchange_oauth_code
 
@@ -145,18 +190,49 @@ def tiktok_oauth_callback(
     except PublishError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
+    channel_name = "TikTok Channel"
+    target_lang: TargetLanguage = "vi"
+    return_url = ""
+    existing_channel_id: Optional[str] = None
+
     if state:
         try:
-            encrypted = encrypt_json(tokens)
-            updated = db.update_channel(state, {"credentials_encrypted": encrypted})
-            if updated:
-                return {"status": "connected", "channel_id": state, "open_id": tokens.get("open_id")}
-        except CryptoError as exc:
-            raise HTTPException(status_code=500, detail=str(exc)) from exc
+            padded = state + "=" * (-len(state) % 4)
+            parsed_state = json.loads(base64.urlsafe_b64decode(padded).decode("utf-8"))
+            if isinstance(parsed_state, dict):
+                channel_name = str(parsed_state.get("name") or channel_name)
+                if parsed_state.get("lang") in ("vi", "en"):
+                    target_lang = parsed_state["lang"]
+                return_url = str(parsed_state.get("return_url") or "")
+        except Exception:
+            existing_channel_id = state
 
-    return {
-        "status": "exchanged",
-        "open_id": tokens.get("open_id"),
-        "scope": tokens.get("scope"),
-        "expires_at": tokens.get("expires_at"),
-    }
+    try:
+        encrypted = encrypt_json(tokens)
+    except CryptoError as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+    if existing_channel_id:
+        db.update_channel(existing_channel_id, {"credentials_encrypted": encrypted})
+    else:
+        db.create_channel(
+            {
+                "name": channel_name,
+                "platform": "tiktok",
+                "publish_mode": "tiktok_api_draft",
+                "target_language": target_lang,
+                "credentials_encrypted": encrypted,
+                "is_active": True,
+            }
+        )
+
+    if return_url and return_url.startswith("http"):
+        sep = "&" if "?" in return_url else "?"
+        return RedirectResponse(url=f"{return_url}{sep}tiktok_connected=1")
+
+    return HTMLResponse(
+        "<html><body style='font-family:sans-serif;padding:40px;text-align:center'>"
+        "<h2>✅ Kết nối TikTok thành công!</h2>"
+        "<p>Bạn có thể đóng tab này và quay lại Sub-Pilot.</p>"
+        "</body></html>"
+    )
