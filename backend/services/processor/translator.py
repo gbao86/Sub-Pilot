@@ -162,8 +162,10 @@ class BaseTranslator(ABC):
         source_title: str = "",
         target_language: TargetLanguage = "vi",
         tone_prompt: Optional[str] = None,
+        include_captions: bool = True,
+        previous_context: Optional[list[str]] = None,
     ) -> TranslationResult:
-        """Translate segments (1-to-1) and generate 3 captions in a single LLM request."""
+        """Translate segments (1-to-1) and optionally generate 3 captions in a single LLM request."""
         raise NotImplementedError
 
 
@@ -612,7 +614,7 @@ class TranslatorManager:
         max_segments_per_chunk: int = DEFAULT_MAX_SEGMENTS_PER_CHUNK,
     ) -> None:
         self.translators = translators or build_default_translators()
-        self.max_segments_per_chunk = max(10, int(max_segments_per_chunk))
+        self.max_segments_per_chunk = max(10, max_segments_per_chunk)
 
     def _translate_single_batch(
         self,

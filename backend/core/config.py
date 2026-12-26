@@ -112,7 +112,7 @@ class Settings(BaseSettings):
         )
         for field_name in secret_fields:
             val = getattr(self, field_name, None)
-            if is_encrypted_secret(val):
+            if isinstance(val, str) and is_encrypted_secret(val):
                 setattr(self, field_name, decrypt_secret(val, key=self.encryption_key))
         return self
 
