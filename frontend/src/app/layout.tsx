@@ -4,8 +4,8 @@ import { AppProviders } from "@/components/providers";
 import { AppShell } from "@/components/app-shell";
 
 export const metadata: Metadata = {
-  title: "Sub-Pilot — Douyin Auto-Edit & Multi-Platform Publisher",
-  description: "Cloud-first Douyin watermark-free downloader, AI subtitle studio, and multi-platform publisher.",
+  title: "Sub-Pilot — Multi-Platform Video Auto-Sub & Publisher",
+  description: "Cloud-first multi-platform video downloader (Douyin, TikTok, YouTube, Facebook, Instagram, X), AI subtitle studio, and publisher.",
   manifest: "/manifest.json",
   icons: {
     icon: "/icons/icon.svg",

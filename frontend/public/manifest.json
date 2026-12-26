@@ -1,7 +1,7 @@
 {
-  "name": "Sub-Pilot — Douyin Auto-Edit & Publisher",
+  "name": "Sub-Pilot — Multi-Platform Video Auto-Sub & Publisher",
   "short_name": "Sub-Pilot",
-  "description": "Cloud-first Douyin watermark-free downloader, AI subtitle studio, and multi-platform publisher.",
+  "description": "Cloud-first multi-platform video downloader (Douyin, TikTok, YouTube, Facebook, Instagram, X), AI subtitle studio, and publisher.",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#FAFAFA",

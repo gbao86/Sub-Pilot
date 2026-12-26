@@ -10,8 +10,8 @@ from backend.api.routes import channels, fonts, jobs, providers, schedule
 from backend.core.storage import LOCAL_STORAGE_ROOT
 
 app = FastAPI(
-    title="Douyin Auto-Edit & Multi-Platform Publisher API",
-    version="0.2.0",
+    title="Sub-Pilot — Multi-Platform Video Auto-Sub & Publisher API",
+    version="0.0.4",
 )
 
 app.add_middleware(
@@ -120,7 +120,7 @@ def root_status_page() -> str:
         <div class="logo">SP</div>
         <div>
           <h1>Sub-Pilot API</h1>
-          <div class="sub">Douyin Auto-Edit &amp; Multi-Platform Publisher</div>
+          <div class="sub">Multi-Platform Video Auto-Sub &amp; Publisher</div>
         </div>
       </div>
       <span class="pill"><span class="dot"></span>Operational</span>
@@ -129,7 +129,7 @@ def root_status_page() -> str:
     <div class="grid">
       <div class="stat">
         <div class="stat-label">Version</div>
-        <div class="stat-val">v0.0.3 · FastAPI</div>
+        <div class="stat-val">v0.0.4 · FastAPI</div>
       </div>
       <div class="stat">
         <div class="stat-label">Compute</div>

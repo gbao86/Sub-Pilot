@@ -15,6 +15,7 @@ All notable changes to **Sub-Pilot** will be documented in this file.
 - **Cloud Cost Optimization & Root API Status Page**
   - Optimized `modal_app.py` for Modal's Free Tier (`0.25 CPU / 512MB` ASGI API + on-demand `run_scheduler_tick` triggered by free `cron-job.org` `POST /api/schedule/run-now` only when posts are due).
   - Added clean Light-mode API Status Landing Page at `GET /`.
+  - Refreshed `README.md`, `assets/banner.svg`, PWA `manifest.json`, and app metadata to reflect the full multi-platform architecture (Douyin, TikTok, YouTube, Facebook, Instagram, X + Backblaze B2 + Modal + Vercel).
 
 ## [0.0.3] - 2026-12-26
 
