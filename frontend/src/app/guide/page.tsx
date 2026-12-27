@@ -270,19 +270,46 @@ export default function GuidePage() {
                   <strong className="font-semibold text-[var(--text)]">
                     {isVi ? "Kết nối kênh TikTok vào Zernio: " : "Link your TikTok account inside Zernio: "}
                   </strong>
+                  {isVi ? "Ở menu bên trái Zernio Console, mở mục " : "In the Zernio Console sidebar, open "}
+                  <a
+                    href="https://zernio.com/dashboard/console-profiles"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="font-medium text-[#D94A27] underline underline-offset-2 dark:text-[#F06441]"
+                  >
+                    Profiles
+                  </a>
+                  {isVi ? " hoặc " : " or "}
+                  <a
+                    href="https://zernio.com/dashboard/console-platforms"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="font-medium text-[#D94A27] underline underline-offset-2 dark:text-[#F06441]"
+                  >
+                    Platforms
+                  </a>
                   {isVi
-                    ? "Trong bảng điều khiển Zernio, tìm mục Accounts (hoặc Channels) → chọn biểu tượng TikTok → đăng nhập đúng kênh bạn muốn đăng và bấm Authorize (Cho phép)."
-                    : "Inside the Zernio dashboard, go to Accounts (or Channels) → pick TikTok → sign in to the channel you want and click Authorize."}
+                    ? " (hoặc bấm dòng Connect your first account ngay trên trang Set up) → chọn TikTok → đăng nhập đúng kênh bạn muốn đăng và bấm Authorize (Cho phép)."
+                    : " (or click Connect your first account on Set up) → pick TikTok → sign in and click Authorize."}
                 </li>
                 <li>
                   <strong className="font-semibold text-[var(--text)]">
                     {isVi ? "Tạo và copy API Key: " : "Create and copy an API Key: "}
                   </strong>
+                  {isVi ? "Ở menu bên trái, vào mục " : "In the left menu, go to "}
+                  <a
+                    href="https://zernio.com/dashboard/console-api-keys"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="font-medium text-[#D94A27] underline underline-offset-2 dark:text-[#F06441]"
+                  >
+                    Configure → API Keys
+                  </a>
                   {isVi
-                    ? "Vào Settings → API Keys → bấm Create API Key (đặt tên tùy ý như sub-pilot). Sao chép ngay mã bắt đầu bằng "
-                    : "Go to Settings → API Keys → click Create API Key (name it anything, e.g. sub-pilot). Copy the key starting with "}
+                    ? " → bấm Create API Key (đặt tên tùy ý như sub-pilot). Sao chép ngay mã bắt đầu bằng "
+                    : " → click Create API Key (name it e.g. sub-pilot). Copy the key starting with "}
                   <code className="rounded bg-[var(--bg)] px-1.5 py-0.5 text-xs text-[var(--text)] border border-[var(--border)]">
-                    zn_live_...
+                    sk_...
                   </code>
                   {isVi ? " (mã chỉ hiện đầy đủ 1 lần)." : " right away (shown once)."}
                 </li>

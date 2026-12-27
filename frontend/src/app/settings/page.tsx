@@ -460,7 +460,7 @@ export default function SettingsPage() {
                       required
                       value={zernioApiKey}
                       onChange={(e) => setZernioApiKey(e.target.value)}
-                      placeholder="zn_live_..."
+                      placeholder="sk_..."
                       className="input-field font-mono text-xs"
                     />
                     <button
