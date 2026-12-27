@@ -145,22 +145,80 @@ export default function GuidePage() {
         </ul>
       </section>
 
-      {/* Step 4: Connected Segmented Channel Setup */}
-      <section className="space-y-4 border-b border-[var(--border)] pb-8">
-        <h2 className="text-base font-semibold text-[var(--text)]">
-          {isVi ? "4. Kết nối kênh TikTok và Facebook của riêng bạn" : "4. Connect your TikTok and Facebook channels"}
-        </h2>
-        <p className="text-sm text-[var(--muted)] leading-relaxed max-w-[65ch]">
-          {isVi
-            ? "Vào Cài đặt → Kênh đăng → Thêm kênh mới và chọn phương thức phù hợp:"
-            : "Open Settings → Channels → Add new channel and choose your publishing mode:"}
-        </p>
+      {/* Step 4: Beginner-Friendly Channel Setup */}
+      <section className="space-y-6 border-b border-[var(--border)] pb-8">
+        <div className="space-y-2">
+          <h2 className="text-base font-semibold text-[var(--text)]">
+            {isVi ? "4. Kết nối kênh TikTok và Facebook của riêng bạn" : "4. Connect your TikTok and Facebook channels"}
+          </h2>
+          <p className="text-sm text-[var(--muted)] leading-relaxed max-w-[65ch]">
+            {isVi
+              ? "Để Sub-Pilot tự động đăng video lên kênh của bạn, vào Cài đặt → Kênh đăng → Thêm kênh mới rồi chọn 1 trong 4 cách dưới đây. Nếu mới dùng lần đầu, hãy chọn TikTok via Zernio vì dễ nhất và không cần kiến thức kỹ thuật."
+              : "To let Sub-Pilot post to your channels, open Settings → Channels → Add new channel and choose one of the 4 methods below. If you are new, start with TikTok via Zernio."}
+          </p>
+        </div>
 
-        {/* Clean underline selector — not a button wall */}
+        {/* Comparison Table: Which method should I pick? */}
+        <div className="overflow-x-auto border-y border-[var(--border)]">
+          <table className="w-full min-w-[560px] border-collapse text-left text-sm">
+            <thead>
+              <tr className="border-b border-[var(--border)] text-xs font-medium text-[var(--muted)]">
+                <th className="py-2.5 pr-4">{isVi ? "Phương thức" : "Method"}</th>
+                <th className="py-2.5 px-4">{isVi ? "Phù hợp với" : "Best for"}</th>
+                <th className="py-2.5 px-4">{isVi ? "Độ khó" : "Difficulty"}</th>
+                <th className="py-2.5 pl-4">{isVi ? "Khả năng đăng" : "Posting behavior"}</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[var(--border)] text-xs text-[var(--muted)]">
+              <tr>
+                <td className="py-3 pr-4 font-semibold text-[var(--text)]">TikTok via Zernio</td>
+                <td className="py-3 px-4">
+                  {isVi ? "Người mới (Khuyên dùng, miễn phí 2 kênh)" : "Beginners (Recommended, 2 free channels)"}
+                </td>
+                <td className="py-3 px-4">{isVi ? "Rất dễ (~2 phút)" : "Very easy (~2 min)"}</td>
+                <td className="py-3 pl-4">
+                  {isVi ? "Tự đăng công khai + Caption" : "Auto public post + Caption"}
+                </td>
+              </tr>
+              <tr>
+                <td className="py-3 pr-4 font-semibold text-[var(--text)]">TikTok Official API</td>
+                <td className="py-3 px-4">
+                  {isVi ? "Tài khoản có quyền OAuth / Sandbox" : "Accounts with OAuth / Sandbox access"}
+                </td>
+                <td className="py-3 px-4">{isVi ? "Dễ (~1 phút)" : "Easy (~1 min)"}</td>
+                <td className="py-3 pl-4">
+                  {isVi ? "Tự đăng hoặc gửi Bản nháp" : "Auto post or Inbox Drafts"}
+                </td>
+              </tr>
+              <tr>
+                <td className="py-3 pr-4 font-semibold text-[var(--text)]">TikTok Cookies</td>
+                <td className="py-3 px-4">
+                  {isVi ? "Muốn dùng nhiều kênh miễn phí" : "Multiple free channels"}
+                </td>
+                <td className="py-3 px-4">{isVi ? "Trung bình (~3 phút)" : "Medium (~3 min)"}</td>
+                <td className="py-3 pl-4">
+                  {isVi ? "Tự đăng qua TikTok Studio Web" : "Auto post via TikTok Studio Web"}
+                </td>
+              </tr>
+              <tr>
+                <td className="py-3 pr-4 font-semibold text-[var(--text)]">Facebook Reels</td>
+                <td className="py-3 px-4">
+                  {isVi ? "Chủ Fanpage Facebook" : "Facebook Page admins"}
+                </td>
+                <td className="py-3 px-4">{isVi ? "Nâng cao (~5 phút)" : "Advanced (~5 min)"}</td>
+                <td className="py-3 pl-4">
+                  {isVi ? "Tự đăng thẳng lên Fanpage" : "Direct post to Fanpage"}
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        {/* Clean underline selector */}
         <div className="flex flex-wrap gap-5 border-b border-[var(--border)]">
           {(
             [
-              { id: "zernio", label: isVi ? "TikTok via Zernio (Khuyên dùng)" : "TikTok via Zernio" },
+              { id: "zernio", label: isVi ? "TikTok via Zernio (Khuyên dùng)" : "TikTok via Zernio (Recommended)" },
               { id: "tiktok_mode1", label: "TikTok Official API" },
               { id: "tiktok_mode2", label: "TikTok Cookies" },
               { id: "facebook", label: "Facebook Reels" },
@@ -181,75 +239,235 @@ export default function GuidePage() {
           ))}
         </div>
 
-        <div className="surface-muted p-4 text-sm text-[var(--muted)] leading-relaxed">
+        <div className="surface-muted p-5 md:p-6 text-sm text-[var(--muted)] leading-relaxed space-y-4">
           {channelTab === "zernio" && (
-            <ol className="list-decimal pl-5 space-y-1.5 max-w-[65ch]">
-              <li>
+            <>
+              <p className="max-w-[65ch] text-[var(--text)]">
                 {isVi
-                  ? "Tạo tài khoản miễn phí tại zernio.com (hỗ trợ miễn phí 2 kênh, tự đăng công khai kèm caption không cần TikTok Dev duyệt)."
-                  : "Create a free account at zernio.com (2 free channels, auto public posts with caption without TikTok Dev review)."}
-              </li>
-              <li>
+                  ? "Đây là cách đơn giản nhất cho người mới: không cần thẻ Visa, không cần chờ TikTok xét duyệt ứng dụng, vẫn tự động đăng video công khai kèm đầy đủ caption và hashtag."
+                  : "Easiest option for beginners: no credit card, no TikTok app review required, and posts go live publicly with full captions and hashtags."}
+              </p>
+
+              <ol className="list-decimal pl-5 space-y-2.5 max-w-[65ch]">
+                <li>
+                  <strong className="font-semibold text-[var(--text)]">
+                    {isVi ? "Đăng ký Zernio miễn phí: " : "Sign up free on Zernio: "}
+                  </strong>
+                  {isVi ? "Mở trang " : "Open "}
+                  <a
+                    href="https://zernio.com"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="font-medium text-[#D94A27] underline underline-offset-2 dark:text-[#F06441]"
+                  >
+                    zernio.com
+                  </a>
+                  {isVi
+                    ? ", bấm Sign Up và đăng nhập nhanh bằng tài khoản Google (gói miễn phí dùng được 2 kênh)."
+                    : ", click Sign Up and continue with your Google account (free plan includes 2 channels)."}
+                </li>
+                <li>
+                  <strong className="font-semibold text-[var(--text)]">
+                    {isVi ? "Kết nối kênh TikTok vào Zernio: " : "Link your TikTok account inside Zernio: "}
+                  </strong>
+                  {isVi
+                    ? "Trong bảng điều khiển Zernio, tìm mục Accounts (hoặc Channels) → chọn biểu tượng TikTok → đăng nhập đúng kênh bạn muốn đăng và bấm Authorize (Cho phép)."
+                    : "Inside the Zernio dashboard, go to Accounts (or Channels) → pick TikTok → sign in to the channel you want and click Authorize."}
+                </li>
+                <li>
+                  <strong className="font-semibold text-[var(--text)]">
+                    {isVi ? "Tạo và copy API Key: " : "Create and copy an API Key: "}
+                  </strong>
+                  {isVi
+                    ? "Vào Settings → API Keys → bấm Create API Key (đặt tên tùy ý như sub-pilot). Sao chép ngay mã bắt đầu bằng "
+                    : "Go to Settings → API Keys → click Create API Key (name it anything, e.g. sub-pilot). Copy the key starting with "}
+                  <code className="rounded bg-[var(--bg)] px-1.5 py-0.5 text-xs text-[var(--text)] border border-[var(--border)]">
+                    zn_live_...
+                  </code>
+                  {isVi ? " (mã chỉ hiện đầy đủ 1 lần)." : " right away (shown once)."}
+                </li>
+                <li>
+                  <strong className="font-semibold text-[var(--text)]">
+                    {isVi ? "Dán vào Sub-Pilot và lưu: " : "Paste into Sub-Pilot and save: "}
+                  </strong>
+                  {isVi
+                    ? "Quay lại Sub-Pilot → Cài đặt → Thêm kênh mới → chọn Nền tảng là TikTok, Chế độ đăng là TikTok via Zernio → dán API Key vào ô Zernio API Key → bấm nút Tải kênh. Chọn đúng tên kênh hiện ra, chọn Quyền riêng tư là PUBLIC_TO_EVERYONE (Công khai) rồi bấm Thêm kênh mới."
+                    : "Back in Sub-Pilot → Settings → Add channel → select TikTok and TikTok via Zernio → paste the API Key → click Load Accounts. Choose your account, set Privacy to PUBLIC_TO_EVERYONE, and save."}
+                </li>
+              </ol>
+
+              <p className="border-l-2 border-[#D94A27] pl-3 text-xs max-w-[65ch]">
+                <strong className="font-semibold text-[var(--text)]">
+                  {isVi ? "Mẹo xử lý lỗi: " : "Troubleshooting: "}
+                </strong>
                 {isVi
-                  ? "Kết nối tài khoản TikTok trong Zernio rồi tạo một API Key."
-                  : "Connect your TikTok account inside Zernio and generate an API Key."}
-              </li>
-              <li>
-                {isVi
-                  ? "Dán API Key vào Sub-Pilot (chế độ TikTok via Zernio) → bấm Tải kênh → chọn kênh và bấm Lưu."
-                  : "Paste the API Key in Sub-Pilot (TikTok via Zernio) → click Load Accounts → select your account and Save."}
-              </li>
-            </ol>
+                  ? "Nếu bấm Tải kênh mà báo không tìm thấy kênh nào, hãy kiểm tra lại trên trang zernio.com xem tài khoản TikTok của bạn đã kết nối thành công và đang ở trạng thái hoạt động chưa."
+                  : "If Load Accounts returns zero channels, double-check on zernio.com that your TikTok account finished authorizing and is active."}
+              </p>
+            </>
           )}
 
           {channelTab === "tiktok_mode1" && (
-            <ol className="list-decimal pl-5 space-y-1.5 max-w-[65ch]">
-              <li>
+            <>
+              <p className="max-w-[65ch] text-[var(--text)]">
                 {isVi
-                  ? "Chọn chế độ TikTok Official API (Mode 1) rồi bấm Kết nối TikTok 1-click (OAuth)."
-                  : "Select TikTok Official API (Mode 1) and click Connect TikTok 1-click (OAuth)."}
-              </li>
-              <li>
+                  ? "Cách này hoạt động giống nút Đăng nhập bằng TikTok, rất an toàn nhưng cần ứng dụng TikTok của hệ thống đã cấp quyền cho tài khoản bạn."
+                  : "This works like Sign in with TikTok: safe and official, provided your account has access to the configured TikTok app."}
+              </p>
+
+              <ol className="list-decimal pl-5 space-y-2.5 max-w-[65ch]">
+                <li>
+                  {isVi
+                    ? "Vào Cài đặt → Thêm kênh mới → chọn Nền tảng là TikTok và Chế độ đăng là TikTok Official API (Mode 1)."
+                    : "Open Settings → Add channel → pick TikTok and TikTok Official API (Mode 1)."}
+                </li>
+                <li>
+                  {isVi
+                    ? "Nhập tên gợi nhớ cho kênh rồi bấm nút Kết nối TikTok 1-click (OAuth). Trang TikTok sẽ mở ra để bạn bấm Authorize (Cho phép)."
+                    : "Enter a channel name and click Connect TikTok 1-click (OAuth). On TikTok, click Authorize."}
+                </li>
+                <li>
+                  {isVi
+                    ? "Trình duyệt tự động quay về Sub-Pilot và lưu kênh của bạn. Toàn bộ token được mã hóa AES-256-GCM tự động."
+                    : "Your browser returns to Sub-Pilot automatically and saves your channel with AES-256-GCM encryption."}
+                </li>
+              </ol>
+
+              <p className="border-l-2 border-[#D94A27] pl-3 text-xs max-w-[65ch]">
+                <strong className="font-semibold text-[var(--text)]">
+                  {isVi ? "Lưu ý về Bản nháp và Tự đăng: " : "Drafts vs Direct Post: "}
+                </strong>
                 {isVi
-                  ? "Nếu tài khoản có quyền video.publish, hệ thống tự đăng kèm caption; nếu chỉ có video.upload, video được đẩy an toàn vào mục Bản nháp trên app TikTok."
-                  : "With video.publish scope, videos auto-post with caption; otherwise they upload safely to TikTok Inbox Drafts."}
-              </li>
-            </ol>
+                  ? "Nếu tài khoản có quyền video.publish, Sub-Pilot tự đăng kèm caption. Nếu chỉ có quyền video.upload (hoặc đang dùng Sandbox), video sẽ được gửi an toàn vào mục Bản nháp (Inbox) trên ứng dụng TikTok điện thoại để bạn mở ra dán caption và bấm đăng."
+                  : "With video.publish scope, videos auto-post with caption. With only video.upload (or Sandbox), videos land safely in your TikTok mobile app Inbox Drafts for final review."}
+              </p>
+            </>
           )}
 
           {channelTab === "tiktok_mode2" && (
-            <ol className="list-decimal pl-5 space-y-1.5 max-w-[65ch]">
-              <li>
+            <>
+              <p className="max-w-[65ch] text-[var(--text)]">
                 {isVi
-                  ? "Cài tiện ích Cookie-Editor trên Chrome/Edge → đăng nhập tiktok.com → Export as JSON."
-                  : "Install Cookie-Editor on Chrome/Edge → sign in to tiktok.com → Export as JSON."}
-              </li>
-              <li>
+                  ? "Hiểu đơn giản, Cookie giống như thẻ ra vào phiên đăng nhập TikTok trên trình duyệt của bạn. Sub-Pilot dùng thẻ này để tự mở TikTok Studio Web, tải video lên, gõ sẵn caption và bấm đăng."
+                  : "Simply put, a cookie is your browser's active TikTok login pass. Sub-Pilot uses it to open TikTok Studio Web, upload the video, enter your caption, and publish."}
+              </p>
+
+              <ol className="list-decimal pl-5 space-y-2.5 max-w-[65ch]">
+                <li>
+                  {isVi
+                    ? "Trên trình duyệt máy tính (Chrome, Edge hoặc Cốc Cốc), cài tiện ích miễn phí tên là Cookie-Editor từ cửa hàng tiện ích."
+                    : "On desktop Chrome or Edge, install the free Cookie-Editor browser extension."}
+                </li>
+                <li>
+                  {isVi ? "Mở " : "Open "}
+                  <a
+                    href="https://www.tiktok.com"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="font-medium text-[#D94A27] underline underline-offset-2 dark:text-[#F06441]"
+                  >
+                    tiktok.com
+                  </a>
+                  {isVi
+                    ? " và đăng nhập đúng tài khoản kênh TikTok muốn tự đăng."
+                    : " and sign in to the TikTok account you want to automate."}
+                </li>
+                <li>
+                  {isVi
+                    ? "Bấm vào biểu tượng Cookie-Editor ở góc trên bên phải trình duyệt → bấm nút Export → chọn Export as JSON. Trình duyệt sẽ tự copy một đoạn văn bản dài bắt đầu bằng dấu ["
+                    : "Click the Cookie-Editor icon in the top-right toolbar → Export → Export as JSON. A JSON array starting with ["}
+                  {isVi ? "." : " is copied to your clipboard."}
+                </li>
+                <li>
+                  {isVi
+                    ? "Quay lại Sub-Pilot → Cài đặt → Thêm kênh mới → chọn TikTok và TikTok Studio Cookies (Mode 2) → dán toàn bộ đoạn JSON vào ô TikTok Cookies JSON → bấm Thêm kênh mới."
+                    : "Return to Sub-Pilot → Settings → Add channel → select TikTok and TikTok Studio Cookies (Mode 2) → paste the JSON → click Add channel."}
+                </li>
+                <li>
+                  {isVi
+                    ? "Ở danh sách kênh bên phải, bấm nút Kiểm tra Cookies. Nếu hiện Valid (hợp lệ) là bạn đã sẵn sàng lên lịch đăng."
+                    : "In the channel list on the right, click Test Cookies. When it reports Valid, you are ready to schedule posts."}
+                </li>
+              </ol>
+
+              <p className="border-l-2 border-[#D94A27] pl-3 text-xs max-w-[65ch]">
+                <strong className="font-semibold text-[var(--text)]">
+                  {isVi ? "Cảnh báo quan trọng: " : "Important warning: "}
+                </strong>
                 {isVi
-                  ? "Dán JSON vào Sub-Pilot (có thể thêm Proxy dân cư VN nếu cần) → Lưu → bấm Kiểm tra Cookies."
-                  : "Paste JSON into Sub-Pilot (optionally add a residential proxy) → Save → click Test Cookies."}
-              </li>
-              <li>
-                {isVi
-                  ? "Không bấm Đăng xuất trên trình duyệt sau khi xuất cookie (chỉ cần đóng tab)."
-                  : "Never click Log out in your browser after exporting cookies (just close the tab)."}
-              </li>
-            </ol>
+                  ? "Sau khi xuất Cookie, TUYỆT ĐỐI KHÔNG bấm Đăng xuất (Log out) trên trình duyệt vì sẽ làm thẻ hết hạn ngay (bạn chỉ cần đóng tab là được). Nếu hệ thống báo dính CAPTCHA khi đăng từ server nước ngoài, hãy thêm 1 Proxy dân cư Việt Nam vào ô Proxy URL."
+                  : "After exporting cookies, NEVER click Log out on your browser (just close the tab), or the session expires immediately. If CAPTCHA appears on cloud servers, add a residential proxy in the Proxy URL field."}
+              </p>
+            </>
           )}
 
           {channelTab === "facebook" && (
-            <ol className="list-decimal pl-5 space-y-1.5 max-w-[65ch]">
-              <li>
+            <>
+              <p className="max-w-[65ch] text-[var(--text)]">
                 {isVi
-                  ? "Lấy Facebook Page ID và Page Access Token (quyền pages_manage_posts, pages_read_engagement) từ Meta for Developers."
-                  : "Get your Facebook Page ID and Page Access Token (pages_manage_posts, pages_read_engagement) from Meta for Developers."}
-              </li>
-              <li>
+                  ? "Chế độ này chỉ dùng cho Fanpage Facebook (Trang) mà bạn có quyền Quản trị viên (Admin), không dùng cho trang Facebook cá nhân."
+                  : "This method works only for Facebook Pages (Fanpages) where you are an Admin, not personal Facebook profiles."}
+              </p>
+
+              <ol className="list-decimal pl-5 space-y-2.5 max-w-[65ch]">
+                <li>
+                  <strong className="font-semibold text-[var(--text)]">
+                    {isVi ? "Lấy Page ID của Fanpage: " : "Find your Page ID: "}
+                  </strong>
+                  {isVi
+                    ? "Mở Fanpage của bạn → vào mục Giới thiệu (About) → Tính minh bạch của Trang (Page Transparency) và sao chép dãy số ID trang."
+                    : "Open your Facebook Page → About → Page Transparency and copy the numeric Page ID."}
+                </li>
+                <li>
+                  <strong className="font-semibold text-[var(--text)]">
+                    {isVi ? "Tạo Page Access Token: " : "Generate a Page Access Token: "}
+                  </strong>
+                  {isVi ? "Mở " : "Open "}
+                  <a
+                    href="https://developers.facebook.com/tools/explorer/"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="font-medium text-[#D94A27] underline underline-offset-2 dark:text-[#F06441]"
+                  >
+                    Meta Graph API Explorer
+                  </a>
+                  {isVi
+                    ? " → chọn ứng dụng Meta của bạn → ở mục User or Page chọn đúng Fanpage → thêm 2 quyền "
+                    : " → select your Meta app → under User or Page pick your Fanpage → add permissions "}
+                  <code className="rounded bg-[var(--bg)] px-1.5 py-0.5 text-xs text-[var(--text)] border border-[var(--border)]">
+                    pages_manage_posts
+                  </code>
+                  {isVi ? " và " : " and "}
+                  <code className="rounded bg-[var(--bg)] px-1.5 py-0.5 text-xs text-[var(--text)] border border-[var(--border)]">
+                    pages_read_engagement
+                  </code>
+                  {isVi
+                    ? " → bấm Generate Access Token và sao chép mã bắt đầu bằng "
+                    : " → click Generate Access Token and copy the token starting with "}
+                  <code className="rounded bg-[var(--bg)] px-1.5 py-0.5 text-xs text-[var(--text)] border border-[var(--border)]">
+                    EAAG...
+                  </code>
+                  .
+                </li>
+                <li>
+                  <strong className="font-semibold text-[var(--text)]">
+                    {isVi ? "Lưu vào Sub-Pilot: " : "Save in Sub-Pilot: "}
+                  </strong>
+                  {isVi
+                    ? "Vào Cài đặt → Thêm kênh mới → chọn Nền tảng là Facebook Reels → dán Page ID và Page Access Token vào 2 ô tương ứng → bấm Thêm kênh mới."
+                    : "Go to Settings → Add channel → choose Facebook Reels → paste the Page ID and Page Access Token → click Add channel."}
+                </li>
+              </ol>
+
+              <p className="border-l-2 border-[#D94A27] pl-3 text-xs max-w-[65ch]">
+                <strong className="font-semibold text-[var(--text)]">
+                  {isVi ? "Mẹo dùng lâu dài: " : "Long-lived token tip: "}
+                </strong>
                 {isVi
-                  ? "Trong Sub-Pilot chọn nền tảng Facebook Reels → nhập Page ID & Token → bấm Lưu."
-                  : "In Sub-Pilot select Facebook Reels → enter Page ID & Token → click Save."}
-              </li>
-            </ol>
+                  ? "Token mặc định chỉ sống vài giờ. Sau khi lấy xong, bạn có thể dán vào công cụ Access Token Debugger của Meta rồi bấm Extend Access Token để đổi thành mã có hạn 60 ngày."
+                  : "Default tokens expire after a few hours. Paste it into Meta's Access Token Debugger and click Extend Access Token for a 60-day token."}
+              </p>
+            </>
           )}
         </div>
       </section>
