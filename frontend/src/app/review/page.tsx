@@ -456,10 +456,10 @@ function ReviewStudioContent() {
                       setVideoSource("raw");
                       setShowSubOverlay(true);
                     }}
-                    className={`rounded-lg border px-2.5 py-1 text-xs font-medium transition ${
+                    className={`rounded-md border px-2.5 py-1 text-xs font-medium transition-colors duration-150 ${
                       videoSource === "raw"
-                        ? "border-indigo-600 bg-indigo-50 text-indigo-700 dark:border-indigo-400 dark:bg-indigo-950/50 dark:text-indigo-200"
-                        : "border-zinc-200 text-zinc-600 dark:border-zinc-800 dark:text-zinc-400"
+                        ? "border-[#121212] bg-[#121212] text-white dark:border-[#F3F3F1] dark:bg-[#F3F3F1] dark:text-[#0B0C0E]"
+                        : "border-[var(--border)] text-[var(--muted)]"
                     }`}
                   >
                     Raw + Live Sub
@@ -545,7 +545,7 @@ function ReviewStudioContent() {
                     title="Kéo giữa để di chuyển · Kéo 2 cạnh trái/phải để đổi độ rộng box"
                     className={`group absolute z-20 cursor-grab active:cursor-grabbing rounded transition-shadow ${
                       isDragging || resizingSide
-                        ? "ring-2 ring-indigo-400 ring-offset-1 ring-offset-black/40"
+                        ? "ring-2 ring-[#D94A27] ring-offset-1 ring-offset-black/40"
                         : "hover:ring-1 hover:ring-white/70"
                     }`}
                   >
@@ -694,7 +694,7 @@ function ReviewStudioContent() {
                     step={2}
                     value={fontSize}
                     onChange={(e) => setFontSize(Number(e.target.value))}
-                    className="w-full accent-indigo-600"
+                    className="w-full accent-[#D94A27]"
                   />
                 </div>
 
@@ -716,7 +716,7 @@ function ReviewStudioContent() {
                       step={1}
                       value={boxWidthPct}
                       onChange={(e) => setBoxWidthPct(Number(e.target.value))}
-                      className="w-full accent-indigo-600"
+                      className="w-full accent-[#D94A27]"
                     />
                   </div>
 
@@ -736,7 +736,7 @@ function ReviewStudioContent() {
                       step={0.05}
                       value={lineHeight}
                       onChange={(e) => setLineHeight(Number(e.target.value))}
-                      className="w-full accent-indigo-600"
+                      className="w-full accent-[#D94A27]"
                     />
                   </div>
                 </div>
@@ -760,7 +760,7 @@ function ReviewStudioContent() {
                         step={1}
                         value={boxPadding}
                         onChange={(e) => setBoxPadding(Number(e.target.value))}
-                        className="w-full accent-indigo-600"
+                        className="w-full accent-[#D94A27]"
                       />
                     </div>
 
@@ -780,7 +780,7 @@ function ReviewStudioContent() {
                         step={5}
                         value={boxOpacity}
                         onChange={(e) => setBoxOpacity(Number(e.target.value))}
-                        className="w-full accent-indigo-600"
+                        className="w-full accent-[#D94A27]"
                       />
                     </div>
                   </div>
@@ -788,16 +788,16 @@ function ReviewStudioContent() {
               </div>
 
               {/* Hardsub Mode Selector */}
-              <div className="grid grid-cols-3 gap-1.5">
+              <div className="grid grid-cols-3 rounded-md border border-[var(--border)] bg-[var(--surface)] p-0.5 gap-0.5">
                 {(["box_overlay", "blur", "clean"] as HardsubMode[]).map((m) => (
                   <button
                     key={m}
                     type="button"
                     onClick={() => setHardsubMode(m)}
-                    className={`rounded-lg border px-2 py-1.5 text-[11px] font-medium transition ${
+                    className={`rounded px-2 py-1.5 text-xs font-medium transition-colors duration-150 ${
                       hardsubMode === m
-                        ? "border-indigo-600 bg-indigo-50 text-indigo-700 dark:border-indigo-400 dark:bg-indigo-950/60 dark:text-indigo-200"
-                        : "border-zinc-200 bg-white text-zinc-600 hover:bg-zinc-50 dark:border-zinc-800 dark:bg-[#0F1115] dark:text-zinc-400"
+                        ? "bg-[#121212] text-white dark:bg-[#F3F3F1] dark:text-[#0B0C0E]"
+                        : "text-[var(--muted)] hover:text-[var(--text)]"
                     }`}
                   >
                     {t.hardsub[m]}
@@ -828,10 +828,10 @@ function ReviewStudioContent() {
                     <div
                       key={seg.id}
                       onClick={() => seekToSegment(idx)}
-                      className={`cursor-pointer rounded-lg border p-3 transition ${
+                      className={`cursor-pointer rounded-md border p-3 transition-colors duration-150 ${
                         isActive
-                          ? "border-indigo-500 bg-indigo-50/50 dark:border-indigo-400/70 dark:bg-indigo-950/25"
-                          : "border-zinc-200/80 bg-zinc-50/40 hover:border-zinc-300 dark:border-zinc-800 dark:bg-[#0F1115]"
+                          ? "border-[#D94A27] bg-[#D94A27]/[0.05] dark:border-[#F06441] dark:bg-[#F06441]/[0.08]"
+                          : "border-[var(--border)] bg-[var(--surface)] hover:border-neutral-400 dark:hover:border-neutral-600"
                       }`}
                     >
                       <div className="mb-1.5 flex items-center justify-between text-[11px]">
@@ -863,14 +863,14 @@ function ReviewStudioContent() {
             {/* 3 AI Caption Options */}
             <div className="surface-card p-5 space-y-4">
               <div className="flex items-center gap-2">
-                <Sparkles className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />
-                <h2 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+                <Sparkles className="h-4 w-4 text-[#D94A27] dark:text-[#F06441]" />
+                <h2 className="text-sm font-semibold text-[var(--text)]">
                   {t.review.captionsTab}
                 </h2>
               </div>
 
               {selectedJob.caption_options_json && selectedJob.caption_options_json.length > 0 && (
-                <div className="grid grid-cols-1 gap-2.5">
+                <div className="grid grid-cols-1 gap-2">
                   {selectedJob.caption_options_json.map((cap, idx) => {
                     const chosen = selectedCaption === cap;
                     return (
@@ -878,15 +878,15 @@ function ReviewStudioContent() {
                         key={idx}
                         type="button"
                         onClick={() => setSelectedCaption(cap)}
-                        className={`flex items-start justify-between gap-3 rounded-lg border p-3 text-left text-sm transition ${
+                        className={`flex items-start justify-between gap-3 rounded-md border p-3 text-left text-sm transition-colors duration-150 ${
                           chosen
-                            ? "border-indigo-600 bg-indigo-50/60 text-zinc-900 dark:border-indigo-400 dark:bg-indigo-950/40 dark:text-zinc-100"
-                            : "border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50 dark:border-zinc-800 dark:bg-[#0F1115] dark:text-zinc-300 dark:hover:bg-zinc-800/50"
+                            ? "border-[#121212] bg-[var(--surface)] text-[var(--text)] dark:border-[#F3F3F1]"
+                            : "border-[var(--border)] bg-[var(--bg)] text-[var(--muted)] hover:text-[var(--text)]"
                         }`}
                       >
                         <span className="leading-relaxed">{cap}</span>
                         {chosen && (
-                          <Check className="h-4 w-4 shrink-0 text-indigo-600 dark:text-indigo-400 mt-0.5" />
+                          <Check className="h-4 w-4 shrink-0 text-[#D94A27] dark:text-[#F06441] mt-0.5" />
                         )}
                       </button>
                     );
@@ -940,7 +940,7 @@ function ReviewStudioContent() {
                     type="button"
                     disabled={saving}
                     onClick={() => void handleApproveRender()}
-                    className="btn-primary"
+                    className="btn-accent"
                   >
                     <CheckCircle2 className="h-4 w-4" />
                     {t.review.approveRender}

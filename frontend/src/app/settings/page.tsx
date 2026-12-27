@@ -248,17 +248,32 @@ export default function SettingsPage() {
     setHealthMsg(ok ? "Connected to Backend API (/health OK)" : "Could not reach Backend API.");
   };
 
+  const formatPublishMode = (mode: PublishMode) => {
+    switch (mode) {
+      case "tiktok_zernio":
+        return "Zernio API";
+      case "tiktok_api_draft":
+        return "TikTok Official API";
+      case "tiktok_playwright":
+        return "TikTok Cookies";
+      case "facebook_reels_api":
+        return "Facebook Graph API";
+      default:
+        return mode;
+    }
+  };
+
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight text-zinc-900 dark:text-zinc-50">
+    <div className="space-y-8">
+      <div className="space-y-1">
+        <h1 className="text-2xl font-semibold tracking-[-0.025em] text-[var(--text)]">
           {t.settings.title}
         </h1>
-        <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">{t.settings.subtitle}</p>
+        <p className="text-sm text-[var(--muted)]">{t.settings.subtitle}</p>
       </div>
 
       {/* Tabs */}
-      <div className="flex gap-1 border-b border-zinc-200 dark:border-zinc-800">
+      <div className="flex gap-6 border-b border-[var(--border)]">
         {(
           [
             { id: "channels", label: t.settings.tabs.channels },
@@ -270,10 +285,10 @@ export default function SettingsPage() {
             key={item.id}
             type="button"
             onClick={() => setTab(item.id)}
-            className={`border-b-2 px-4 py-2.5 text-sm font-medium transition ${
+            className={`border-b-2 pb-2.5 text-sm font-medium transition-colors duration-150 ${
               tab === item.id
-                ? "border-indigo-600 text-indigo-600 dark:border-indigo-400 dark:text-indigo-400"
-                : "border-transparent text-zinc-500 hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-200"
+                ? "border-[#121212] text-[var(--text)] dark:border-[#F3F3F1]"
+                : "border-transparent text-[var(--muted)] hover:text-[var(--text)]"
             }`}
           >
             {item.label}
@@ -283,15 +298,15 @@ export default function SettingsPage() {
 
       {/* TAB 1: CHANNELS */}
       {tab === "channels" && (
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+        <div className="grid grid-cols-1 gap-8 lg:grid-cols-12 items-start">
           {/* Add Channel Form */}
-          <form onSubmit={handleAddChannel} className="surface-card p-5 space-y-4 lg:col-span-5">
-            <h2 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+          <form onSubmit={handleAddChannel} className="surface-muted p-5 space-y-4 lg:col-span-5">
+            <h2 className="text-base font-semibold text-[var(--text)]">
               {t.settings.addChannel}
             </h2>
 
             <div>
-              <label className="mb-1 block text-xs font-medium text-zinc-600 dark:text-zinc-400">
+              <label className="mb-1.5 block text-xs font-medium text-[var(--muted)]">
                 {t.settings.channelName}
               </label>
               <input
@@ -305,7 +320,7 @@ export default function SettingsPage() {
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="mb-1 block text-xs font-medium text-zinc-600 dark:text-zinc-400">
+                <label className="mb-1.5 block text-xs font-medium text-[var(--muted)]">
                   {t.settings.platform}
                 </label>
                 <select
@@ -319,7 +334,7 @@ export default function SettingsPage() {
               </div>
 
               <div>
-                <label className="mb-1 block text-xs font-medium text-zinc-600 dark:text-zinc-400">
+                <label className="mb-1.5 block text-xs font-medium text-[var(--muted)]">
                   {t.settings.defaultLang}
                 </label>
                 <select
@@ -334,7 +349,7 @@ export default function SettingsPage() {
             </div>
 
             <div>
-              <label className="mb-1 block text-xs font-medium text-zinc-600 dark:text-zinc-400">
+              <label className="mb-1.5 block text-xs font-medium text-[var(--muted)]">
                 {t.settings.publishMode}
               </label>
               <select
@@ -344,9 +359,9 @@ export default function SettingsPage() {
               >
                 {platform === "tiktok" ? (
                   <>
-                    <option value="tiktok_zernio">TikTok 3rd-Party API (Zernio - Auto Public, Free 2 kênh)</option>
-                    <option value="tiktok_api_draft">TikTok Official API (Mode 1 - Direct Post + Caption / Fallback Nháp)</option>
-                    <option value="tiktok_playwright">Playwright Auto 100% (Mode 2 - Cookies)</option>
+                    <option value="tiktok_zernio">TikTok via Zernio (Auto Public, Free 2 kênh)</option>
+                    <option value="tiktok_api_draft">TikTok Official API (Mode 1)</option>
+                    <option value="tiktok_playwright">TikTok Studio Cookies (Mode 2)</option>
                   </>
                 ) : (
                   <option value="facebook_reels_api">Meta Graph API (Facebook Reels)</option>
@@ -357,7 +372,7 @@ export default function SettingsPage() {
             {publishMode === "facebook_reels_api" ? (
               <div className="space-y-3">
                 <div>
-                  <label className="mb-1 block text-xs font-medium text-zinc-600 dark:text-zinc-400">
+                  <label className="mb-1.5 block text-xs font-medium text-[var(--muted)]">
                     Facebook Page ID
                   </label>
                   <input
@@ -369,7 +384,7 @@ export default function SettingsPage() {
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block text-xs font-medium text-zinc-600 dark:text-zinc-400">
+                  <label className="mb-1.5 block text-xs font-medium text-[var(--muted)]">
                     Page Access Token (Meta Graph API)
                   </label>
                   <textarea
@@ -384,8 +399,8 @@ export default function SettingsPage() {
               </div>
             ) : publishMode === "tiktok_zernio" ? (
               <div className="space-y-3">
-                <p className="rounded-lg border border-indigo-200/70 bg-indigo-50/50 px-3 py-2 text-[11px] text-indigo-800 dark:border-indigo-900 dark:bg-indigo-950/40 dark:text-indigo-200">
-                  Tạo tài khoản miễn phí tại <b>zernio.com</b> (Free 2 kênh), kết nối TikTok rồi dán API Key vào đây để tự động đăng công khai kèm caption mà không cần TikTok Dev duyệt.
+                <p className="border-l-2 border-[#D94A27] pl-3 text-xs text-[var(--muted)] leading-relaxed">
+                  Tạo tài khoản miễn phí tại <strong className="text-[var(--text)]">zernio.com</strong> (Free 2 kênh), kết nối TikTok rồi dán API Key vào đây để tự đăng công khai kèm caption.
                 </p>
                 <div>
                   <label className="mb-1 block text-xs font-medium text-zinc-600 dark:text-zinc-400">
@@ -540,7 +555,7 @@ export default function SettingsPage() {
             )}
 
             {formMsg && (
-              <p className="text-xs font-medium text-indigo-600 dark:text-indigo-400">{formMsg}</p>
+              <p className="text-xs font-medium text-[#D94A27] dark:text-[#F06441]">{formMsg}</p>
             )}
 
             <button type="submit" className="btn-primary w-full">
@@ -549,95 +564,110 @@ export default function SettingsPage() {
             </button>
           </form>
 
-          {/* Existing Channels List */}
-          <div className="space-y-3 lg:col-span-7">
-            {channels.map((ch) => (
-              <div
-                key={ch.id}
-                className="surface-card flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between"
-              >
-                <div className="space-y-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-                      {ch.name}
-                    </span>
-                    <span className="rounded bg-zinc-100 px-2 py-0.5 font-mono text-[11px] uppercase text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">
-                      {ch.target_language}
-                    </span>
-                    <span className="rounded bg-indigo-50 px-2 py-0.5 text-[11px] font-medium text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">
-                      {ch.publish_mode}
-                    </span>
-                  </div>
-                  {ch.proxy_url && (
-                    <p className="font-mono text-xs text-zinc-400">Proxy: {ch.proxy_url}</p>
-                  )}
-                  {cookieResult[ch.id] && (
-                    <p className="text-xs font-medium text-emerald-600 dark:text-emerald-400">
-                      {cookieResult[ch.id]}
-                    </p>
-                  )}
-                </div>
+          {/* Existing Channels List — Flat Hairline List (no floating card cages) */}
+          <div className="lg:col-span-7">
+            <div className="mb-3 flex items-center justify-between">
+              <h2 className="text-base font-semibold text-[var(--text)]">
+                {locale === "vi" ? `Kênh đã kết nối (${channels.length})` : `Connected channels (${channels.length})`}
+              </h2>
+            </div>
 
-                <div className="flex items-center gap-2">
-                  {ch.publish_mode === "tiktok_playwright" && (
-                    <button
-                      type="button"
-                      onClick={() => void handleTestCookies(ch.id)}
-                      className="btn-secondary text-xs py-1.5"
-                    >
-                      <ShieldCheck className="h-3.5 w-3.5" />
-                      {t.settings.testCookies}
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => void handleDeleteChannel(ch.id)}
-                    className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-200 text-zinc-400 hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600 dark:border-zinc-800"
-                    aria-label={t.common.delete}
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </button>
-                </div>
+            {channels.length === 0 ? (
+              <div className="rounded-lg border border-dashed border-[var(--border)] px-6 py-10 text-center text-sm text-[var(--muted)]">
+                {locale === "vi"
+                  ? "Chưa có kênh nào. Thêm kênh đầu tiên ở cột bên trái."
+                  : "No channels connected yet. Add your first channel on the left."}
               </div>
-            ))}
+            ) : (
+              <div className="divide-y divide-[var(--border)] border-y border-[var(--border)]">
+                {channels.map((ch) => (
+                  <div
+                    key={ch.id}
+                    className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between"
+                  >
+                    <div className="space-y-1 min-w-0">
+                      <div className="truncate text-sm font-semibold text-[var(--text)]">
+                        {ch.name}
+                      </div>
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[var(--muted)]">
+                        <span>{ch.platform === "facebook_reels" ? "Facebook Reels" : "TikTok"}</span>
+                        <span>·</span>
+                        <span>{formatPublishMode(ch.publish_mode)}</span>
+                        <span>·</span>
+                        <span>{ch.target_language.toUpperCase()}</span>
+                      </div>
+                      {ch.proxy_url && (
+                        <p className="font-mono text-xs text-[var(--muted)]">Proxy: {ch.proxy_url}</p>
+                      )}
+                      {cookieResult[ch.id] && (
+                        <p className="text-xs font-medium text-emerald-700 dark:text-emerald-400">
+                          {cookieResult[ch.id]}
+                        </p>
+                      )}
+                    </div>
+
+                    <div className="flex items-center gap-2 shrink-0">
+                      {ch.publish_mode === "tiktok_playwright" && (
+                        <button
+                          type="button"
+                          onClick={() => void handleTestCookies(ch.id)}
+                          className="btn-secondary text-xs py-1.5"
+                        >
+                          <ShieldCheck className="h-3.5 w-3.5" />
+                          {t.settings.testCookies}
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => void handleDeleteChannel(ch.id)}
+                        className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-[var(--border)] text-[var(--muted)] transition-colors duration-150 hover:border-rose-300 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/30 dark:hover:text-rose-400"
+                        aria-label={t.common.delete}
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         </div>
       )}
 
       {/* TAB 2: DOWNLOADER PROVIDERS */}
       {tab === "providers" && (
-        <div className="surface-card p-5 space-y-4">
+        <div className="space-y-4">
           <div>
-            <h2 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+            <h2 className="text-base font-semibold text-[var(--text)]">
               {t.settings.providersTitle}
             </h2>
-            <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
+            <p className="mt-0.5 text-sm text-[var(--muted)]">
               {t.settings.providersDesc}
             </p>
           </div>
 
-          <div className="divide-y divide-zinc-100 rounded-lg border border-zinc-200/80 dark:divide-zinc-800 dark:border-zinc-800">
+          <div className="divide-y divide-[var(--border)] border-y border-[var(--border)]">
             {providers.map((prov, idx) => (
               <div
                 key={prov.id}
-                className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between"
+                className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between"
               >
                 <div className="flex items-center gap-3">
-                  <span className="flex h-7 w-7 items-center justify-center rounded-md bg-zinc-100 font-mono text-xs font-semibold text-zinc-700 dark:bg-zinc-800 dark:text-zinc-200">
+                  <span className="w-6 text-xs font-semibold text-[var(--muted)]">
                     #{prov.priority}
                   </span>
                   <div>
-                    <div className="font-mono text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+                    <div className="text-sm font-semibold text-[var(--text)]">
                       {prov.name}
                     </div>
-                    <div className="text-xs text-zinc-500">
+                    <div className="text-xs text-[var(--muted)]">
                       {prov.is_active ? t.settings.active : t.settings.inactive}
                     </div>
                   </div>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-3">
-                  <label className="flex items-center gap-2 text-xs text-zinc-600 dark:text-zinc-400">
+                  <label className="flex items-center gap-2 text-xs text-[var(--muted)]">
                     <span>{t.settings.cooldown}:</span>
                     <input
                       type="number"
@@ -645,28 +675,28 @@ export default function SettingsPage() {
                       max={60}
                       value={prov.cooldown_seconds}
                       onChange={(e) => void handleCooldownChange(prov, Number(e.target.value))}
-                      className="input-field w-16 py-1 text-center font-mono text-xs"
+                      className="input-field w-16 py-1 text-center text-xs"
                     />
                   </label>
 
                   <button
                     type="button"
                     onClick={() => void handleToggleProvider(prov)}
-                    className={`rounded-lg border px-2.5 py-1 text-xs font-medium transition ${
+                    className={`rounded-md border px-2.5 py-1 text-xs font-medium transition-colors duration-150 ${
                       prov.is_active
-                        ? "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-300"
-                        : "border-zinc-200 bg-zinc-50 text-zinc-500 dark:border-zinc-700 dark:bg-zinc-800"
+                        ? "border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-300"
+                        : "border-[var(--border)] bg-[var(--surface)] text-[var(--muted)]"
                     }`}
                   >
                     {prov.is_active ? t.settings.active : t.settings.inactive}
                   </button>
 
-                  <div className="inline-flex rounded-lg border border-zinc-200 dark:border-zinc-800">
+                  <div className="inline-flex rounded-md border border-[var(--border)]">
                     <button
                       type="button"
                       disabled={idx === 0}
                       onClick={() => void handleMoveProvider(idx, -1)}
-                      className="p-1.5 text-zinc-500 hover:text-zinc-900 disabled:opacity-30 dark:hover:text-zinc-100"
+                      className="p-1.5 text-[var(--muted)] hover:text-[var(--text)] disabled:opacity-30"
                     >
                       <ArrowUp className="h-3.5 w-3.5" />
                     </button>
@@ -674,7 +704,7 @@ export default function SettingsPage() {
                       type="button"
                       disabled={idx === providers.length - 1}
                       onClick={() => void handleMoveProvider(idx, 1)}
-                      className="border-l border-zinc-200 p-1.5 text-zinc-500 hover:text-zinc-900 disabled:opacity-30 dark:border-zinc-800 dark:hover:text-zinc-100"
+                      className="border-l border-[var(--border)] p-1.5 text-[var(--muted)] hover:text-[var(--text)] disabled:opacity-30"
                     >
                       <ArrowDown className="h-3.5 w-3.5" />
                     </button>
@@ -688,21 +718,21 @@ export default function SettingsPage() {
 
       {/* TAB 3: APPEARANCE, LANGUAGE & API */}
       {tab === "preferences" && (
-        <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
-          <div className="surface-card p-5 space-y-5">
-            <h2 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+        <div className="grid grid-cols-1 gap-8 md:grid-cols-2">
+          <div className="space-y-5">
+            <h2 className="text-base font-semibold text-[var(--text)]">
               {t.settings.appearanceTitle}
             </h2>
 
-            {/* Theme Selection */}
-            <div className="grid grid-cols-2 gap-3">
+            {/* Connected Segmented Theme Selection */}
+            <div className="grid grid-cols-2 rounded-md border border-[var(--border)] bg-[var(--surface)] p-1">
               <button
                 type="button"
                 onClick={() => setTheme("light")}
-                className={`flex items-center gap-2.5 rounded-xl border p-3.5 text-sm font-medium transition ${
+                className={`flex items-center justify-center gap-2 rounded py-2 text-sm font-medium transition-colors duration-150 ${
                   theme === "light"
-                    ? "border-indigo-600 bg-indigo-50/70 text-indigo-700 dark:border-indigo-400"
-                    : "border-zinc-200 bg-white text-zinc-600 hover:bg-zinc-50 dark:border-zinc-800 dark:bg-[#0F1115] dark:text-zinc-300"
+                    ? "bg-[var(--bg)] text-[var(--text)] shadow-[0_1px_2px_rgba(0,0,0,0.06)]"
+                    : "text-[var(--muted)] hover:text-[var(--text)]"
                 }`}
               >
                 <Sun className="h-4 w-4" />
@@ -711,10 +741,10 @@ export default function SettingsPage() {
               <button
                 type="button"
                 onClick={() => setTheme("dark")}
-                className={`flex items-center gap-2.5 rounded-xl border p-3.5 text-sm font-medium transition ${
+                className={`flex items-center justify-center gap-2 rounded py-2 text-sm font-medium transition-colors duration-150 ${
                   theme === "dark"
-                    ? "border-indigo-500 bg-indigo-950/60 text-indigo-200"
-                    : "border-zinc-200 bg-white text-zinc-600 hover:bg-zinc-50 dark:border-zinc-800 dark:bg-[#0F1115] dark:text-zinc-300"
+                    ? "bg-[var(--bg)] text-[var(--text)] shadow-[0_1px_2px_rgba(0,0,0,0.06)]"
+                    : "text-[var(--muted)] hover:text-[var(--text)]"
                 }`}
               >
                 <Moon className="h-4 w-4" />
@@ -722,20 +752,20 @@ export default function SettingsPage() {
               </button>
             </div>
 
-            {/* UI Language */}
+            {/* Connected Segmented UI Language */}
             <div>
-              <label className="mb-2 flex items-center gap-1.5 text-xs font-medium text-zinc-600 dark:text-zinc-400">
+              <label className="mb-2 flex items-center gap-1.5 text-xs font-medium text-[var(--muted)]">
                 <Globe className="h-3.5 w-3.5" />
                 {t.common.language}
               </label>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-2 rounded-md border border-[var(--border)] bg-[var(--surface)] p-1">
                 <button
                   type="button"
                   onClick={() => setLocale("vi")}
-                  className={`rounded-lg border px-3 py-2 text-sm font-medium transition ${
+                  className={`rounded py-2 text-sm font-medium transition-colors duration-150 ${
                     locale === "vi"
-                      ? "border-indigo-600 bg-indigo-50/70 text-indigo-700 dark:border-indigo-400 dark:bg-indigo-950/50 dark:text-indigo-200"
-                      : "border-zinc-200 bg-white text-zinc-600 dark:border-zinc-800 dark:bg-[#0F1115] dark:text-zinc-300"
+                      ? "bg-[var(--bg)] text-[var(--text)] shadow-[0_1px_2px_rgba(0,0,0,0.06)]"
+                      : "text-[var(--muted)] hover:text-[var(--text)]"
                   }`}
                 >
                   Tiếng Việt (VI)
@@ -743,10 +773,10 @@ export default function SettingsPage() {
                 <button
                   type="button"
                   onClick={() => setLocale("en")}
-                  className={`rounded-lg border px-3 py-2 text-sm font-medium transition ${
+                  className={`rounded py-2 text-sm font-medium transition-colors duration-150 ${
                     locale === "en"
-                      ? "border-indigo-600 bg-indigo-50/70 text-indigo-700 dark:border-indigo-400 dark:bg-indigo-950/50 dark:text-indigo-200"
-                      : "border-zinc-200 bg-white text-zinc-600 dark:border-zinc-800 dark:bg-[#0F1115] dark:text-zinc-300"
+                      ? "bg-[var(--bg)] text-[var(--text)] shadow-[0_1px_2px_rgba(0,0,0,0.06)]"
+                      : "text-[var(--muted)] hover:text-[var(--text)]"
                   }`}
                 >
                   English (EN)
@@ -756,10 +786,10 @@ export default function SettingsPage() {
           </div>
 
           {/* API Endpoint */}
-          <div className="surface-card p-5 space-y-4">
+          <div className="space-y-4">
             <div className="flex items-center gap-2">
-              <Server className="h-4 w-4 text-zinc-500" />
-              <h2 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+              <Server className="h-4 w-4 text-[var(--muted)]" />
+              <h2 className="text-base font-semibold text-[var(--text)]">
                 {t.settings.apiEndpoint}
               </h2>
             </div>
@@ -781,7 +811,7 @@ export default function SettingsPage() {
             </button>
 
             {healthMsg && (
-              <p className="text-xs font-medium text-zinc-600 dark:text-zinc-300">{healthMsg}</p>
+              <p className="text-xs font-medium text-[var(--muted)]">{healthMsg}</p>
             )}
           </div>
         </div>

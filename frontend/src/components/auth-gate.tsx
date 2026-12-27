@@ -3,7 +3,7 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { BookOpen, Lock, LogIn, ShieldCheck, UserPlus } from "lucide-react";
+import { BookOpen, Lock } from "lucide-react";
 import { api } from "@/lib/api";
 import { useApp } from "./providers";
 
@@ -58,45 +58,40 @@ export function AuthGate({ redirectTo }: { redirectTo?: string }) {
   };
 
   return (
-    <div className="mx-auto flex min-h-[72vh] max-w-md flex-col justify-center py-6">
-      <div className="surface-card p-6 sm:p-8 space-y-6">
-        {/* Header */}
-        <div className="text-center space-y-2">
-          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-indigo-600 text-white font-bold text-lg shadow-subtle">
-            SP
-          </div>
-          <h1 className="text-xl font-bold tracking-tight text-zinc-900 dark:text-zinc-100">
+    <div className="mx-auto flex min-h-[72vh] max-w-sm flex-col justify-center py-6">
+      <div className="space-y-6">
+        <div className="space-y-1.5">
+          <h1 className="text-2xl font-semibold tracking-[-0.025em] text-[var(--text)]">
             {mode === "login"
               ? isVi
-                ? "Đăng nhập Sub-Pilot"
-                : "Sign in to Sub-Pilot"
+                ? "Đăng nhập"
+                : "Sign in"
               : isVi
-                ? "Tạo tài khoản mới"
-                : "Create your account"}
+                ? "Tạo tài khoản"
+                : "Create account"}
           </h1>
-          <p className="text-xs text-zinc-500 dark:text-zinc-400">
+          <p className="text-sm text-[var(--muted)]">
             {isVi
-              ? "Không gian làm việc riêng tư cho từng người dùng — video, kênh đăng & lịch hẹn của bạn được tách biệt hoàn toàn."
-              : "Private workspace per user — your videos, channels, and schedules are completely isolated."}
+              ? "Dữ liệu video, kênh và lịch đăng được tách biệt riêng cho từng tài khoản."
+              : "Videos, channels, and schedules stay private to your account."}
           </p>
         </div>
 
-        {/* Mode Tabs */}
-        <div className="grid grid-cols-2 rounded-lg border border-zinc-200 bg-zinc-50 p-1 text-xs font-semibold dark:border-zinc-800 dark:bg-zinc-900">
+        {/* Clean underline mode switch */}
+        <div className="flex gap-6 border-b border-[var(--border)]">
           <button
             type="button"
             onClick={() => {
               setMode("login");
               setError(null);
             }}
-            className={`flex items-center justify-center gap-1.5 rounded-md py-2 transition ${
+            className={`border-b-2 pb-2.5 text-sm font-medium transition-colors duration-150 ${
               mode === "login"
-                ? "bg-white text-zinc-900 shadow-subtle dark:bg-zinc-800 dark:text-zinc-100"
-                : "text-zinc-500 hover:text-zinc-800 dark:text-zinc-400"
+                ? "border-[#121212] text-[var(--text)] dark:border-[#F3F3F1]"
+                : "border-transparent text-[var(--muted)] hover:text-[var(--text)]"
             }`}
           >
-            <LogIn className="h-3.5 w-3.5" />
-            {isVi ? "Đăng nhập" : "Sign In"}
+            {isVi ? "Đăng nhập" : "Sign in"}
           </button>
           <button
             type="button"
@@ -104,36 +99,34 @@ export function AuthGate({ redirectTo }: { redirectTo?: string }) {
               setMode("register");
               setError(null);
             }}
-            className={`flex items-center justify-center gap-1.5 rounded-md py-2 transition ${
+            className={`border-b-2 pb-2.5 text-sm font-medium transition-colors duration-150 ${
               mode === "register"
-                ? "bg-white text-zinc-900 shadow-subtle dark:bg-zinc-800 dark:text-zinc-100"
-                : "text-zinc-500 hover:text-zinc-800 dark:text-zinc-400"
+                ? "border-[#121212] text-[var(--text)] dark:border-[#F3F3F1]"
+                : "border-transparent text-[var(--muted)] hover:text-[var(--text)]"
             }`}
           >
-            <UserPlus className="h-3.5 w-3.5" />
-            {isVi ? "Đăng ký" : "Sign Up"}
+            {isVi ? "Đăng ký mới" : "Create account"}
           </button>
         </div>
 
-        {/* Form */}
         <form onSubmit={handleSubmit} className="space-y-4">
           {mode === "register" && (
             <div>
-              <label className="mb-1 block text-xs font-medium text-zinc-700 dark:text-zinc-300">
-                {isVi ? "Tên hiển thị" : "Display Name"}
+              <label className="mb-1.5 block text-sm font-medium text-[var(--text)]">
+                {isVi ? "Tên hiển thị" : "Display name"}
               </label>
               <input
                 type="text"
                 value={displayName}
                 onChange={(e) => setDisplayName(e.target.value)}
-                placeholder={isVi ? "VD: Gia Bảo Studio" : "e.g. Alex Studio"}
+                placeholder={isVi ? "VD: Gia Bảo" : "e.g. Alex"}
                 className="input-field"
               />
             </div>
           )}
 
           <div>
-            <label className="mb-1 block text-xs font-medium text-zinc-700 dark:text-zinc-300">
+            <label className="mb-1.5 block text-sm font-medium text-[var(--text)]">
               Email
             </label>
             <input
@@ -148,7 +141,7 @@ export function AuthGate({ redirectTo }: { redirectTo?: string }) {
           </div>
 
           <div>
-            <label className="mb-1 block text-xs font-medium text-zinc-700 dark:text-zinc-300">
+            <label className="mb-1.5 block text-sm font-medium text-[var(--text)]">
               {isVi ? "Mật khẩu" : "Password"}
             </label>
             <input
@@ -165,8 +158,8 @@ export function AuthGate({ redirectTo }: { redirectTo?: string }) {
 
           {mode === "register" && (
             <div>
-              <label className="mb-1 block text-xs font-medium text-zinc-700 dark:text-zinc-300">
-                {isVi ? "Nhập lại mật khẩu" : "Confirm Password"}
+              <label className="mb-1.5 block text-sm font-medium text-[var(--text)]">
+                {isVi ? "Nhập lại mật khẩu" : "Confirm password"}
               </label>
               <input
                 type="password"
@@ -182,12 +175,12 @@ export function AuthGate({ redirectTo }: { redirectTo?: string }) {
           )}
 
           {error && (
-            <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-300">
+            <p className="rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/30 dark:text-rose-300">
               {error}
-            </div>
+            </p>
           )}
 
-          <button type="submit" disabled={submitting} className="btn-primary w-full">
+          <button type="submit" disabled={submitting} className="btn-primary w-full py-2.5">
             <Lock className="h-4 w-4" />
             {submitting
               ? isVi
@@ -195,31 +188,22 @@ export function AuthGate({ redirectTo }: { redirectTo?: string }) {
                 : "Please wait..."
               : mode === "login"
                 ? isVi
-                  ? "Đăng nhập vào Studio"
-                  : "Sign In to Studio"
+                  ? "Đăng nhập"
+                  : "Sign in"
                 : isVi
-                  ? "Tạo tài khoản miễn phí"
-                  : "Create Free Account"}
+                  ? "Tạo tài khoản"
+                  : "Create account"}
           </button>
         </form>
 
-        {/* Security & Guide Footer */}
-        <div className="space-y-3 border-t border-zinc-100 pt-4 dark:border-zinc-800/80">
-          <div className="flex items-start gap-2 text-[11px] text-zinc-500 dark:text-zinc-400">
-            <ShieldCheck className="h-4 w-4 shrink-0 text-emerald-500 mt-0.5" />
-            <span>
-              {isVi
-                ? "Toàn bộ Token & Cookies kênh của bạn được mã hóa AES-256-GCM và chỉ tài khoản của bạn mới xem được."
-                : "All channel tokens & cookies are encrypted with AES-256-GCM and strictly isolated to your account."}
-            </span>
-          </div>
-
+        <div className="border-t border-[var(--border)] pt-4 flex items-center justify-between text-xs text-[var(--muted)]">
+          <span>{isVi ? "Mã hóa AES-256-GCM" : "AES-256-GCM encrypted"}</span>
           <Link
             href="/guide"
-            className="flex w-full items-center justify-center gap-2 rounded-lg border border-indigo-200 bg-indigo-50/70 px-3 py-2 text-xs font-semibold text-indigo-700 transition hover:bg-indigo-100/80 dark:border-indigo-900/60 dark:bg-indigo-950/40 dark:text-indigo-300"
+            className="inline-flex items-center gap-1 font-medium text-[var(--text)] hover:text-[#D94A27] dark:hover:text-[#F06441] transition-colors duration-150"
           >
             <BookOpen className="h-3.5 w-3.5" />
-            {isVi ? "Người mới? Xem hướng dẫn sử dụng chi tiết →" : "New here? Read the step-by-step guide →"}
+            {isVi ? "Hướng dẫn sử dụng" : "User guide"}
           </Link>
         </div>
       </div>

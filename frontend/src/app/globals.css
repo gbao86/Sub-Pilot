@@ -5,31 +5,75 @@
 @layer base {
   :root {
     color-scheme: light;
+    --bg: #ffffff;
+    --surface: #f6f6f4;
+    --border: #e5e5e0;
+    --text: #121212;
+    --muted: #5c5c58;
+    --accent: #d94a27;
   }
 
   .dark {
     color-scheme: dark;
+    --bg: #0b0c0e;
+    --surface: #121418;
+    --border: #23262e;
+    --text: #f3f3f1;
+    --muted: #9a9ca2;
+    --accent: #f06441;
   }
 
   body {
-    @apply bg-[#F8F9FA] text-zinc-900 antialiased selection:bg-indigo-100 selection:text-indigo-900 dark:bg-[#0C0D10] dark:text-zinc-100 dark:selection:bg-indigo-950 dark:selection:text-indigo-200;
+    background-color: var(--bg);
+    color: var(--text);
+    font-variant-numeric: tabular-nums;
+    @apply antialiased selection:bg-[#D94A27]/15 selection:text-[#121212] dark:selection:bg-[#F06441]/25 dark:selection:text-[#F3F3F1];
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
   }
 }
 
 @layer components {
   .surface-card {
-    @apply rounded-xl border border-zinc-200/90 bg-white shadow-subtle dark:border-zinc-800 dark:bg-[#14161B];
+    background-color: var(--bg);
+    border: 1px solid var(--border);
+    @apply rounded-lg;
+  }
+
+  .surface-muted {
+    background-color: var(--surface);
+    border: 1px solid var(--border);
+    @apply rounded-lg;
   }
 
   .input-field {
-    @apply w-full rounded-lg border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-900 placeholder:text-zinc-400 transition focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/15 dark:border-zinc-800 dark:bg-[#0F1115] dark:text-zinc-100 dark:placeholder:text-zinc-500 dark:focus:border-indigo-400;
+    background-color: var(--bg);
+    border: 1px solid var(--border);
+    color: var(--text);
+    @apply w-full rounded-md px-3 py-2 text-sm placeholder:text-neutral-400 transition-[border-color,box-shadow] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] focus:border-[#121212] focus:outline-none focus:ring-2 focus:ring-[#121212]/10 dark:placeholder:text-neutral-500 dark:focus:border-[#F3F3F1] dark:focus:ring-[#F3F3F1]/15;
   }
 
   .btn-primary {
-    @apply inline-flex items-center justify-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white shadow-subtle transition hover:bg-indigo-700 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50 dark:bg-indigo-500 dark:hover:bg-indigo-600;
+    @apply inline-flex items-center justify-center gap-2 rounded-md bg-[#121212] px-4 py-2 text-sm font-medium text-white transition-[background-color,transform] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-[#2B2B29] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-45 dark:bg-[#F3F3F1] dark:text-[#0B0C0E] dark:hover:bg-[#DCDCD8];
+  }
+
+  .btn-accent {
+    @apply inline-flex items-center justify-center gap-2 rounded-md bg-[#D94A27] px-4 py-2 text-sm font-medium text-white transition-[background-color,transform] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-[#C03E1E] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-45 dark:bg-[#F06441] dark:hover:bg-[#E05330];
   }
 
   .btn-secondary {
-    @apply inline-flex items-center justify-center gap-2 rounded-lg border border-zinc-200 bg-white px-3.5 py-2 text-sm font-medium text-zinc-700 shadow-subtle transition hover:bg-zinc-50 hover:text-zinc-900 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50 dark:border-zinc-800 dark:bg-[#181B22] dark:text-zinc-200 dark:hover:bg-zinc-800;
+    background-color: var(--bg);
+    border: 1px solid var(--border);
+    color: var(--text);
+    @apply inline-flex items-center justify-center gap-2 rounded-md px-3.5 py-2 text-sm font-medium transition-[background-color,border-color,transform] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-[#F6F6F4] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-45 dark:hover:bg-[#191C22];
   }
 }

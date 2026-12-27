@@ -132,14 +132,14 @@ export default function SchedulePage() {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-8">
       {/* Header */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-zinc-900 dark:text-zinc-50">
+        <div className="space-y-1">
+          <h1 className="text-2xl font-semibold tracking-[-0.025em] text-[var(--text)]">
             {t.schedule.title}
           </h1>
-          <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">{t.schedule.subtitle}</p>
+          <p className="text-sm text-[var(--muted)]">{t.schedule.subtitle}</p>
         </div>
         <button
           type="button"
@@ -151,32 +151,33 @@ export default function SchedulePage() {
         </button>
       </div>
 
-      {/* KPI Metrics */}
       {errorMsg && (
-        <div className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-2.5 text-sm font-medium text-rose-700 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-300">
+        <p className="rounded-md border border-rose-200 bg-rose-50 px-4 py-2.5 text-sm text-rose-700 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-300">
           {errorMsg}
-        </div>
+        </p>
       )}
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+
+      {/* Flat Hairline Metric Bar */}
+      <div className="grid grid-cols-2 md:grid-cols-4 divide-y md:divide-y-0 md:divide-x divide-[var(--border)] border-y border-[var(--border)]">
         {[
           { label: t.schedule.stats.pending, value: stats.pending, tone: "text-amber-600 dark:text-amber-400" },
-          { label: t.schedule.stats.published, value: stats.published, tone: "text-emerald-600 dark:text-emerald-400" },
-          { label: t.schedule.stats.drafted, value: stats.drafted, tone: "text-indigo-600 dark:text-indigo-400" },
+          { label: t.schedule.stats.published, value: stats.published, tone: "text-emerald-700 dark:text-emerald-400" },
+          { label: t.schedule.stats.drafted, value: stats.drafted, tone: "text-[var(--text)]" },
           { label: t.schedule.stats.failed, value: stats.failed, tone: "text-rose-600 dark:text-rose-400" },
         ].map((kpi) => (
-          <div key={kpi.label} className="surface-card p-4">
-            <div className="text-xs font-medium text-zinc-500 dark:text-zinc-400">{kpi.label}</div>
-            <div className={`mt-1 font-mono text-2xl font-semibold ${kpi.tone}`}>{kpi.value}</div>
+          <div key={kpi.label} className="px-4 py-3.5 first:pl-0">
+            <div className="text-xs font-medium text-[var(--muted)]">{kpi.label}</div>
+            <div className={`mt-1 text-2xl font-semibold tracking-tight ${kpi.tone}`}>{kpi.value}</div>
           </div>
         ))}
       </div>
 
       {/* Create Schedule Form */}
       {showForm && (
-        <form onSubmit={handleCreate} className="surface-card p-5 space-y-4">
+        <form onSubmit={handleCreate} className="surface-muted p-5 space-y-4">
           <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
             <div>
-              <label className="mb-1.5 block text-xs font-medium text-zinc-700 dark:text-zinc-300">
+              <label className="mb-1.5 block text-xs font-medium text-[var(--muted)]">
                 {t.schedule.selectReadyJob}
               </label>
               <select
@@ -195,7 +196,7 @@ export default function SchedulePage() {
             </div>
 
             <div>
-              <label className="mb-1.5 block text-xs font-medium text-zinc-700 dark:text-zinc-300">
+              <label className="mb-1.5 block text-xs font-medium text-[var(--muted)]">
                 {t.schedule.selectChannel}
               </label>
               <select
@@ -214,7 +215,7 @@ export default function SchedulePage() {
             </div>
 
             <div>
-              <label className="mb-1.5 block text-xs font-medium text-zinc-700 dark:text-zinc-300">
+              <label className="mb-1.5 block text-xs font-medium text-[var(--muted)]">
                 {t.schedule.scheduleTime}
               </label>
               <input
@@ -228,7 +229,7 @@ export default function SchedulePage() {
           </div>
 
           <div>
-            <label className="mb-1.5 block text-xs font-medium text-zinc-700 dark:text-zinc-300">
+            <label className="mb-1.5 block text-xs font-medium text-[var(--muted)]">
               {t.schedule.captionLabel}
             </label>
             <textarea
@@ -241,7 +242,7 @@ export default function SchedulePage() {
           </div>
 
           <div className="flex justify-end">
-            <button type="submit" className="btn-primary">
+            <button type="submit" className="btn-accent">
               <CalendarClock className="h-4 w-4" />
               {t.schedule.createSchedule}
             </button>
@@ -249,32 +250,32 @@ export default function SchedulePage() {
         </form>
       )}
 
-      {/* Queue List */}
+      {/* Queue List — Flat Hairline Rows */}
       {posts.length === 0 ? (
-        <div className="surface-card p-10 text-center text-sm text-zinc-500">
+        <div className="rounded-lg border border-dashed border-[var(--border)] p-10 text-center text-sm text-[var(--muted)]">
           {t.schedule.emptyQueue}
         </div>
       ) : (
-        <div className="space-y-3">
+        <div className="divide-y divide-[var(--border)] border-y border-[var(--border)]">
           {posts.map((post) => {
             const ch = channels.find((c) => c.id === post.channel_id);
             const isTikTok = post.publish_mode !== "facebook_reels_api";
             return (
               <div
                 key={post.id}
-                className="surface-card flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:justify-between"
+                className="flex flex-col gap-4 py-4 sm:flex-row sm:items-center sm:justify-between"
               >
                 <div className="min-w-0 space-y-1.5">
-                  <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-[var(--muted)]">
                     <StatusBadge status={post.status} />
-                    <span className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+                    <span>·</span>
+                    <span className="font-semibold text-[var(--text)]">
                       {ch?.name || post.channel_id}
                     </span>
-                    <span className="font-mono text-xs text-zinc-500 dark:text-zinc-400">
-                      {formatVNTime(post.scheduled_at)}
-                    </span>
+                    <span>·</span>
+                    <span>{formatVNTime(post.scheduled_at)}</span>
                   </div>
-                  <p className="text-sm text-zinc-700 dark:text-zinc-300 line-clamp-2">
+                  <p className="text-sm text-[var(--text)] line-clamp-2">
                     {post.caption}
                   </p>
                   {post.error_message && (
@@ -288,19 +289,13 @@ export default function SchedulePage() {
                       type="button"
                       title={t.schedule.switchHint}
                       onClick={() => void handleToggleTikTokMode(post)}
-                      className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition ${
-                        post.publish_mode === "tiktok_zernio"
-                          ? "border-emerald-300 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300"
-                          : post.publish_mode === "tiktok_playwright"
-                            ? "border-indigo-300 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 dark:border-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-300"
-                            : "border-zinc-200 bg-zinc-50 text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800/80 dark:text-zinc-200"
-                      }`}
+                      className="btn-secondary text-xs py-1.5"
                     >
-                      <ArrowLeftRight className="h-3.5 w-3.5" />
+                      <ArrowLeftRight className="h-3.5 w-3.5 text-[#D94A27] dark:text-[#F06441]" />
                       {modeLabel(post.publish_mode)}
                     </button>
                   ) : (
-                    <span className="rounded-lg border border-blue-200 bg-blue-50 px-3 py-1.5 text-xs font-medium text-blue-700 dark:border-blue-900 dark:bg-blue-950/50 dark:text-blue-300">
+                    <span className="text-xs font-medium text-[var(--muted)] px-2">
                       {modeLabel(post.publish_mode)}
                     </span>
                   )}
@@ -308,7 +303,7 @@ export default function SchedulePage() {
                   <button
                     type="button"
                     onClick={() => void handleDelete(post.id)}
-                    className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-200 text-zinc-400 transition hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600 dark:border-zinc-800 dark:hover:border-rose-900 dark:hover:bg-rose-950/40"
+                    className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-[var(--border)] text-[var(--muted)] transition-colors duration-150 hover:border-rose-300 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/30 dark:hover:text-rose-400"
                     aria-label={t.common.delete}
                   >
                     <Trash2 className="h-4 w-4" />

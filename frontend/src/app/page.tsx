@@ -182,27 +182,27 @@ function QuickAddContent() {
   };
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-10">
       {/* Page Header */}
-      <div className="flex flex-col gap-1">
-        <h1 className="text-2xl font-semibold tracking-tight text-zinc-900 dark:text-zinc-50">
+      <div className="space-y-1">
+        <h1 className="text-2xl font-semibold tracking-[-0.025em] text-[var(--text)]">
           {t.quickAdd.title}
         </h1>
-        <p className="text-sm text-zinc-500 dark:text-zinc-400">{t.quickAdd.subtitle}</p>
+        <p className="text-sm text-[var(--muted)]">{t.quickAdd.subtitle}</p>
       </div>
 
-      {/* Main Submission Card */}
-      <form onSubmit={handleSubmit} className="surface-card p-5 md:p-6 space-y-5">
-        {/* Mode Switcher */}
-        <div className="flex items-center justify-between gap-3">
-          <div className="inline-flex rounded-lg border border-zinc-200 bg-zinc-50 p-0.5 text-xs font-medium dark:border-zinc-800 dark:bg-zinc-900">
+      {/* Main Submission Workbench */}
+      <form onSubmit={handleSubmit} className="surface-muted p-5 md:p-6 space-y-5">
+        {/* Top Row: Segmented Mode Switch + Detected Count */}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="inline-flex rounded-md border border-[var(--border)] bg-[var(--bg)] p-0.5 text-xs font-medium">
             <button
               type="button"
               onClick={() => setMode("single")}
-              className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 transition ${
+              className={`inline-flex items-center gap-1.5 rounded px-3 py-1.5 transition-colors duration-150 ${
                 mode === "single"
-                  ? "bg-white text-zinc-900 shadow-subtle dark:bg-zinc-800 dark:text-zinc-100"
-                  : "text-zinc-500 hover:text-zinc-800 dark:text-zinc-400"
+                  ? "bg-[#121212] text-white dark:bg-[#F3F3F1] dark:text-[#0B0C0E]"
+                  : "text-[var(--muted)] hover:text-[var(--text)]"
               }`}
             >
               <Link2 className="h-3.5 w-3.5" />
@@ -211,10 +211,10 @@ function QuickAddContent() {
             <button
               type="button"
               onClick={() => setMode("batch")}
-              className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 transition ${
+              className={`inline-flex items-center gap-1.5 rounded px-3 py-1.5 transition-colors duration-150 ${
                 mode === "batch"
-                  ? "bg-white text-zinc-900 shadow-subtle dark:bg-zinc-800 dark:text-zinc-100"
-                  : "text-zinc-500 hover:text-zinc-800 dark:text-zinc-400"
+                  ? "bg-[#121212] text-white dark:bg-[#F3F3F1] dark:text-[#0B0C0E]"
+                  : "text-[var(--muted)] hover:text-[var(--text)]"
               }`}
             >
               <Layers className="h-3.5 w-3.5" />
@@ -223,22 +223,22 @@ function QuickAddContent() {
           </div>
 
           {detectedLinks.length > 0 && (
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-indigo-50 px-2.5 py-1 text-xs font-medium text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">
+            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700 dark:text-emerald-400">
               <CheckCircle2 className="h-3.5 w-3.5" />
               {t.quickAdd.detectedLinks.replace("{count}", String(detectedLinks.length))}
             </span>
           )}
         </div>
 
-        {/* Source Platform Selector */}
+        {/* Source Platform Selector (Connected Segmented Bar) */}
         <div className="space-y-2">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <label className="text-xs font-medium text-zinc-700 dark:text-zinc-300">
-              Nguồn video / Video Source
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <label className="font-medium text-[var(--muted)]">
+              Nguồn video
             </label>
-            <span className="font-mono text-[11px] text-zinc-500 dark:text-zinc-400">
+            <span className="text-[var(--muted)]">
               Route:{" "}
-              <strong className="text-indigo-600 dark:text-indigo-400">
+              <strong className="font-medium text-[var(--text)]">
                 {effectivePlatform === "auto"
                   ? "Auto"
                   : effectivePlatform === "douyin" || effectivePlatform === "tiktok"
@@ -247,7 +247,7 @@ function QuickAddContent() {
               </strong>
             </span>
           </div>
-          <div className="flex flex-wrap gap-1.5">
+          <div className="inline-flex flex-wrap rounded-md border border-[var(--border)] bg-[var(--bg)] p-0.5 gap-0.5">
             {SOURCE_PLATFORMS.map((sp) => {
               const active = sourcePlatform === sp.id;
               return (
@@ -255,10 +255,10 @@ function QuickAddContent() {
                   key={sp.id}
                   type="button"
                   onClick={() => setSourcePlatform(sp.id)}
-                  className={`rounded-lg border px-3 py-1.5 text-xs font-medium transition ${
+                  className={`rounded px-3 py-1.5 text-xs font-medium transition-colors duration-150 ${
                     active
-                      ? "border-indigo-600 bg-indigo-50 text-indigo-700 dark:border-indigo-400 dark:bg-indigo-950/60 dark:text-indigo-200"
-                      : "border-zinc-200 bg-white text-zinc-600 hover:bg-zinc-50 dark:border-zinc-800 dark:bg-[#0F1115] dark:text-zinc-400 dark:hover:bg-zinc-800/60"
+                      ? "bg-[#121212] text-white dark:bg-[#F3F3F1] dark:text-[#0B0C0E]"
+                      : "text-[var(--muted)] hover:text-[var(--text)]"
                   }`}
                 >
                   {sp.label}
@@ -277,10 +277,10 @@ function QuickAddContent() {
           className="input-field font-mono text-xs md:text-sm leading-relaxed resize-y"
         />
 
-        {/* Channel + Quick Output Language Override + Hardsub */}
+        {/* Channel + Output Language + Hardsub */}
         <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
           <div>
-            <label className="mb-1.5 block text-xs font-medium text-zinc-700 dark:text-zinc-300">
+            <label className="mb-1.5 block text-xs font-medium text-[var(--muted)]">
               {t.quickAdd.channelLabel}
             </label>
             <select
@@ -298,29 +298,29 @@ function QuickAddContent() {
           </div>
 
           <div>
-            <label className="mb-1.5 block text-xs font-medium text-zinc-700 dark:text-zinc-300">
+            <label className="mb-1.5 block text-xs font-medium text-[var(--muted)]">
               {t.quickAdd.outputLangLabel}
             </label>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-2 rounded-md border border-[var(--border)] bg-[var(--bg)] p-0.5">
               {(["vi", "en"] as TargetLanguage[]).map((lang) => (
                 <button
                   key={lang}
                   type="button"
                   onClick={() => setTargetLanguage(lang)}
-                  className={`rounded-lg border px-3 py-2 text-xs font-medium transition ${
+                  className={`rounded py-1.5 text-xs font-medium transition-colors duration-150 ${
                     targetLanguage === lang
-                      ? "border-indigo-600 bg-indigo-50/80 text-indigo-700 dark:border-indigo-400 dark:bg-indigo-950/60 dark:text-indigo-200"
-                      : "border-zinc-200 bg-white text-zinc-600 hover:bg-zinc-50 dark:border-zinc-800 dark:bg-[#0F1115] dark:text-zinc-400"
+                      ? "bg-[#121212] text-white dark:bg-[#F3F3F1] dark:text-[#0B0C0E]"
+                      : "text-[var(--muted)] hover:text-[var(--text)]"
                   }`}
                 >
-                  {lang === "vi" ? "Tiếng Việt (VI)" : "English (EN)"}
+                  {lang === "vi" ? "Tiếng Việt" : "English"}
                 </button>
               ))}
             </div>
           </div>
 
           <div>
-            <label className="mb-1.5 block text-xs font-medium text-zinc-700 dark:text-zinc-300">
+            <label className="mb-1.5 block text-xs font-medium text-[var(--muted)]">
               {t.quickAdd.hardsubLabel}
             </label>
             <select
@@ -336,13 +336,13 @@ function QuickAddContent() {
         </div>
 
         {/* Footer Actions */}
-        <div className="flex flex-col gap-4 pt-2 border-t border-zinc-100 sm:flex-row sm:items-center sm:justify-between dark:border-zinc-800/80">
-          <label className="inline-flex cursor-pointer items-center gap-2.5 text-sm text-zinc-600 dark:text-zinc-300">
+        <div className="flex flex-col gap-4 pt-4 border-t border-[var(--border)] sm:flex-row sm:items-center sm:justify-between">
+          <label className="inline-flex cursor-pointer items-center gap-2.5 text-sm text-[var(--muted)]">
             <input
               type="checkbox"
               checked={autoApprove}
               onChange={(e) => setAutoApprove(e.target.checked)}
-              className="h-4 w-4 rounded border-zinc-300 text-indigo-600 focus:ring-indigo-500"
+              className="h-4 w-4 rounded border-[var(--border)] accent-[#D94A27]"
             />
             <span>{t.quickAdd.autoApprove}</span>
           </label>
@@ -350,7 +350,7 @@ function QuickAddContent() {
           <button
             type="submit"
             disabled={submitting || detectedLinks.length === 0}
-            className="btn-primary sm:w-auto w-full"
+            className="btn-accent sm:w-auto w-full"
           >
             <Sparkles className="h-4 w-4" />
             {submitting
@@ -362,21 +362,17 @@ function QuickAddContent() {
         </div>
 
         {notice && (
-          <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-300">
-            {notice}
-          </div>
+          <p className="text-xs font-medium text-emerald-700 dark:text-emerald-400">{notice}</p>
         )}
         {errorMsg && (
-          <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-300">
-            {errorMsg}
-          </div>
+          <p className="text-xs font-medium text-rose-600 dark:text-rose-400">{errorMsg}</p>
         )}
       </form>
 
-      {/* Recent Jobs Queue */}
+      {/* Recent Jobs Queue — Flat Hairline Rows */}
       <section className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-base font-semibold text-zinc-900 dark:text-zinc-100">
+          <h2 className="text-base font-semibold text-[var(--text)]">
             {t.quickAdd.recentJobs} ({jobs.length})
           </h2>
           <div className="flex items-center gap-2">
@@ -384,7 +380,7 @@ function QuickAddContent() {
               <button
                 type="button"
                 onClick={() => void handleClearQueue(true)}
-                className="btn-secondary text-xs py-1.5 text-rose-600 hover:text-rose-700 dark:text-rose-400"
+                className="btn-secondary text-xs py-1.5 text-rose-600 dark:text-rose-400"
               >
                 <Trash2 className="h-3.5 w-3.5" />
                 Xoá lỗi
@@ -394,7 +390,7 @@ function QuickAddContent() {
               <button
                 type="button"
                 onClick={() => void handleClearQueue(false)}
-                className="btn-secondary text-xs py-1.5 text-zinc-600 hover:text-rose-600 dark:text-zinc-300"
+                className="btn-secondary text-xs py-1.5"
               >
                 <Trash2 className="h-3.5 w-3.5" />
                 Xoá tất cả
@@ -408,32 +404,32 @@ function QuickAddContent() {
         </div>
 
         {jobs.length === 0 && !loading ? (
-          <div className="surface-card p-10 text-center text-sm text-zinc-500 dark:text-zinc-400">
+          <div className="rounded-lg border border-dashed border-[var(--border)] p-10 text-center text-sm text-[var(--muted)]">
             {t.quickAdd.emptyJobs}
           </div>
         ) : (
-          <div className="divide-y divide-zinc-100 surface-card overflow-hidden dark:divide-zinc-800/80">
+          <div className="divide-y divide-[var(--border)] border-y border-[var(--border)]">
             {jobs.map((job) => (
               <div
                 key={job.id}
-                className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between hover:bg-zinc-50/70 transition dark:hover:bg-zinc-800/30"
+                className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between"
               >
                 <div className="min-w-0 space-y-1">
-                  <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-[var(--muted)]">
                     <StatusBadge status={job.status} />
-                    <span className="rounded bg-zinc-100 px-1.5 py-0.5 font-mono text-[11px] uppercase text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">
-                      {job.target_language}
-                    </span>
+                    <span>·</span>
+                    <span className="font-medium uppercase">{job.target_language}</span>
                     {job.provider_used && (
-                      <span className="font-mono text-[11px] text-zinc-400">
-                        via {job.provider_used}
-                      </span>
+                      <>
+                        <span>·</span>
+                        <span>{job.provider_used}</span>
+                      </>
                     )}
                   </div>
-                  <p className="truncate text-sm font-medium text-zinc-900 dark:text-zinc-100">
+                  <p className="truncate text-sm font-medium text-[var(--text)]">
                     {job.source_title || job.source_url}
                   </p>
-                  <p className="truncate font-mono text-xs text-zinc-400">{job.source_url}</p>
+                  <p className="truncate font-mono text-xs text-[var(--muted)]">{job.source_url}</p>
                   {job.error_message && (
                     <p className="text-xs text-rose-600 dark:text-rose-400">{job.error_message}</p>
                   )}
@@ -463,7 +459,7 @@ function QuickAddContent() {
                     type="button"
                     onClick={() => void handleDeleteJob(job.id)}
                     title={t.common.delete}
-                    className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-200 text-zinc-400 transition hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600 dark:border-zinc-800 dark:hover:border-rose-900 dark:hover:bg-rose-950/40"
+                    className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-[var(--border)] text-[var(--muted)] transition-colors duration-150 hover:border-rose-300 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/30 dark:hover:text-rose-400"
                     aria-label={t.common.delete}
                   >
                     <Trash2 className="h-4 w-4" />
