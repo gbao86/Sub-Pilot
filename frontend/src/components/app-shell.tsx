@@ -48,8 +48,21 @@ export function StatusBadge({ status }: { status: JobStatus | ScheduleStatus }) 
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const { locale, setLocale, theme, toggleTheme, t, backendOnline, user, authLoading, logout } = useApp();
+  const { locale, setLocale, theme, toggleTheme, t, backendOnline, user, authLoading, logout, confirm } = useApp();
   const isVi = locale === "vi";
+
+  const handleLogout = async () => {
+    const ok = await confirm({
+      title: isVi ? "Đăng xuất khỏi Sub-Pilot?" : "Sign out of Sub-Pilot?",
+      description: isVi
+        ? "Bạn sẽ cần đăng nhập lại để truy cập video, kênh đăng và lịch hẹn của mình."
+        : "You will need to sign in again to access your videos, channels, and schedules.",
+      confirmLabel: isVi ? "Đăng xuất" : "Sign out",
+      cancelLabel: isVi ? "Ở lại" : "Stay",
+      tone: "danger",
+    });
+    if (ok) logout();
+  };
 
   const navItems = [
     { href: "/", label: t.nav.quickAdd, icon: PlusCircle },
@@ -114,7 +127,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               </div>
               <button
                 type="button"
-                onClick={logout}
+                onClick={() => void handleLogout()}
                 title={isVi ? "Đăng xuất" : "Sign out"}
                 className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-[var(--muted)] transition-colors duration-150 hover:bg-black/[0.06] hover:text-rose-600 dark:hover:bg-white/[0.08] dark:hover:text-rose-400"
               >
@@ -169,7 +182,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             {user && (
               <button
                 type="button"
-                onClick={logout}
+                onClick={() => void handleLogout()}
                 className="inline-flex md:hidden h-8 w-8 items-center justify-center rounded-md border border-[var(--border)] text-[var(--muted)]"
                 title={isVi ? "Đăng xuất" : "Sign out"}
               >
@@ -235,6 +248,23 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             children
           )}
         </main>
+
+        <footer className="mx-auto w-full max-w-6xl border-t border-[var(--border)] px-4 py-4 md:px-10 flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--muted)]">
+          <span>© 2026 Sub-Pilot · Trịnh Gia Bảo</span>
+          <div className="flex items-center gap-3">
+            <Link href="/guide" className="hover:text-[var(--text)] transition-colors duration-150">
+              {t.nav.guide}
+            </Link>
+            <span>·</span>
+            <Link href="/terms" className="hover:text-[var(--text)] transition-colors duration-150">
+              Terms of Service
+            </Link>
+            <span>·</span>
+            <Link href="/privacy" className="hover:text-[var(--text)] transition-colors duration-150">
+              Privacy Policy
+            </Link>
+          </div>
+        </footer>
       </div>
 
       {/* Mobile Bottom Navigation */}

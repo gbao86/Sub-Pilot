@@ -26,7 +26,8 @@ import type {
 type SettingsTab = "channels" | "providers" | "preferences";
 
 export default function SettingsPage() {
-  const { locale, setLocale, theme, setTheme, t, backendOnline, checkBackendHealth } = useApp();
+  const { locale, setLocale, theme, setTheme, t, backendOnline, checkBackendHealth, confirm } = useApp();
+  const isVi = locale === "vi";
   const [tab, setTab] = useState<SettingsTab>("channels");
 
   const [channels, setChannels] = useState<Channel[]>([]);
@@ -195,6 +196,17 @@ export default function SettingsPage() {
   };
 
   const handleDeleteChannel = async (channelId: string) => {
+    const ch = channels.find((c) => c.id === channelId);
+    const ok = await confirm({
+      title: isVi ? `Xóa kênh "${ch?.name || ""}"?` : `Delete channel "${ch?.name || ""}"?`,
+      description: isVi
+        ? "Toàn bộ thông tin xác thực đã mã hóa (Token/API Key/Cookies) và lịch đăng gắn với kênh này sẽ bị xóa vĩnh viễn."
+        : "Encrypted credentials and any scheduled posts linked to this channel will be permanently deleted.",
+      confirmLabel: isVi ? "Xóa kênh" : "Delete channel",
+      tone: "danger",
+    });
+    if (!ok) return;
+
     try {
       await api.deleteChannel(channelId);
       setChannels((prev) => prev.filter((c) => c.id !== channelId));
@@ -206,6 +218,17 @@ export default function SettingsPage() {
   const handleMoveProvider = async (index: number, direction: -1 | 1) => {
     const target = index + direction;
     if (target < 0 || target >= providers.length) return;
+    const prov = providers[index];
+    const ok = await confirm({
+      title: isVi ? "Thay đổi thứ tự ưu tiên nguồn tải?" : "Reorder downloader provider?",
+      description: isVi
+        ? `Chuyển "${prov.name}" từ vị trí #${index + 1} sang #${target + 1}. Thay đổi này áp dụng cho toàn hệ thống.`
+        : `Move "${prov.name}" from #${index + 1} to #${target + 1}. This affects the global pipeline.`,
+      confirmLabel: isVi ? "Cập nhật" : "Update",
+      tone: "primary",
+    });
+    if (!ok) return;
+
     const reordered = [...providers];
     const [moved] = reordered.splice(index, 1);
     reordered.splice(target, 0, moved);
@@ -214,20 +237,36 @@ export default function SettingsPage() {
 
     try {
       await api.reorderProviders(updated.map((p) => ({ id: p.id, priority: p.priority })));
-    } catch {
-      // keep local order in preview mode
+    } catch (err) {
+      setFormMsg(err instanceof Error ? err.message : "Failed to reorder providers");
     }
   };
 
   const handleToggleProvider = async (prov: DownloaderProvider) => {
     const next = !prov.is_active;
+    const ok = await confirm({
+      title: next
+        ? isVi
+          ? `Bật nguồn tải "${prov.name}"?`
+          : `Enable provider "${prov.name}"?`
+        : isVi
+          ? `Tắt nguồn tải "${prov.name}"?`
+          : `Disable provider "${prov.name}"?`,
+      description: isVi
+        ? "Cấu hình này ảnh hưởng đến quá trình tải video của toàn hệ thống."
+        : "This change affects video downloading across the whole system.",
+      confirmLabel: isVi ? "Cập nhật" : "Confirm",
+      tone: "primary",
+    });
+    if (!ok) return;
+
     setProviders((prev) =>
       prev.map((p) => (p.id === prov.id ? { ...p, is_active: next } : p))
     );
     try {
       await api.updateProvider(prov.id, { is_active: next });
-    } catch {
-      // ignore offline
+    } catch (err) {
+      setFormMsg(err instanceof Error ? err.message : "Failed to update provider");
     }
   };
 
@@ -243,6 +282,16 @@ export default function SettingsPage() {
   };
 
   const handleSaveApiUrl = async () => {
+    const okConfirm = await confirm({
+      title: isVi ? "Cập nhật địa chỉ Backend API?" : "Update Backend API URL?",
+      description: isVi
+        ? `Trình duyệt sẽ chuyển sang kết nối tới "${apiUrl.trim()}".`
+        : `This browser will connect to "${apiUrl.trim()}".`,
+      confirmLabel: isVi ? "Cập nhật & kiểm tra" : "Update & test",
+      tone: "primary",
+    });
+    if (!okConfirm) return;
+
     setApiBaseUrl(apiUrl);
     const ok = await checkBackendHealth();
     setHealthMsg(ok ? "Connected to Backend API (/health OK)" : "Could not reach Backend API.");

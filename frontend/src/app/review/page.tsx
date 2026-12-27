@@ -34,7 +34,8 @@ function formatTimestamp(sec: number): string {
 }
 
 function ReviewStudioContent() {
-  const { t, backendOnline } = useApp();
+  const { t, locale, backendOnline, confirm } = useApp();
+  const isVi = locale === "vi";
   const searchParams = useSearchParams();
   const requestedJobId = searchParams.get("jobId");
 
@@ -314,6 +315,16 @@ function ReviewStudioContent() {
 
   const handleApproveRender = async () => {
     if (!selectedJob) return;
+    const ok = await confirm({
+      title: isVi ? "Duyệt & bắt đầu render video?" : "Approve & start final render?",
+      description: isVi
+        ? "Hệ thống sẽ đốt cứng phụ đề và caption đã chọn vào video bằng FFmpeg (CRF 18, BT.709). Quá trình này có thể mất vài chục giây đến vài phút."
+        : "FFmpeg will burn subtitles into the video using your current style settings (CRF 18, BT.709).",
+      confirmLabel: isVi ? "Duyệt & Render" : "Approve & Render",
+      tone: "accent",
+    });
+    if (!ok) return;
+
     setSaving(true);
     setErrorMsg(null);
     try {

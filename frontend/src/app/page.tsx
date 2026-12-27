@@ -47,7 +47,8 @@ function extractLinks(input: string): string[] {
 }
 
 function QuickAddContent() {
-  const { t, backendOnline } = useApp();
+  const { t, locale, backendOnline, confirm } = useApp();
+  const isVi = locale === "vi";
   const searchParams = useSearchParams();
 
   const [mode, setMode] = useState<"single" | "batch">("single");
@@ -144,6 +145,16 @@ function QuickAddContent() {
   };
 
   const handleRetry = async (jobId: string) => {
+    const ok = await confirm({
+      title: isVi ? "Chạy lại video này?" : "Retry this job?",
+      description: isVi
+        ? "Hệ thống sẽ xử lý lại từ bước tải/dịch hoặc render."
+        : "The job will be re-queued and processed again.",
+      confirmLabel: isVi ? "Chạy lại" : "Retry",
+      tone: "accent",
+    });
+    if (!ok) return;
+
     setErrorMsg(null);
     try {
       const updated = await api.retryJob(jobId);
@@ -154,6 +165,16 @@ function QuickAddContent() {
   };
 
   const handleDeleteJob = async (jobId: string) => {
+    const ok = await confirm({
+      title: isVi ? "Xóa video này?" : "Delete this video job?",
+      description: isVi
+        ? "Hành động này sẽ xóa vĩnh viễn bản ghi trong database và toàn bộ file video trên Backblaze B2."
+        : "This permanently deletes the database record and all media files on Backblaze B2.",
+      confirmLabel: isVi ? "Xóa vĩnh viễn" : "Delete",
+      tone: "danger",
+    });
+    if (!ok) return;
+
     setErrorMsg(null);
     try {
       await api.deleteJob(jobId);
@@ -166,10 +187,21 @@ function QuickAddContent() {
   const handleClearQueue = async (onlyFailed: boolean) => {
     const targets = onlyFailed ? jobs.filter((j) => j.status === "FAILED") : jobs;
     if (targets.length === 0) return;
-    const msg = onlyFailed
-      ? `Xoá ${targets.length} job bị lỗi khỏi hàng đợi?`
-      : `Xoá toàn bộ ${targets.length} job trong hàng đợi?`;
-    if (!window.confirm(msg)) return;
+    const ok = await confirm({
+      title: onlyFailed
+        ? isVi
+          ? `Xóa ${targets.length} video bị lỗi?`
+          : `Delete ${targets.length} failed jobs?`
+        : isVi
+          ? `Xóa toàn bộ ${targets.length} video trong hàng đợi?`
+          : `Clear all ${targets.length} jobs in queue?`,
+      description: isVi
+        ? "Các bản ghi và file video liên quan trên lưu trữ đám mây sẽ bị xóa vĩnh viễn và không thể hoàn tác."
+        : "All selected records and associated cloud media files will be permanently deleted.",
+      confirmLabel: isVi ? "Xóa tất cả" : "Clear",
+      tone: "danger",
+    });
+    if (!ok) return;
 
     setErrorMsg(null);
     try {

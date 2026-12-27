@@ -196,8 +196,16 @@ export function AuthGate({ redirectTo }: { redirectTo?: string }) {
           </button>
         </form>
 
-        <div className="border-t border-[var(--border)] pt-4 flex items-center justify-between text-xs text-[var(--muted)]">
-          <span>{isVi ? "Mã hóa AES-256-GCM" : "AES-256-GCM encrypted"}</span>
+        <div className="border-t border-[var(--border)] pt-4 flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--muted)]">
+          <div className="flex items-center gap-2.5">
+            <Link href="/terms" className="hover:text-[var(--text)] transition-colors duration-150">
+              Terms
+            </Link>
+            <span>·</span>
+            <Link href="/privacy" className="hover:text-[var(--text)] transition-colors duration-150">
+              Privacy
+            </Link>
+          </div>
           <Link
             href="/guide"
             className="inline-flex items-center gap-1 font-medium text-[var(--text)] hover:text-[#D94A27] dark:hover:text-[#F06441] transition-colors duration-150"

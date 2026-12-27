@@ -1,10 +1,11 @@
 "use client";
 
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import viMessages from "../../messages/vi.json";
 import enMessages from "../../messages/en.json";
 import type { Locale, UserProfile } from "@/lib/types";
 import { api, getAuthToken, setAuthToken } from "@/lib/api";
+import { ConfirmDialog } from "./confirm-dialog";
 
 type Theme = "light" | "dark";
 type Messages = typeof viMessages;
@@ -13,6 +14,14 @@ const MESSAGE_MAP: Record<Locale, Messages> = {
   vi: viMessages,
   en: enMessages,
 };
+
+export interface ConfirmOptions {
+  title: string;
+  description?: string;
+  confirmLabel?: string;
+  cancelLabel?: string;
+  tone?: "danger" | "accent" | "primary";
+}
 
 interface AppContextValue {
   locale: Locale;
@@ -27,6 +36,7 @@ interface AppContextValue {
   authLoading: boolean;
   setSession: (token: string, user: UserProfile) => void;
   logout: () => void;
+  confirm: (options: ConfirmOptions) => Promise<boolean>;
 }
 
 const AppContext = createContext<AppContextValue | null>(null);
@@ -37,6 +47,26 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
   const [backendOnline, setBackendOnline] = useState<boolean | null>(null);
   const [user, setUser] = useState<UserProfile | null>(null);
   const [authLoading, setAuthLoading] = useState<boolean>(true);
+
+  const [confirmState, setConfirmState] = useState<ConfirmOptions | null>(null);
+  const confirmResolverRef = useRef<((ok: boolean) => void) | null>(null);
+
+  const confirm = useCallback((options: ConfirmOptions): Promise<boolean> => {
+    if (confirmResolverRef.current) {
+      confirmResolverRef.current(false);
+    }
+    setConfirmState(options);
+    return new Promise<boolean>((resolve) => {
+      confirmResolverRef.current = resolve;
+    });
+  }, []);
+
+  const handleConfirmClose = useCallback((ok: boolean) => {
+    const resolver = confirmResolverRef.current;
+    confirmResolverRef.current = null;
+    setConfirmState(null);
+    if (resolver) resolver(ok);
+  }, []);
 
   const checkBackendHealth = useCallback(async (): Promise<boolean> => {
     try {
@@ -122,11 +152,28 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
       authLoading,
       setSession,
       logout,
+      confirm,
     }),
-    [locale, theme, backendOnline, checkBackendHealth, user, authLoading, setSession, logout]
+    [locale, theme, backendOnline, checkBackendHealth, user, authLoading, setSession, logout, confirm]
   );
 
-  return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
+  const isVi = locale === "vi";
+
+  return (
+    <AppContext.Provider value={value}>
+      {children}
+      <ConfirmDialog
+        open={confirmState !== null}
+        title={confirmState?.title || ""}
+        description={confirmState?.description}
+        confirmLabel={confirmState?.confirmLabel || (isVi ? "Xác nhận" : "Confirm")}
+        cancelLabel={confirmState?.cancelLabel || (isVi ? "Huỷ" : "Cancel")}
+        tone={confirmState?.tone || "primary"}
+        onConfirm={() => handleConfirmClose(true)}
+        onCancel={() => handleConfirmClose(false)}
+      />
+    </AppContext.Provider>
+  );
 }
 
 export function useApp() {

@@ -19,6 +19,9 @@ Mọi thay đổi quan trọng của **Sub-Pilot** đều được ghi nhận đ
   - Bổ sung Đăng ký / Đăng nhập / Đăng xuất bằng mật khẩu băm `scrypt` + JWT HS256 (tận dụng `ENCRYPTION_KEY`, không cần thêm biến môi trường).
   - Thêm bảng `users` và cột `user_id` trên `channels`, `video_jobs`, `scheduled_posts` (`supabase/migrations/20261227_multi_user_auth.sql`); chặn `401` khi chưa đăng nhập và tách biệt 100% dữ liệu giữa các tài khoản (người đăng ký đầu tiên tự nhận quyền `admin` và kế thừa dữ liệu cũ).
   - Thêm `AuthGate` trên Frontend: người lạ truy cập link web chỉ thấy trang Đăng nhập, Hướng dẫn (`/guide`), Terms và Privacy.
+- **Hộp thoại xác nhận toàn cục & Khôi phục trang Pháp lý (`confirm-dialog.tsx`, `app-shell.tsx`, `terms/`, `privacy/`)**
+  - Bổ sung `ConfirmDialog` tùy chỉnh (không dùng `window.confirm` mặc định của trình duyệt) cho mọi thao tác nghiêm trọng: Đăng xuất, Xóa video, Xóa lỗi / Xóa toàn bộ hàng đợi, Chạy lại job, Duyệt & Render, Xóa / chuyển chế độ lịch đăng, Xóa kênh, Thay đổi thứ tự / bật tắt nguồn tải và Cập nhật API URL.
+  - Khôi phục liên kết **Terms of Service** & **Privacy Policy** ở cuối trang (cả sau đăng nhập và ngay dưới form Đăng nhập), đồng thời đồng bộ giao diện Studio tối giản cho `/terms` và `/privacy`.
 - **Trang Phân tích dữ liệu Admin & Cá nhân (`/analytics` — `backend/api/routes/analytics.py`, `frontend/src/app/analytics/page.tsx`)**
   - Bổ sung `GET /api/analytics/me` (thống kê cá nhân tách biệt theo `user_id`) và `GET /api/analytics/admin` (giới hạn quyền `admin`, trả `403` cho user thường).
   - Giao diện theo phong cách Studio tối giản (biểu đồ cột SVG 14 ngày không thêm thư viện nặng): Admin có 5 mục phân tích chuyên sâu (**Tổng quan, Người dùng, Pipeline & Nguồn tải, Đăng bài & Kênh, Nhật ký lỗi**) kèm nút chuyển xem chế độ cá nhân; User thường xem báo cáo hoạt động riêng của mình.

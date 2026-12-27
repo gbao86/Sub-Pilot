@@ -26,7 +26,8 @@ function formatVNTime(iso: string): string {
 }
 
 export default function SchedulePage() {
-  const { t, backendOnline } = useApp();
+  const { t, locale, backendOnline, confirm } = useApp();
+  const isVi = locale === "vi";
 
   const [posts, setPosts] = useState<ScheduledPost[]>([]);
   const [jobs, setJobs] = useState<VideoJob[]>([]);
@@ -73,6 +74,16 @@ export default function SchedulePage() {
     const idx = cycle.indexOf(post.publish_mode);
     const nextMode: PublishMode = cycle[(idx + 1) % cycle.length];
 
+    const ok = await confirm({
+      title: isVi ? "Chuyển chế độ đăng TikTok?" : "Switch TikTok publish mode?",
+      description: isVi
+        ? `Đổi lịch đăng này từ "${modeLabel(post.publish_mode)}" sang "${modeLabel(nextMode)}".`
+        : `Change this scheduled post from "${modeLabel(post.publish_mode)}" to "${modeLabel(nextMode)}".`,
+      confirmLabel: isVi ? "Chuyển chế độ" : "Switch mode",
+      tone: "primary",
+    });
+    if (!ok) return;
+
     setErrorMsg(null);
     try {
       const updated = await api.updateSchedule(post.id, { publish_mode: nextMode });
@@ -83,6 +94,16 @@ export default function SchedulePage() {
   };
 
   const handleDelete = async (postId: string) => {
+    const ok = await confirm({
+      title: isVi ? "Xóa lịch đăng này?" : "Delete this scheduled post?",
+      description: isVi
+        ? "Bài viết sẽ bị hủy khỏi hàng đợi tự động đăng và không thể khôi phục."
+        : "This post will be removed from the publishing queue.",
+      confirmLabel: isVi ? "Xóa lịch đăng" : "Delete",
+      tone: "danger",
+    });
+    if (!ok) return;
+
     setErrorMsg(null);
     try {
       await api.deleteSchedule(postId);
