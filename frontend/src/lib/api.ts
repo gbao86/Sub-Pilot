@@ -1,4 +1,5 @@
 import type {
+  AuthResponse,
   Channel,
   DownloaderProvider,
   FontOption,
@@ -10,10 +11,29 @@ import type {
   SubtitleSegment,
   SubtitleStyle,
   TargetLanguage,
+  UserProfile,
   VideoJob,
 } from "./types";
 
 const DEFAULT_API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000";
+const TOKEN_STORAGE_KEY = "subpilot_auth_token";
+
+export function getAuthToken(): string | null {
+  if (typeof window !== "undefined") {
+    return window.localStorage.getItem(TOKEN_STORAGE_KEY);
+  }
+  return null;
+}
+
+export function setAuthToken(token: string | null): void {
+  if (typeof window !== "undefined") {
+    if (token) {
+      window.localStorage.setItem(TOKEN_STORAGE_KEY, token);
+    } else {
+      window.localStorage.removeItem(TOKEN_STORAGE_KEY);
+    }
+  }
+}
 
 export function getApiBaseUrl(): string {
   if (typeof window !== "undefined") {
@@ -30,17 +50,30 @@ export function setApiBaseUrl(url: string): void {
 }
 
 async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
+  const token = getAuthToken();
   const res = await fetch(`${getApiBaseUrl()}${path}`, {
     ...init,
     headers: {
       "Content-Type": "application/json",
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...(init?.headers || {}),
     },
     cache: "no-store",
   });
   if (!res.ok) {
+    if (res.status === 401 && typeof window !== "undefined" && !path.startsWith("/api/auth/")) {
+      setAuthToken(null);
+      window.dispatchEvent(new Event("subpilot:unauthorized"));
+    }
     const text = await res.text().catch(() => "");
-    throw new Error(text || `HTTP ${res.status}`);
+    let message = text || `HTTP ${res.status}`;
+    try {
+      const parsed = JSON.parse(text);
+      if (parsed && typeof parsed.detail === "string") message = parsed.detail;
+    } catch {
+      // keep raw text
+    }
+    throw new Error(message);
   }
   if (res.status === 204) return undefined as T;
   return res.json() as Promise<T>;
@@ -49,6 +82,13 @@ async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
 export const api = {
   health: () => apiFetch<{ status: string }>("/health"),
   listFonts: () => apiFetch<FontOption[]>("/api/fonts"),
+
+  // Auth
+  register: (payload: { email: string; password: string; display_name?: string }) =>
+    apiFetch<AuthResponse>("/api/auth/register", { method: "POST", body: JSON.stringify(payload) }),
+  login: (payload: { email: string; password: string }) =>
+    apiFetch<AuthResponse>("/api/auth/login", { method: "POST", body: JSON.stringify(payload) }),
+  me: () => apiFetch<UserProfile>("/api/auth/me"),
 
   // Jobs
   listJobs: (status?: string) =>
@@ -120,6 +160,11 @@ export const api = {
   getTikTokOAuthUrl: (params: { channelName: string; targetLanguage: TargetLanguage; returnUrl: string }) =>
     apiFetch<{ auth_url: string }>(
       `/api/channels/oauth/tiktok/start?channel_name=${encodeURIComponent(params.channelName)}&target_language=${encodeURIComponent(params.targetLanguage)}&return_url=${encodeURIComponent(params.returnUrl)}`
+    ),
+  listZernioAccounts: (apiKey: string) =>
+    apiFetch<{ accounts: Array<{ id: string; username: string; platform: string }> }>(
+      "/api/channels/zernio/accounts",
+      { method: "POST", body: JSON.stringify({ api_key: apiKey }) }
     ),
 
   // Schedule

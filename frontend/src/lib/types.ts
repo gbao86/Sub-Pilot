@@ -3,7 +3,11 @@ export type TargetLanguage = "vi" | "en";
 export type HardsubMode = "box_overlay" | "blur" | "clean";
 export type SourcePlatform = "auto" | "douyin" | "tiktok" | "youtube" | "facebook" | "instagram" | "x";
 export type PlatformType = "tiktok" | "facebook_reels";
-export type PublishMode = "tiktok_api_draft" | "tiktok_playwright" | "facebook_reels_api";
+export type PublishMode =
+  | "tiktok_api_draft"
+  | "tiktok_playwright"
+  | "tiktok_zernio"
+  | "facebook_reels_api";
 
 export type JobStatus =
   | "QUEUED"
@@ -83,6 +87,20 @@ export interface VideoJob {
   auto_approve: boolean;
   error_message?: string | null;
   created_at?: string;
+}
+
+export interface UserProfile {
+  id: string;
+  email: string;
+  display_name: string;
+  role: "admin" | "user";
+  created_at?: string;
+}
+
+export interface AuthResponse {
+  access_token: string;
+  token_type: string;
+  user: UserProfile;
 }
 
 export interface ScheduledPost {

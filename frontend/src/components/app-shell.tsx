@@ -4,8 +4,11 @@ import React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
+  BookOpen,
   CalendarClock,
   Film,
+  LogIn,
+  LogOut,
   Moon,
   PlusCircle,
   Settings,
@@ -14,7 +17,10 @@ import {
   WifiOff,
 } from "lucide-react";
 import { useApp } from "./providers";
+import { AuthGate } from "./auth-gate";
 import type { JobStatus, ScheduleStatus } from "@/lib/types";
+
+const PUBLIC_PATHS = new Set(["/login", "/guide", "/terms", "/privacy"]);
 
 export function StatusBadge({ status }: { status: JobStatus | ScheduleStatus }) {
   const { t } = useApp();
@@ -44,14 +50,19 @@ export function StatusBadge({ status }: { status: JobStatus | ScheduleStatus }) 
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const { locale, setLocale, theme, toggleTheme, t, backendOnline } = useApp();
+  const { locale, setLocale, theme, toggleTheme, t, backendOnline, user, authLoading, logout } = useApp();
+  const isVi = locale === "vi";
 
   const navItems = [
     { href: "/", label: t.nav.quickAdd, icon: PlusCircle },
     { href: "/review", label: t.nav.review, icon: Film },
     { href: "/schedule", label: t.nav.schedule, icon: CalendarClock },
     { href: "/settings", label: t.nav.settings, icon: Settings },
+    { href: "/guide", label: t.nav.guide, icon: BookOpen },
   ];
+
+  const isPublicPage = PUBLIC_PATHS.has(pathname);
+  const mustShowAuth = !isPublicPage && !user;
 
   return (
     <div className="min-h-screen flex flex-col md:flex-row">
@@ -66,7 +77,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               {t.brand.name}
             </div>
             <div className="text-[11px] text-zinc-500 dark:text-zinc-400">
-              Douyin Studio
+              Multi-Platform Studio
             </div>
           </div>
         </div>
@@ -92,7 +103,44 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           })}
         </nav>
 
-        <div className="p-4 border-t border-zinc-100 dark:border-zinc-800/80 space-y-2.5">
+        <div className="p-4 border-t border-zinc-100 dark:border-zinc-800/80 space-y-3">
+          {/* User account badge */}
+          {user ? (
+            <div className="flex items-center justify-between gap-2 rounded-lg border border-zinc-200/80 bg-zinc-50/70 p-2.5 dark:border-zinc-800 dark:bg-zinc-900/60">
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5">
+                  <span className="truncate text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+                    {user.display_name}
+                  </span>
+                  {user.role === "admin" && (
+                    <span className="rounded bg-indigo-100 px-1 py-0.5 text-[9px] font-bold uppercase text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300">
+                      Admin
+                    </span>
+                  )}
+                </div>
+                <div className="truncate text-[11px] text-zinc-500 dark:text-zinc-400">
+                  {user.email}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={logout}
+                title={isVi ? "Đăng xuất" : "Sign out"}
+                className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-zinc-500 transition hover:bg-rose-50 hover:text-rose-600 dark:text-zinc-400 dark:hover:bg-rose-950/40 dark:hover:text-rose-400"
+              >
+                <LogOut className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          ) : (
+            <Link
+              href="/login"
+              className="flex w-full items-center justify-center gap-2 rounded-lg bg-indigo-600 px-3 py-2 text-xs font-semibold text-white transition hover:bg-indigo-700"
+            >
+              <LogIn className="h-3.5 w-3.5" />
+              {isVi ? "Đăng nhập / Đăng ký" : "Sign In / Sign Up"}
+            </Link>
+          )}
+
           <div className="flex items-center gap-2 text-xs text-zinc-500 dark:text-zinc-400">
             {backendOnline ? (
               <>
@@ -136,6 +184,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
 
           <div className="flex items-center gap-2">
+            {user && (
+              <button
+                type="button"
+                onClick={logout}
+                className="inline-flex md:hidden items-center gap-1 rounded-lg border border-zinc-200 bg-white px-2 py-1 text-xs text-zinc-600 dark:border-zinc-800 dark:bg-[#181B22] dark:text-zinc-300"
+                title={isVi ? "Đăng xuất" : "Sign out"}
+              >
+                <LogOut className="h-3.5 w-3.5" />
+              </button>
+            )}
+
             {/* Global VI | EN Language Switcher */}
             <div
               className="inline-flex items-center rounded-lg border border-zinc-200 bg-zinc-50 p-0.5 text-xs font-medium dark:border-zinc-800 dark:bg-zinc-900"
@@ -186,12 +245,24 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         )}
 
         <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 md:px-8 md:py-8">
-          {children}
+          {authLoading && !isPublicPage ? (
+            <div className="flex min-h-[60vh] items-center justify-center">
+              <div className="text-sm text-zinc-500 dark:text-zinc-400">{t.common.loading}</div>
+            </div>
+          ) : mustShowAuth ? (
+            <AuthGate />
+          ) : (
+            children
+          )}
         </main>
 
         <footer className="mx-auto w-full max-w-6xl border-t border-zinc-200/70 px-4 py-4 md:px-8 flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-400 dark:border-zinc-800/80 dark:text-zinc-500">
           <span>© 2026 Sub-Pilot · Trịnh Gia Bảo</span>
           <div className="flex items-center gap-3">
+            <Link href="/guide" className="hover:text-zinc-700 dark:hover:text-zinc-300 transition">
+              {t.nav.guide}
+            </Link>
+            <span>·</span>
             <Link href="/terms" className="hover:text-zinc-700 dark:hover:text-zinc-300 transition">
               Terms of Service
             </Link>
@@ -204,7 +275,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </div>
 
       {/* Mobile Bottom Navigation */}
-      <nav className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-4 border-t border-zinc-200 bg-white/95 backdrop-blur-md md:hidden dark:border-zinc-800 dark:bg-[#111318]/95">
+      <nav className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-zinc-200 bg-white/95 backdrop-blur-md md:hidden dark:border-zinc-800 dark:bg-[#111318]/95">
         {navItems.map((item) => {
           const active = pathname === item.href;
           const Icon = item.icon;
@@ -212,13 +283,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <Link
               key={item.href}
               href={item.href}
-              className={`flex flex-col items-center justify-center gap-1 py-2.5 text-[11px] font-medium transition ${
+              className={`flex flex-col items-center justify-center gap-1 py-2.5 text-[10px] font-medium transition ${
                 active
                   ? "text-indigo-600 dark:text-indigo-400"
                   : "text-zinc-500 dark:text-zinc-400"
               }`}
             >
-              <Icon className="h-5 w-5" />
+              <Icon className="h-4 w-4" />
               <span className="truncate">{item.label}</span>
             </Link>
           );

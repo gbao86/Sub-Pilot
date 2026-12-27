@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import HTMLResponse, RedirectResponse
 from pydantic import BaseModel, Field
 
+from backend.core.auth import get_current_user
 from backend.core.config import get_settings
 from backend.core.crypto import CryptoError, decrypt_json, encrypt_json
 from backend.core.database import Database, get_db
@@ -14,7 +15,7 @@ from backend.core.database import Database, get_db
 router = APIRouter(prefix="/channels", tags=["channels"])
 
 PlatformType = Literal["tiktok", "facebook_reels"]
-PublishMode = Literal["tiktok_api_draft", "tiktok_playwright", "facebook_reels_api"]
+PublishMode = Literal["tiktok_api_draft", "tiktok_playwright", "tiktok_zernio", "facebook_reels_api"]
 TargetLanguage = Literal["vi", "en"]
 
 
@@ -46,17 +47,29 @@ def _sanitize_channel(row: dict[str, Any]) -> dict[str, Any]:
     return safe
 
 
+def _get_owned_channel(channel_id: str, user_id: str, db: Database) -> dict[str, Any]:
+    channel = db.get_channel(channel_id)
+    if not channel or channel.get("user_id") != user_id:
+        raise HTTPException(status_code=404, detail="Channel not found")
+    return channel
+
+
 @router.get("")
 def list_channels(
     active_only: bool = Query(default=False),
+    current_user: dict[str, Any] = Depends(get_current_user),
     db: Database = Depends(get_db),
 ) -> list[dict[str, Any]]:
-    return [_sanitize_channel(row) for row in db.list_channels(active_only=active_only)]
+    return [
+        _sanitize_channel(row)
+        for row in db.list_channels(active_only=active_only, user_id=current_user["id"])
+    ]
 
 
 @router.post("", status_code=201)
 def create_channel(
     payload: ChannelCreateRequest,
+    current_user: dict[str, Any] = Depends(get_current_user),
     db: Database = Depends(get_db),
 ) -> dict[str, Any]:
     try:
@@ -66,6 +79,7 @@ def create_channel(
 
     created = db.create_channel(
         {
+            "user_id": current_user["id"],
             "name": payload.name,
             "platform": payload.platform,
             "publish_mode": payload.publish_mode,
@@ -83,8 +97,10 @@ def create_channel(
 def update_channel(
     channel_id: str,
     payload: ChannelUpdateRequest,
+    current_user: dict[str, Any] = Depends(get_current_user),
     db: Database = Depends(get_db),
 ) -> dict[str, Any]:
+    _get_owned_channel(channel_id, current_user["id"], db)
     updates = payload.model_dump(exclude_none=True, exclude={"credentials"})
     if payload.credentials is not None:
         try:
@@ -102,17 +118,23 @@ def update_channel(
 
 
 @router.delete("/{channel_id}", status_code=204)
-def delete_channel(channel_id: str, db: Database = Depends(get_db)) -> None:
-    if not db.delete_channel(channel_id):
-        raise HTTPException(status_code=404, detail="Channel not found")
+def delete_channel(
+    channel_id: str,
+    current_user: dict[str, Any] = Depends(get_current_user),
+    db: Database = Depends(get_db),
+) -> None:
+    _get_owned_channel(channel_id, current_user["id"], db)
+    db.delete_channel(channel_id)
 
 
 @router.post("/{channel_id}/test-cookies")
-def test_channel_cookies(channel_id: str, db: Database = Depends(get_db)) -> dict[str, Any]:
+def test_channel_cookies(
+    channel_id: str,
+    current_user: dict[str, Any] = Depends(get_current_user),
+    db: Database = Depends(get_db),
+) -> dict[str, Any]:
     """Verify stored credentials decrypt cleanly and contain required TikTok session cookies."""
-    channel = db.get_channel(channel_id)
-    if not channel:
-        raise HTTPException(status_code=404, detail="Channel not found")
+    channel = _get_owned_channel(channel_id, current_user["id"], db)
 
     try:
         creds = decrypt_json(channel["credentials_encrypted"])
@@ -133,11 +155,32 @@ def test_channel_cookies(channel_id: str, db: Database = Depends(get_db)) -> dic
     }
 
 
+class ZernioAccountsRequest(BaseModel):
+    api_key: str = Field(..., min_length=1)
+
+
+@router.post("/zernio/accounts")
+def fetch_zernio_tiktok_accounts(
+    payload: ZernioAccountsRequest,
+    _current_user: dict[str, Any] = Depends(get_current_user),
+) -> dict[str, Any]:
+    """Fetch connected TikTok accounts from Zernio API so the UI can pick an accountId."""
+    from backend.services.publisher.base import PublishError
+    from backend.services.publisher.platforms.tiktok_zernio import list_zernio_tiktok_accounts
+
+    try:
+        accounts = list_zernio_tiktok_accounts(payload.api_key)
+    except PublishError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {"accounts": accounts}
+
+
 @router.get("/oauth/tiktok/start")
 def tiktok_oauth_start(
     channel_name: str = Query(default="TikTok Channel"),
     target_language: TargetLanguage = Query(default="vi"),
     return_url: Optional[str] = Query(default=None),
+    current_user: dict[str, Any] = Depends(get_current_user),
 ) -> dict[str, str]:
     """Generate the TikTok OAuth 2.0 authorization URL for 1-click channel connection."""
     settings = get_settings()
@@ -152,6 +195,7 @@ def tiktok_oauth_start(
 
     state_payload = json.dumps(
         {
+            "user_id": current_user["id"],
             "name": channel_name.strip() or "TikTok Channel",
             "lang": target_language,
             "return_url": return_url or "",
@@ -163,7 +207,7 @@ def tiktok_oauth_start(
     params = urlencode(
         {
             "client_key": settings.tiktok_client_key,
-            "scope": "user.info.basic,video.upload",
+            "scope": "user.info.basic,video.upload,video.publish",
             "response_type": "code",
             "redirect_uri": settings.tiktok_redirect_uri,
             "state": state_token,
@@ -193,6 +237,7 @@ def tiktok_oauth_callback(
     channel_name = "TikTok Channel"
     target_lang: TargetLanguage = "vi"
     return_url = ""
+    state_user_id: Optional[str] = None
     existing_channel_id: Optional[str] = None
 
     if state:
@@ -204,6 +249,8 @@ def tiktok_oauth_callback(
                 if parsed_state.get("lang") in ("vi", "en"):
                     target_lang = parsed_state["lang"]
                 return_url = str(parsed_state.get("return_url") or "")
+                if parsed_state.get("user_id"):
+                    state_user_id = str(parsed_state["user_id"])
         except Exception:
             existing_channel_id = state
 
@@ -215,16 +262,17 @@ def tiktok_oauth_callback(
     if existing_channel_id:
         db.update_channel(existing_channel_id, {"credentials_encrypted": encrypted})
     else:
-        db.create_channel(
-            {
-                "name": channel_name,
-                "platform": "tiktok",
-                "publish_mode": "tiktok_api_draft",
-                "target_language": target_lang,
-                "credentials_encrypted": encrypted,
-                "is_active": True,
-            }
-        )
+        channel_row: dict[str, Any] = {
+            "name": channel_name,
+            "platform": "tiktok",
+            "publish_mode": "tiktok_api_draft",
+            "target_language": target_lang,
+            "credentials_encrypted": encrypted,
+            "is_active": True,
+        }
+        if state_user_id:
+            channel_row["user_id"] = state_user_id
+        db.create_channel(channel_row)
 
     if return_url and return_url.startswith("http"):
         sep = "&" if "?" in return_url else "?"

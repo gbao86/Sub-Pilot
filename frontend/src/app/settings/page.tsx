@@ -36,12 +36,18 @@ export default function SettingsPage() {
   // Add Channel form
   const [name, setName] = useState("");
   const [platform, setPlatform] = useState<PlatformType>("tiktok");
-  const [publishMode, setPublishMode] = useState<PublishMode>("tiktok_api_draft");
+  const [publishMode, setPublishMode] = useState<PublishMode>("tiktok_zernio");
   const [defaultLang, setDefaultLang] = useState<TargetLanguage>("vi");
   const [fbPageId, setFbPageId] = useState("");
   const [fbAccessToken, setFbAccessToken] = useState("");
   const [tiktokAccessToken, setTiktokAccessToken] = useState("");
   const [tiktokRefreshToken, setTiktokRefreshToken] = useState("");
+  const [tiktokPrivacy, setTiktokPrivacy] = useState("PUBLIC_TO_EVERYONE");
+  const [tiktokDirectPost, setTiktokDirectPost] = useState(true);
+  const [zernioApiKey, setZernioApiKey] = useState("");
+  const [zernioAccountId, setZernioAccountId] = useState("");
+  const [zernioAccounts, setZernioAccounts] = useState<Array<{ id: string; username: string }>>([]);
+  const [loadingZernio, setLoadingZernio] = useState(false);
   const [credentialsText, setCredentialsText] = useState('[{"name": "sessionid", "value": ""}]');
   const [proxyUrl, setProxyUrl] = useState("");
   const [formMsg, setFormMsg] = useState<string | null>(null);
@@ -66,7 +72,31 @@ export default function SettingsPage() {
 
   const handlePlatformChange = (p: PlatformType) => {
     setPlatform(p);
-    setPublishMode(p === "facebook_reels" ? "facebook_reels_api" : "tiktok_api_draft");
+    setPublishMode(p === "facebook_reels" ? "facebook_reels_api" : "tiktok_zernio");
+  };
+
+  const handleFetchZernioAccounts = async () => {
+    if (!zernioApiKey.trim()) {
+      setFormMsg("Vui lòng nhập Zernio API Key trước.");
+      return;
+    }
+    setLoadingZernio(true);
+    setFormMsg(null);
+    try {
+      const res = await api.listZernioAccounts(zernioApiKey.trim());
+      setZernioAccounts(res.accounts);
+      if (res.accounts.length > 0) {
+        setZernioAccountId(res.accounts[0].id);
+        if (!name.trim()) setName(`TikTok - ${res.accounts[0].username}`);
+        setFormMsg(`Tìm thấy ${res.accounts.length} kênh TikTok trên Zernio.`);
+      } else {
+        setFormMsg("Không tìm thấy kênh TikTok nào trên Zernio. Hãy kết nối kênh TikTok trên dashboard Zernio trước.");
+      }
+    } catch (err) {
+      setFormMsg(err instanceof Error ? err.message : "Không tải được danh sách kênh Zernio");
+    } finally {
+      setLoadingZernio(false);
+    }
   };
 
   const handleAddChannel = async (e: React.FormEvent) => {
@@ -79,6 +109,16 @@ export default function SettingsPage() {
         return;
       }
       parsedCreds = { page_id: fbPageId.trim(), page_access_token: fbAccessToken.trim() };
+    } else if (publishMode === "tiktok_zernio") {
+      if (!zernioApiKey.trim() || !zernioAccountId.trim()) {
+        setFormMsg("Vui lòng nhập đủ Zernio API Key và TikTok Account ID.");
+        return;
+      }
+      parsedCreds = {
+        api_key: zernioApiKey.trim(),
+        account_id: zernioAccountId.trim(),
+        privacy_level: tiktokPrivacy,
+      };
     } else if (publishMode === "tiktok_api_draft") {
       if (!tiktokAccessToken.trim()) {
         setFormMsg("Vui lòng nhập TikTok Access Token (hoặc kết nối qua OAuth).");
@@ -87,6 +127,8 @@ export default function SettingsPage() {
       parsedCreds = {
         access_token: tiktokAccessToken.trim(),
         refresh_token: tiktokRefreshToken.trim(),
+        privacy_level: tiktokPrivacy,
+        direct_post: tiktokDirectPost,
       };
     } else {
       try {
@@ -112,6 +154,9 @@ export default function SettingsPage() {
       setFbAccessToken("");
       setTiktokAccessToken("");
       setTiktokRefreshToken("");
+      setZernioApiKey("");
+      setZernioAccountId("");
+      setZernioAccounts([]);
       setProxyUrl("");
       setFormMsg("Channel saved (credentials encrypted with AES-256).");
     } catch (err) {
@@ -299,8 +344,9 @@ export default function SettingsPage() {
               >
                 {platform === "tiktok" ? (
                   <>
-                    <option value="tiktok_api_draft">TikTok API Drafts (Mode 1 - Safe)</option>
-                    <option value="tiktok_playwright">Playwright Auto 100% (Mode 2)</option>
+                    <option value="tiktok_zernio">TikTok 3rd-Party API (Zernio - Auto Public, Free 2 kênh)</option>
+                    <option value="tiktok_api_draft">TikTok Official API (Mode 1 - Direct Post + Caption / Fallback Nháp)</option>
+                    <option value="tiktok_playwright">Playwright Auto 100% (Mode 2 - Cookies)</option>
                   </>
                 ) : (
                   <option value="facebook_reels_api">Meta Graph API (Facebook Reels)</option>
@@ -334,6 +380,75 @@ export default function SettingsPage() {
                     placeholder="EAAG..."
                     className="input-field font-mono text-xs"
                   />
+                </div>
+              </div>
+            ) : publishMode === "tiktok_zernio" ? (
+              <div className="space-y-3">
+                <p className="rounded-lg border border-indigo-200/70 bg-indigo-50/50 px-3 py-2 text-[11px] text-indigo-800 dark:border-indigo-900 dark:bg-indigo-950/40 dark:text-indigo-200">
+                  Tạo tài khoản miễn phí tại <b>zernio.com</b> (Free 2 kênh), kết nối TikTok rồi dán API Key vào đây để tự động đăng công khai kèm caption mà không cần TikTok Dev duyệt.
+                </p>
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-zinc-600 dark:text-zinc-400">
+                    Zernio API Key
+                  </label>
+                  <div className="flex gap-2">
+                    <input
+                      required
+                      value={zernioApiKey}
+                      onChange={(e) => setZernioApiKey(e.target.value)}
+                      placeholder="zn_live_..."
+                      className="input-field font-mono text-xs"
+                    />
+                    <button
+                      type="button"
+                      disabled={loadingZernio}
+                      onClick={() => void handleFetchZernioAccounts()}
+                      className="btn-secondary shrink-0 text-xs"
+                    >
+                      {loadingZernio ? "..." : "Tải kênh"}
+                    </button>
+                  </div>
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-zinc-600 dark:text-zinc-400">
+                    Zernio TikTok Account ID
+                  </label>
+                  {zernioAccounts.length > 0 ? (
+                    <select
+                      required
+                      value={zernioAccountId}
+                      onChange={(e) => setZernioAccountId(e.target.value)}
+                      className="input-field font-mono text-xs"
+                    >
+                      {zernioAccounts.map((acc) => (
+                        <option key={acc.id} value={acc.id}>
+                          @{acc.username} ({acc.id})
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <input
+                      required
+                      value={zernioAccountId}
+                      onChange={(e) => setZernioAccountId(e.target.value)}
+                      placeholder="acc_... (hoặc bấm Tải kênh ở trên)"
+                      className="input-field font-mono text-xs"
+                    />
+                  )}
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-zinc-600 dark:text-zinc-400">
+                    Quyền riêng tư (Privacy)
+                  </label>
+                  <select
+                    value={tiktokPrivacy}
+                    onChange={(e) => setTiktokPrivacy(e.target.value)}
+                    className="input-field text-xs"
+                  >
+                    <option value="PUBLIC_TO_EVERYONE">Công khai (PUBLIC_TO_EVERYONE)</option>
+                    <option value="MUTUAL_FOLLOW_FRIENDS">Bạn bè (MUTUAL_FOLLOW_FRIENDS)</option>
+                    <option value="SELF_ONLY">Chỉ mình tôi (SELF_ONLY)</option>
+                  </select>
                 </div>
               </div>
             ) : publishMode === "tiktok_api_draft" ? (
@@ -370,6 +485,30 @@ export default function SettingsPage() {
                     placeholder="rft.xxxx..."
                     className="input-field font-mono text-xs"
                   />
+                </div>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  <div>
+                    <label className="mb-1 block text-xs font-medium text-zinc-600 dark:text-zinc-400">
+                      Privacy (Direct Post)
+                    </label>
+                    <select
+                      value={tiktokPrivacy}
+                      onChange={(e) => setTiktokPrivacy(e.target.value)}
+                      className="input-field text-xs"
+                    >
+                      <option value="PUBLIC_TO_EVERYONE">Công khai (Public)</option>
+                      <option value="SELF_ONLY">Riêng tư (Sandbox)</option>
+                      <option value="MUTUAL_FOLLOW_FRIENDS">Bạn bè</option>
+                    </select>
+                  </div>
+                  <label className="flex items-center gap-2 pt-5 text-xs text-zinc-600 dark:text-zinc-400">
+                    <input
+                      type="checkbox"
+                      checked={tiktokDirectPost}
+                      onChange={(e) => setTiktokDirectPost(e.target.checked)}
+                    />
+                    Tự đăng kèm Caption
+                  </label>
                 </div>
               </div>
             ) : (
@@ -440,7 +579,7 @@ export default function SettingsPage() {
                 </div>
 
                 <div className="flex items-center gap-2">
-                  {ch.platform === "tiktok" && (
+                  {ch.publish_mode === "tiktok_playwright" && (
                     <button
                       type="button"
                       onClick={() => void handleTestCookies(ch.id)}

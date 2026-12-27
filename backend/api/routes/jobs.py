@@ -6,6 +6,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from backend.api.dispatcher import dispatch_job_stage
+from backend.core.auth import get_current_user
 from backend.core.database import Database, get_db
 from backend.core.storage import R2Storage, StorageError
 from backend.services.downloaders.manager import sanitize_url
@@ -68,30 +69,41 @@ def _resolve_target_language(
     requested: Optional[TargetLanguage],
     channel_id: Optional[str],
     db: Database,
+    user_id: str,
 ) -> TargetLanguage:
-    if requested:
-        return requested
     if channel_id:
         channel = db.get_channel(channel_id)
-        if channel and channel.get("target_language") in ("vi", "en"):
+        if not channel or channel.get("user_id") != user_id:
+            raise HTTPException(status_code=404, detail="Channel not found")
+        if not requested and channel.get("target_language") in ("vi", "en"):
             return channel["target_language"]
-    return "vi"
+    return requested or "vi"
+
+
+def _get_owned_job(job_id: str, user_id: str, db: Database) -> dict[str, Any]:
+    job = db.get_job(job_id)
+    if not job or job.get("user_id") != user_id:
+        raise HTTPException(status_code=404, detail="Job not found")
+    return job
 
 
 @router.get("")
 def list_jobs(
     status: Optional[str] = Query(default=None),
     limit: int = Query(default=50, ge=1, le=200),
+    current_user: dict[str, Any] = Depends(get_current_user),
     db: Database = Depends(get_db),
 ) -> list[dict[str, Any]]:
-    return db.list_jobs(status=status, limit=limit)
+    return db.list_jobs(status=status, limit=limit, user_id=current_user["id"])
 
 
 @router.get("/{job_id}")
-def get_job(job_id: str, db: Database = Depends(get_db)) -> dict[str, Any]:
-    job = db.get_job(job_id)
-    if not job:
-        raise HTTPException(status_code=404, detail="Job not found")
+def get_job(
+    job_id: str,
+    current_user: dict[str, Any] = Depends(get_current_user),
+    db: Database = Depends(get_db),
+) -> dict[str, Any]:
+    job = _get_owned_job(job_id, current_user["id"], db)
     return _attach_media_urls(job)
 
 
@@ -99,6 +111,7 @@ def get_job(job_id: str, db: Database = Depends(get_db)) -> dict[str, Any]:
 def create_job(
     payload: JobCreateRequest,
     background_tasks: BackgroundTasks,
+    current_user: dict[str, Any] = Depends(get_current_user),
     db: Database = Depends(get_db),
 ) -> dict[str, Any]:
     try:
@@ -106,8 +119,9 @@ def create_job(
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
-    target_lang = _resolve_target_language(payload.target_language, payload.channel_id, db)
+    target_lang = _resolve_target_language(payload.target_language, payload.channel_id, db, current_user["id"])
     job_data: dict[str, Any] = {
+        "user_id": current_user["id"],
         "source_url": clean_url,
         "channel_id": payload.channel_id,
         "target_language": target_lang,
@@ -126,9 +140,10 @@ def create_job(
 def create_jobs_batch(
     payload: JobBatchCreateRequest,
     background_tasks: BackgroundTasks,
+    current_user: dict[str, Any] = Depends(get_current_user),
     db: Database = Depends(get_db),
 ) -> dict[str, Any]:
-    target_lang = _resolve_target_language(payload.target_language, payload.channel_id, db)
+    target_lang = _resolve_target_language(payload.target_language, payload.channel_id, db, current_user["id"])
     created_jobs: list[dict[str, Any]] = []
     skipped: list[dict[str, str]] = []
 
@@ -140,6 +155,7 @@ def create_jobs_batch(
             continue
 
         job_data: dict[str, Any] = {
+            "user_id": current_user["id"],
             "source_url": clean_url,
             "channel_id": payload.channel_id,
             "target_language": target_lang,
@@ -160,8 +176,10 @@ def create_jobs_batch(
 def update_job(
     job_id: str,
     payload: JobUpdateRequest,
+    current_user: dict[str, Any] = Depends(get_current_user),
     db: Database = Depends(get_db),
 ) -> dict[str, Any]:
+    _get_owned_job(job_id, current_user["id"], db)
     updates = payload.model_dump(exclude_none=True)
     if not updates:
         raise HTTPException(status_code=400, detail="No fields provided for update")
@@ -177,11 +195,10 @@ def approve_and_render_job(
     job_id: str,
     payload: JobApproveRequest,
     background_tasks: BackgroundTasks,
+    current_user: dict[str, Any] = Depends(get_current_user),
     db: Database = Depends(get_db),
 ) -> dict[str, Any]:
-    job = db.get_job(job_id)
-    if not job:
-        raise HTTPException(status_code=404, detail="Job not found")
+    job = _get_owned_job(job_id, current_user["id"], db)
 
     updates = payload.model_dump(exclude_none=True)
     updates["status"] = "RENDERING"
@@ -196,11 +213,10 @@ def approve_and_render_job(
 def retry_job(
     job_id: str,
     background_tasks: BackgroundTasks,
+    current_user: dict[str, Any] = Depends(get_current_user),
     db: Database = Depends(get_db),
 ) -> dict[str, Any]:
-    job = db.get_job(job_id)
-    if not job:
-        raise HTTPException(status_code=404, detail="Job not found")
+    job = _get_owned_job(job_id, current_user["id"], db)
 
     stage = "render_final" if job.get("raw_video_r2_key") and job.get("vi_segments_json") else "ingest_and_translate"
     updated = db.update_job(job_id, {"status": "QUEUED", "error_message": None}) or job
@@ -209,10 +225,12 @@ def retry_job(
 
 
 @router.delete("/{job_id}", status_code=204)
-def delete_job(job_id: str, db: Database = Depends(get_db)) -> None:
-    job = db.get_job(job_id)
-    if not job:
-        raise HTTPException(status_code=404, detail="Job not found")
+def delete_job(
+    job_id: str,
+    current_user: dict[str, Any] = Depends(get_current_user),
+    db: Database = Depends(get_db),
+) -> None:
+    job = _get_owned_job(job_id, current_user["id"], db)
 
     # Clean up stored media files on B2/R2/local when deleting a job
     try:

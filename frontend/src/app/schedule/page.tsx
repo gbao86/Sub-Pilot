@@ -58,7 +58,7 @@ export default function SchedulePage() {
     void load();
   }, [backendOnline]);
 
-  const readyJobs = jobs.filter((j) => j.status === "READY" || j.status === "WAITING_REVIEW");
+  const readyJobs = jobs.filter((j) => j.status === "READY");
 
   const stats = {
     pending: posts.filter((p) => p.status === "PENDING").length,
@@ -69,8 +69,9 @@ export default function SchedulePage() {
 
   const handleToggleTikTokMode = async (post: ScheduledPost) => {
     if (post.publish_mode === "facebook_reels_api") return;
-    const nextMode: PublishMode =
-      post.publish_mode === "tiktok_api_draft" ? "tiktok_playwright" : "tiktok_api_draft";
+    const cycle: PublishMode[] = ["tiktok_zernio", "tiktok_api_draft", "tiktok_playwright"];
+    const idx = cycle.indexOf(post.publish_mode);
+    const nextMode: PublishMode = cycle[(idx + 1) % cycle.length];
 
     setErrorMsg(null);
     try {
@@ -124,6 +125,7 @@ export default function SchedulePage() {
   };
 
   const modeLabel = (mode: PublishMode) => {
+    if (mode === "tiktok_zernio") return t.schedule.modeZernio;
     if (mode === "tiktok_api_draft") return t.schedule.modeDraft;
     if (mode === "tiktok_playwright") return t.schedule.modeAuto;
     return t.schedule.modeFb;
@@ -287,9 +289,11 @@ export default function SchedulePage() {
                       title={t.schedule.switchHint}
                       onClick={() => void handleToggleTikTokMode(post)}
                       className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition ${
-                        post.publish_mode === "tiktok_playwright"
-                          ? "border-indigo-300 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 dark:border-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-300"
-                          : "border-zinc-200 bg-zinc-50 text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800/80 dark:text-zinc-200"
+                        post.publish_mode === "tiktok_zernio"
+                          ? "border-emerald-300 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300"
+                          : post.publish_mode === "tiktok_playwright"
+                            ? "border-indigo-300 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 dark:border-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-300"
+                            : "border-zinc-200 bg-zinc-50 text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800/80 dark:text-zinc-200"
                       }`}
                     >
                       <ArrowLeftRight className="h-3.5 w-3.5" />

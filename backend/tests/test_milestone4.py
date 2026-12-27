@@ -21,6 +21,10 @@ from backend.services.publisher.platforms.tiktok_web import (
     normalize_playwright_cookies,
     parse_proxy_config,
 )
+from backend.services.publisher.platforms.tiktok_zernio import (
+    TikTokZernioPublisher,
+    list_zernio_tiktok_accounts,
+)
 from backend.services.publisher.scheduler import cleanup_old_media, process_due_posts
 
 
@@ -78,7 +82,7 @@ def test_facebook_reels_3step_flow(monkeypatch: pytest.MonkeyPatch) -> None:
     assert len(calls) == 3
 
 
-def test_tiktok_api_draft_auto_refresh_and_file_upload(
+def test_tiktok_api_direct_post_with_caption_and_auto_refresh(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     local_mp4 = tmp_path / "final.mp4"
@@ -88,6 +92,8 @@ def test_tiktok_api_draft_auto_refresh_and_file_upload(
         "backend.services.publisher.platforms.tiktok_api.refresh_oauth_token",
         lambda rt: {"access_token": "act.new_token", "refresh_token": rt, "expires_at": 9999999999},
     )
+
+    seen_urls: list[str] = []
 
     class FakeClient:
         def __init__(self, *args: Any, **kwargs: Any) -> None:
@@ -100,12 +106,24 @@ def test_tiktok_api_draft_auto_refresh_and_file_upload(
             pass
 
         def post(self, url: str, headers: dict[str, str], json: dict[str, Any]):
+            seen_urls.append(url)
             assert headers["Authorization"] == "Bearer act.new_token"
+            if "creator_info/query" in url:
+                return httpx.Response(
+                    200,
+                    json={
+                        "data": {"privacy_level_options": ["PUBLIC_TO_EVERYONE", "SELF_ONLY"]},
+                        "error": {"code": "ok"},
+                    },
+                )
+            assert "post/publish/video/init" in url
+            assert json["post_info"]["title"] == "Auto caption #fyp"
+            assert json["post_info"]["privacy_level"] == "PUBLIC_TO_EVERYONE"
             assert json["source_info"]["source"] == "FILE_UPLOAD"
             return httpx.Response(
                 200,
                 json={
-                    "data": {"publish_id": "v_inbox_777", "upload_url": "https://upload.tiktokapis.com/put/1"},
+                    "data": {"publish_id": "v_direct_888", "upload_url": "https://upload.tiktokapis.com/put/1"},
                     "error": {"code": "ok"},
                 },
             )
@@ -121,17 +139,158 @@ def test_tiktok_api_draft_auto_refresh_and_file_upload(
         post_id="p2",
         job_id="j2",
         channel_id="c2",
-        channel_name="TikTok Draft Channel",
+        channel_name="TikTok Direct Channel",
         publish_mode="tiktok_api_draft",
-        caption="Draft caption #fyp",
+        caption="Auto caption #fyp",
         video_url="https://b2.example/final.mp4",
         local_video_path=local_mp4,
         credentials={"access_token": "act.old", "refresh_token": "rft.123", "expires_at": 1},
     )
     res = pub.publish(ctx)
-    assert res.status == "DRAFTED"
-    assert res.platform_post_id == "v_inbox_777"
+    assert res.status == "PUBLISHED"
+    assert res.platform_post_id == "v_direct_888"
     assert res.updated_credentials and res.updated_credentials["access_token"] == "act.new_token"
+    assert any("post/publish/video/init" in u for u in seen_urls)
+
+
+def test_tiktok_api_sandbox_self_only_retry_and_draft_fallback(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    local_mp4 = tmp_path / "final.mp4"
+    local_mp4.write_bytes(b"0000ftypmp42testbytes")
+
+    # Case 1: Unaudited sandbox rejects PUBLIC_TO_EVERYONE -> retries SELF_ONLY with caption
+    privacies: list[str] = []
+
+    class SandboxClient:
+        def __init__(self, *args: Any, **kwargs: Any) -> None:
+            pass
+
+        def __enter__(self) -> "SandboxClient":
+            return self
+
+        def __exit__(self, *args: Any) -> None:
+            pass
+
+        def post(self, url: str, headers: dict[str, str], json: dict[str, Any]):
+            if "creator_info/query" in url:
+                return httpx.Response(200, json={"data": {"privacy_level_options": ["PUBLIC_TO_EVERYONE", "SELF_ONLY"]}, "error": {"code": "ok"}})
+            priv = json["post_info"]["privacy_level"]
+            privacies.append(priv)
+            if priv == "PUBLIC_TO_EVERYONE":
+                return httpx.Response(403, json={"error": {"code": "unaudited_client_can_only_post_to_private_accounts"}})
+            return httpx.Response(
+                200,
+                json={"data": {"publish_id": "v_sb_1", "upload_url": "https://upload.tiktokapis.com/put/sb"}, "error": {"code": "ok"}},
+            )
+
+        def put(self, url: str, content: bytes, headers: dict[str, str]):
+            return httpx.Response(201, text="OK")
+
+    monkeypatch.setattr(httpx, "Client", SandboxClient)
+    pub = TikTokApiDraftPublisher()
+    ctx = PublishContext(
+        post_id="p_sb",
+        job_id="j_sb",
+        channel_id="c_sb",
+        channel_name="Sandbox",
+        publish_mode="tiktok_api_draft",
+        caption="Sandbox caption #test",
+        video_url="https://b2.example/final.mp4",
+        local_video_path=local_mp4,
+        credentials={"access_token": "act.sb"},
+    )
+    res_sb = pub.publish(ctx)
+    assert res_sb.status == "PUBLISHED"
+    assert privacies == ["PUBLIC_TO_EVERYONE", "SELF_ONLY"]
+
+    # Case 2: Token lacks video.publish -> falls back to Inbox Drafts
+    class NoPublishScopeClient:
+        def __init__(self, *args: Any, **kwargs: Any) -> None:
+            pass
+
+        def __enter__(self) -> "NoPublishScopeClient":
+            return self
+
+        def __exit__(self, *args: Any) -> None:
+            pass
+
+        def post(self, url: str, headers: dict[str, str], json: dict[str, Any]):
+            if "creator_info/query" in url:
+                return httpx.Response(403, json={"error": {"code": "scope_not_authorized"}})
+            if "post/publish/video/init" in url:
+                return httpx.Response(403, json={"error": {"code": "scope_not_authorized"}})
+            assert "post/publish/inbox/video/init" in url
+            return httpx.Response(
+                200,
+                json={"data": {"publish_id": "v_inbox_777", "upload_url": "https://upload.tiktokapis.com/put/draft"}, "error": {"code": "ok"}},
+            )
+
+        def put(self, url: str, content: bytes, headers: dict[str, str]):
+            return httpx.Response(201, text="OK")
+
+    monkeypatch.setattr(httpx, "Client", NoPublishScopeClient)
+    res_draft = pub.publish(ctx)
+    assert res_draft.status == "DRAFTED"
+    assert res_draft.platform_post_id == "v_inbox_777"
+
+
+def test_tiktok_zernio_3rd_party_publisher_and_accounts(monkeypatch: pytest.MonkeyPatch) -> None:
+    captured: dict[str, Any] = {}
+
+    class FakeZernioClient:
+        def __init__(self, *args: Any, **kwargs: Any) -> None:
+            pass
+
+        def __enter__(self) -> "FakeZernioClient":
+            return self
+
+        def __exit__(self, *args: Any) -> None:
+            pass
+
+        def get(self, url: str, headers: dict[str, str]):
+            assert headers["Authorization"] == "Bearer zn_test_key"
+            return httpx.Response(
+                200,
+                json={
+                    "accounts": [
+                        {"_id": "acc_tt_1", "platform": "tiktok", "username": "my_tiktok"},
+                        {"_id": "acc_ig_2", "platform": "instagram", "username": "my_ig"},
+                    ]
+                },
+            )
+
+        def post(self, url: str, headers: dict[str, str], json: dict[str, Any]):
+            captured["url"] = url
+            captured["headers"] = headers
+            captured["json"] = json
+            return httpx.Response(201, json={"post": {"_id": "zn_post_999"}})
+
+    monkeypatch.setattr(httpx, "Client", FakeZernioClient)
+
+    accounts = list_zernio_tiktok_accounts("zn_test_key")
+    assert accounts == [{"id": "acc_tt_1", "username": "my_tiktok", "platform": "tiktok"}]
+
+    pub = TikTokZernioPublisher()
+    ctx = PublishContext(
+        post_id="p_zn",
+        job_id="j_zn",
+        channel_id="c_zn",
+        channel_name="TikTok Zernio",
+        publish_mode="tiktok_zernio",
+        caption="Viral video #xuhuong",
+        video_url="https://b2.example/final.mp4",
+        credentials={"api_key": "zn_test_key", "account_id": "acc_tt_1"},
+    )
+    res = pub.publish(ctx)
+    assert res.status == "PUBLISHED"
+    assert res.platform_post_id == "zn_post_999"
+    assert captured["url"].endswith("/v2/posts")
+    assert captured["json"]["content"] == "Viral video #xuhuong"
+    assert captured["json"]["mediaItems"] == [{"type": "video", "url": "https://b2.example/final.mp4"}]
+    assert captured["json"]["platforms"][0]["accountId"] == "acc_tt_1"
+    assert captured["json"]["platforms"][0]["platformOptions"]["privacyLevel"] == "PUBLIC_TO_EVERYONE"
+    assert captured["json"]["publishNow"] is True
 
 
 def test_tiktok_web_helpers_proxy_and_cookies() -> None:

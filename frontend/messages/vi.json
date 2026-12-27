@@ -7,7 +7,8 @@
     "quickAdd": "Thêm nhanh",
     "review": "Review Studio",
     "schedule": "Lịch đăng",
-    "settings": "Cài đặt"
+    "settings": "Cài đặt",
+    "guide": "Hướng dẫn"
   },
   "common": {
     "save": "Lưu thay đổi",
@@ -90,7 +91,8 @@
     "scheduleTime": "Thời gian đăng (Giờ VN)",
     "captionLabel": "Caption & Hashtags",
     "createSchedule": "Lên lịch ngay",
-    "modeDraft": "TikTok API Nháp",
+    "modeDraft": "TikTok API (Direct/Nháp)",
+    "modeZernio": "TikTok Zernio API (Auto)",
     "modeAuto": "Playwright Tự động",
     "modeFb": "Facebook Reels API",
     "switchHint": "Click để chuyển nhanh chế độ đăng TikTok",

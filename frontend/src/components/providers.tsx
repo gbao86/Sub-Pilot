@@ -1,10 +1,10 @@
 "use client";
 
-import React, { createContext, useContext, useEffect, useMemo, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import viMessages from "../../messages/vi.json";
 import enMessages from "../../messages/en.json";
-import type { Locale } from "@/lib/types";
-import { api } from "@/lib/api";
+import type { Locale, UserProfile } from "@/lib/types";
+import { api, getAuthToken, setAuthToken } from "@/lib/api";
 
 type Theme = "light" | "dark";
 type Messages = typeof viMessages;
@@ -23,6 +23,10 @@ interface AppContextValue {
   t: Messages;
   backendOnline: boolean | null;
   checkBackendHealth: () => Promise<boolean>;
+  user: UserProfile | null;
+  authLoading: boolean;
+  setSession: (token: string, user: UserProfile) => void;
+  logout: () => void;
 }
 
 const AppContext = createContext<AppContextValue | null>(null);
@@ -31,8 +35,10 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
   const [locale, setLocaleState] = useState<Locale>("vi");
   const [theme, setThemeState] = useState<Theme>("light");
   const [backendOnline, setBackendOnline] = useState<boolean | null>(null);
+  const [user, setUser] = useState<UserProfile | null>(null);
+  const [authLoading, setAuthLoading] = useState<boolean>(true);
 
-  const checkBackendHealth = async (): Promise<boolean> => {
+  const checkBackendHealth = useCallback(async (): Promise<boolean> => {
     try {
       await api.health();
       setBackendOnline(true);
@@ -41,7 +47,18 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
       setBackendOnline(false);
       return false;
     }
-  };
+  }, []);
+
+  const setSession = useCallback((token: string, nextUser: UserProfile) => {
+    setAuthToken(token);
+    setUser(nextUser);
+    setAuthLoading(false);
+  }, []);
+
+  const logout = useCallback(() => {
+    setAuthToken(null);
+    setUser(null);
+  }, []);
 
   useEffect(() => {
     const savedLocale = window.localStorage.getItem("subpilot_locale");
@@ -55,7 +72,27 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
     document.documentElement.classList.toggle("dark", resolvedTheme === "dark");
 
     void checkBackendHealth();
-  }, []);
+
+    const token = getAuthToken();
+    if (token) {
+      api
+        .me()
+        .then((profile) => setUser(profile))
+        .catch(() => {
+          setAuthToken(null);
+          setUser(null);
+        })
+        .finally(() => setAuthLoading(false));
+    } else {
+      setAuthLoading(false);
+    }
+
+    const handleUnauthorized = () => {
+      setUser(null);
+    };
+    window.addEventListener("subpilot:unauthorized", handleUnauthorized);
+    return () => window.removeEventListener("subpilot:unauthorized", handleUnauthorized);
+  }, [checkBackendHealth]);
 
   const setLocale = (loc: Locale) => {
     setLocaleState(loc);
@@ -81,8 +118,12 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
       t: MESSAGE_MAP[locale],
       backendOnline,
       checkBackendHealth,
+      user,
+      authLoading,
+      setSession,
+      logout,
     }),
-    [locale, theme, backendOnline]
+    [locale, theme, backendOnline, checkBackendHealth, user, authLoading, setSession, logout]
   );
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;

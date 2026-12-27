@@ -7,7 +7,8 @@
     "quickAdd": "Quick Add",
     "review": "Review Studio",
     "schedule": "Schedule",
-    "settings": "Settings"
+    "settings": "Settings",
+    "guide": "Guide"
   },
   "common": {
     "save": "Save Changes",
@@ -90,7 +91,8 @@
     "scheduleTime": "Publish Time (VN Time)",
     "captionLabel": "Caption & Hashtags",
     "createSchedule": "Schedule Now",
-    "modeDraft": "TikTok API Draft",
+    "modeDraft": "TikTok API (Direct/Draft)",
+    "modeZernio": "TikTok Zernio API (Auto)",
     "modeAuto": "Playwright Auto",
     "modeFb": "Facebook Reels API",
     "switchHint": "Click to switch TikTok publish mode",

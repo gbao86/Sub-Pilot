@@ -15,6 +15,12 @@ Mọi thay đổi quan trọng của **Sub-Pilot** đều được ghi nhận đ
 - **Tải video đa nền tảng (`ytdlp.py`)**
   - Bổ sung `YtDlpDownloader` hỗ trợ **YouTube / Shorts, Facebook, Instagram, X (Twitter), TikTok và Douyin** tự ghép video + audio HD MP4 qua FFmpeg.
   - Tự động nhận diện nền tảng (`detect_source_platform`) kèm bộ chọn **Nguồn video** (`Auto`, `Douyin`, `TikTok`, `YouTube`, `Facebook`, `Instagram`, `X`) trên màn hình Thêm nhanh.
+- **Xác thực Đa người dùng & Cô lập Dữ liệu (`backend/core/auth.py`, `backend/api/routes/auth.py`, `frontend/src/app/login/page.tsx`)**
+  - Bổ sung Đăng ký / Đăng nhập / Đăng xuất bằng mật khẩu băm `scrypt` + JWT HS256 (tận dụng `ENCRYPTION_KEY`, không cần thêm biến môi trường).
+  - Thêm bảng `users` và cột `user_id` trên `channels`, `video_jobs`, `scheduled_posts` (`supabase/migrations/20261227_multi_user_auth.sql`); chặn `401` khi chưa đăng nhập và tách biệt 100% dữ liệu giữa các tài khoản (người đăng ký đầu tiên tự nhận quyền `admin` và kế thừa dữ liệu cũ).
+  - Thêm `AuthGate` trên Frontend: người lạ truy cập link web chỉ thấy trang Đăng nhập, Hướng dẫn (`/guide`), Terms và Privacy.
+- **Trang Hướng dẫn sử dụng cho người mới (`/guide` — `frontend/src/app/guide/page.tsx`)**
+  - Xây dựng trang hướng dẫn 5 bước trực quan song ngữ **VI | EN** (Sáng/Tối), bao gồm hướng dẫn kết nối Zernio API, TikTok Mode 1/2, Facebook Reels, Review Studio và FAQ.
 - **Nâng cấp trải nghiệm Hàng đợi, Kênh, Pháp lý & Tối ưu Cloud Free-Tier**
   - Thêm nút xóa từng job, **Xoá lỗi** và **Xoá tất cả** tự động dọn sạch file media trên Backblaze B2 và Supabase.
   - Thêm nút **Tải video thành phẩm (MP4)** trong Review Studio với quy tắc đặt tên file chống trùng (`<slug>_<lang>_<short_id>_<raw|final>.mp4`).

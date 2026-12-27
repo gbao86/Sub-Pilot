@@ -18,6 +18,7 @@ class InMemoryDatabase:
     """In-memory fake of backend.core.database.Database for FastAPI TestClient."""
 
     def __init__(self) -> None:
+        self.users: dict[str, dict[str, Any]] = {}
         self.channels: dict[str, dict[str, Any]] = {}
         self.jobs: dict[str, dict[str, Any]] = {}
         self.schedules: dict[str, dict[str, Any]] = {}
@@ -27,9 +28,37 @@ class InMemoryDatabase:
             "p3": {"id": "p3", "name": "savetik", "priority": 3, "is_active": True, "cooldown_seconds": 2},
         }
 
-    def list_channels(self, active_only: bool = False) -> list[dict[str, Any]]:
+    def get_user_by_email(self, email: str) -> Optional[dict[str, Any]]:
+        target = email.strip().lower()
+        return next((u for u in self.users.values() if u["email"] == target), None)
+
+    def get_user_by_id(self, user_id: str) -> Optional[dict[str, Any]]:
+        return self.users.get(user_id)
+
+    def count_users(self) -> int:
+        return len(self.users)
+
+    def create_user(self, data: dict[str, Any]) -> dict[str, Any]:
+        uid = str(uuid.uuid4())
+        row = {"id": uid, **data}
+        self.users[uid] = row
+        return row
+
+    def claim_legacy_records(self, user_id: str) -> None:
+        for store in (self.channels, self.jobs, self.schedules):
+            for row in store.values():
+                if row.get("user_id") is None:
+                    row["user_id"] = user_id
+
+    def list_channels(
+        self, active_only: bool = False, user_id: Optional[str] = None
+    ) -> list[dict[str, Any]]:
         rows = list(self.channels.values())
-        return [r for r in rows if r.get("is_active")] if active_only else rows
+        if active_only:
+            rows = [r for r in rows if r.get("is_active")]
+        if user_id is not None:
+            rows = [r for r in rows if r.get("user_id") == user_id]
+        return rows
 
     def get_channel(self, channel_id: str) -> Optional[dict[str, Any]]:
         return self.channels.get(channel_id)
@@ -58,10 +87,17 @@ class InMemoryDatabase:
         self.providers[provider_id].update(updates)
         return self.providers[provider_id]
 
-    def list_jobs(self, status: Optional[str] = None, limit: int = 50) -> list[dict[str, Any]]:
+    def list_jobs(
+        self,
+        status: Optional[str] = None,
+        limit: int = 50,
+        user_id: Optional[str] = None,
+    ) -> list[dict[str, Any]]:
         rows = list(self.jobs.values())
         if status:
             rows = [r for r in rows if r.get("status") == status]
+        if user_id is not None:
+            rows = [r for r in rows if r.get("user_id") == user_id]
         return rows[:limit]
 
     def get_job(self, job_id: str) -> Optional[dict[str, Any]]:
@@ -82,10 +118,17 @@ class InMemoryDatabase:
     def delete_job(self, job_id: str) -> bool:
         return self.jobs.pop(job_id, None) is not None
 
-    def list_scheduled_posts(self, status: Optional[str] = None, limit: int = 100) -> list[dict[str, Any]]:
+    def list_scheduled_posts(
+        self,
+        status: Optional[str] = None,
+        limit: int = 100,
+        user_id: Optional[str] = None,
+    ) -> list[dict[str, Any]]:
         rows = list(self.schedules.values())
         if status:
             rows = [r for r in rows if r.get("status") == status]
+        if user_id is not None:
+            rows = [r for r in rows if r.get("user_id") == user_id]
         return rows[:limit]
 
     def get_scheduled_post(self, post_id: str) -> Optional[dict[str, Any]]:
@@ -172,18 +215,33 @@ def test_fastapi_milestone2_end_to_end_routes(monkeypatch: pytest.MonkeyPatch) -
     isolated_settings = Settings(_env_file=None)
     monkeypatch.setattr("backend.core.config.get_settings", lambda: isolated_settings)
     monkeypatch.setattr("backend.core.crypto.get_settings", lambda: isolated_settings)
+    monkeypatch.setattr("backend.core.auth.get_settings", lambda: isolated_settings)
     app.dependency_overrides[get_db] = lambda: fake_db
     set_job_dispatcher(lambda job_id, stage: dispatched.append((job_id, stage)))
 
     try:
         client = TestClient(app)
 
-        # 1. Health
+        # 1. Health is public; protected routes require JWT auth
         assert client.get("/health").json() == {"status": "ok"}
+        assert client.get("/api/jobs").status_code == 401
+        assert client.get("/api/channels").status_code == 401
+        assert client.get("/api/schedule").status_code == 401
+
+        # 1b. Register first user (admin) & login
+        reg1 = client.post(
+            "/api/auth/register",
+            json={"email": "owner@example.com", "password": "password123", "display_name": "Owner"},
+        )
+        assert reg1.status_code == 201
+        assert reg1.json()["user"]["role"] == "admin"
+        h1 = {"Authorization": f"Bearer {reg1.json()['access_token']}"}
+        assert client.get("/api/auth/me", headers=h1).json()["email"] == "owner@example.com"
 
         # 2. Create channel with encrypted cookies -> response never leaks credentials_encrypted
         ch_resp = client.post(
             "/api/channels",
+            headers=h1,
             json={
                 "name": "My TikTok EN",
                 "platform": "tiktok",
@@ -198,13 +256,14 @@ def test_fastapi_milestone2_end_to_end_routes(monkeypatch: pytest.MonkeyPatch) -
         assert "credentials_encrypted" not in ch
 
         # Test cookies validation
-        test_ck = client.post(f"/api/channels/{ch['id']}/test-cookies")
+        test_ck = client.post(f"/api/channels/{ch['id']}/test-cookies", headers=h1)
         assert test_ck.status_code == 200
         assert test_ck.json()["valid"] is True
 
         # 3. Create job -> sanitizes URL, inherits channel target_language='en', dispatches ingest_and_translate
         job_resp = client.post(
             "/api/jobs",
+            headers=h1,
             json={
                 "source_url": "复制打开抖音 https://v.douyin.com/xyz123/ 看看作品",
                 "channel_id": ch["id"],
@@ -219,6 +278,7 @@ def test_fastapi_milestone2_end_to_end_routes(monkeypatch: pytest.MonkeyPatch) -
         # 4. Approve job -> saves edits and dispatches render_final
         approve_resp = client.post(
             f"/api/jobs/{job['id']}/approve",
+            headers=h1,
             json={
                 "selected_caption": "Must watch! #fyp",
                 "hardsub_mode": "blur",
@@ -232,6 +292,7 @@ def test_fastapi_milestone2_end_to_end_routes(monkeypatch: pytest.MonkeyPatch) -
         # 5. Schedule post & 1-click mode override
         sched_resp = client.post(
             "/api/schedule",
+            headers=h1,
             json={
                 "job_id": job["id"],
                 "channel_id": ch["id"],
@@ -245,18 +306,40 @@ def test_fastapi_milestone2_end_to_end_routes(monkeypatch: pytest.MonkeyPatch) -
 
         switch_resp = client.patch(
             f"/api/schedule/{sched['id']}",
+            headers=h1,
             json={"publish_mode": "tiktok_playwright"},
         )
         assert switch_resp.status_code == 200
         assert switch_resp.json()["publish_mode"] == "tiktok_playwright"
 
-        # 6. Providers reorder
+        # 6. Providers reorder (admin allowed)
         reorder_resp = client.put(
             "/api/providers/reorder",
+            headers=h1,
             json={"items": [{"id": "p2", "priority": 1}, {"id": "p1", "priority": 2}]},
         )
         assert reorder_resp.status_code == 200
         assert reorder_resp.json()[0]["name"] == "tikwm"
+
+        # 7. Multi-user strict isolation: User 2 cannot see or touch User 1's data
+        reg2 = client.post(
+            "/api/auth/register",
+            json={"email": "guest@example.com", "password": "password456", "display_name": "Guest"},
+        )
+        assert reg2.status_code == 201
+        assert reg2.json()["user"]["role"] == "user"
+        h2 = {"Authorization": f"Bearer {reg2.json()['access_token']}"}
+
+        assert client.get("/api/jobs", headers=h2).json() == []
+        assert client.get("/api/channels", headers=h2).json() == []
+        assert client.get("/api/schedule", headers=h2).json() == []
+        assert client.get(f"/api/jobs/{job['id']}", headers=h2).status_code == 404
+        assert client.delete(f"/api/channels/{ch['id']}", headers=h2).status_code == 404
+        assert client.put(
+            "/api/providers/reorder",
+            headers=h2,
+            json={"items": [{"id": "p1", "priority": 1}]},
+        ).status_code == 403
     finally:
         app.dependency_overrides.clear()
         set_job_dispatcher(None)

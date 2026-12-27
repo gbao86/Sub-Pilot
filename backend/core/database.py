@@ -42,12 +42,41 @@ class Database:
             self._client = create_client(self.url, self.service_role_key)
         return self._client
 
+    # --- Users ---
+
+    def get_user_by_email(self, email: str) -> Optional[dict[str, Any]]:
+        res = self.client.table("users").select("*").eq("email", email.strip().lower()).limit(1).execute()
+        rows = res.data or []
+        return rows[0] if rows else None
+
+    def get_user_by_id(self, user_id: str) -> Optional[dict[str, Any]]:
+        res = self.client.table("users").select("*").eq("id", user_id).limit(1).execute()
+        rows = res.data or []
+        return rows[0] if rows else None
+
+    def count_users(self) -> int:
+        res = self.client.table("users").select("id").execute()
+        return len(res.data or [])
+
+    def create_user(self, data: dict[str, Any]) -> dict[str, Any]:
+        res = self.client.table("users").insert(data).execute()
+        return res.data[0]
+
+    def claim_legacy_records(self, user_id: str) -> None:
+        """Assign pre-auth rows (where user_id IS NULL) to the first registered admin user."""
+        for table in ("channels", "video_jobs", "scheduled_posts"):
+            self.client.table(table).update({"user_id": user_id}).is_("user_id", "null").execute()
+
     # --- Channels ---
 
-    def list_channels(self, active_only: bool = False) -> list[dict[str, Any]]:
+    def list_channels(
+        self, active_only: bool = False, user_id: Optional[str] = None
+    ) -> list[dict[str, Any]]:
         query = self.client.table("channels").select("*").order("created_at", desc=True)
         if active_only:
             query = query.eq("is_active", True)
+        if user_id is not None:
+            query = query.eq("user_id", user_id)
         res = query.execute()
         return list(res.data or [])
 
@@ -92,7 +121,12 @@ class Database:
 
     # --- Video Jobs ---
 
-    def list_jobs(self, status: Optional[str] = None, limit: int = 50) -> list[dict[str, Any]]:
+    def list_jobs(
+        self,
+        status: Optional[str] = None,
+        limit: int = 50,
+        user_id: Optional[str] = None,
+    ) -> list[dict[str, Any]]:
         query = (
             self.client.table("video_jobs")
             .select("*")
@@ -101,6 +135,8 @@ class Database:
         )
         if status:
             query = query.eq("status", status)
+        if user_id is not None:
+            query = query.eq("user_id", user_id)
         res = query.execute()
         return list(res.data or [])
 
@@ -124,7 +160,12 @@ class Database:
 
     # --- Scheduled Posts ---
 
-    def list_scheduled_posts(self, status: Optional[str] = None, limit: int = 100) -> list[dict[str, Any]]:
+    def list_scheduled_posts(
+        self,
+        status: Optional[str] = None,
+        limit: int = 100,
+        user_id: Optional[str] = None,
+    ) -> list[dict[str, Any]]:
         query = (
             self.client.table("scheduled_posts")
             .select("*")
@@ -133,6 +174,8 @@ class Database:
         )
         if status:
             query = query.eq("status", status)
+        if user_id is not None:
+            query = query.eq("user_id", user_id)
         res = query.execute()
         return list(res.data or [])
 

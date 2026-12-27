@@ -7,11 +7,12 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from backend.api.dispatcher import dispatch_scheduler_tick
+from backend.core.auth import get_current_user
 from backend.core.database import Database, get_db
 
 router = APIRouter(prefix="/schedule", tags=["schedule"])
 
-PublishMode = Literal["tiktok_api_draft", "tiktok_playwright", "facebook_reels_api"]
+PublishMode = Literal["tiktok_api_draft", "tiktok_playwright", "tiktok_zernio", "facebook_reels_api"]
 
 
 class ScheduleCreateRequest(BaseModel):
@@ -32,27 +33,30 @@ class ScheduleUpdateRequest(BaseModel):
 def list_scheduled_posts(
     status: Optional[str] = Query(default=None),
     limit: int = Query(default=100, ge=1, le=200),
+    current_user: dict[str, Any] = Depends(get_current_user),
     db: Database = Depends(get_db),
 ) -> list[dict[str, Any]]:
-    return db.list_scheduled_posts(status=status, limit=limit)
+    return db.list_scheduled_posts(status=status, limit=limit, user_id=current_user["id"])
 
 
 @router.post("", status_code=201)
 def create_scheduled_post(
     payload: ScheduleCreateRequest,
+    current_user: dict[str, Any] = Depends(get_current_user),
     db: Database = Depends(get_db),
 ) -> dict[str, Any]:
     job = db.get_job(payload.job_id)
-    if not job:
+    if not job or job.get("user_id") != current_user["id"]:
         raise HTTPException(status_code=404, detail="Job not found")
 
     channel = db.get_channel(payload.channel_id)
-    if not channel:
+    if not channel or channel.get("user_id") != current_user["id"]:
         raise HTTPException(status_code=404, detail="Channel not found")
 
     publish_mode = payload.publish_mode or channel["publish_mode"]
     return db.create_scheduled_post(
         {
+            "user_id": current_user["id"],
             "job_id": payload.job_id,
             "channel_id": payload.channel_id,
             "publish_mode": publish_mode,
@@ -67,8 +71,13 @@ def create_scheduled_post(
 def update_scheduled_post(
     post_id: str,
     payload: ScheduleUpdateRequest,
+    current_user: dict[str, Any] = Depends(get_current_user),
     db: Database = Depends(get_db),
 ) -> dict[str, Any]:
+    existing = db.get_scheduled_post(post_id)
+    if not existing or existing.get("user_id") != current_user["id"]:
+        raise HTTPException(status_code=404, detail="Scheduled post not found")
+
     updates: dict[str, Any] = {}
     if payload.publish_mode is not None:
         updates["publish_mode"] = payload.publish_mode
@@ -87,9 +96,15 @@ def update_scheduled_post(
 
 
 @router.delete("/{post_id}", status_code=204)
-def delete_scheduled_post(post_id: str, db: Database = Depends(get_db)) -> None:
-    if not db.delete_scheduled_post(post_id):
+def delete_scheduled_post(
+    post_id: str,
+    current_user: dict[str, Any] = Depends(get_current_user),
+    db: Database = Depends(get_db),
+) -> None:
+    existing = db.get_scheduled_post(post_id)
+    if not existing or existing.get("user_id") != current_user["id"]:
         raise HTTPException(status_code=404, detail="Scheduled post not found")
+    db.delete_scheduled_post(post_id)
 
 
 @router.post("/run-now")

@@ -18,6 +18,7 @@ from backend.services.publisher.notifier import TelegramNotifier
 from backend.services.publisher.platforms.facebook_reels import FacebookReelsPublisher
 from backend.services.publisher.platforms.tiktok_api import TikTokApiDraftPublisher
 from backend.services.publisher.platforms.tiktok_web import TikTokWebPublisher
+from backend.services.publisher.platforms.tiktok_zernio import TikTokZernioPublisher
 
 logger = logging.getLogger(__name__)
 
@@ -32,6 +33,7 @@ def build_default_publishers() -> dict[str, BasePublisher]:
         FacebookReelsPublisher(),
         TikTokApiDraftPublisher(),
         TikTokWebPublisher(),
+        TikTokZernioPublisher(),
     ]
     return {pub.mode: pub for pub in adapters}
 

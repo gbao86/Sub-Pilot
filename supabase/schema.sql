@@ -1,12 +1,24 @@
 -- Douyin Auto-Edit & Multi-Platform Publisher
 -- Supabase PostgreSQL Schema (includes Multi-language Addendum: vi / en)
 
+-- 0. Users (Multi-user authentication & per-user data isolation)
+CREATE TABLE IF NOT EXISTS users (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    email TEXT UNIQUE NOT NULL,
+    display_name TEXT NOT NULL,
+    password_hash TEXT NOT NULL,
+    role TEXT NOT NULL DEFAULT 'user' CHECK (role IN ('admin', 'user')),
+    created_at TIMESTAMPTZ DEFAULT NOW(),
+    updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
 -- 1. Channels (TikTok & Facebook Pages)
 CREATE TABLE IF NOT EXISTS channels (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID REFERENCES users(id) ON DELETE CASCADE,
     name TEXT NOT NULL,
     platform TEXT NOT NULL CHECK (platform IN ('tiktok', 'facebook_reels')),
-    publish_mode TEXT NOT NULL CHECK (publish_mode IN ('tiktok_api_draft', 'tiktok_playwright', 'facebook_reels_api')),
+    publish_mode TEXT NOT NULL CHECK (publish_mode IN ('tiktok_api_draft', 'tiktok_playwright', 'tiktok_zernio', 'facebook_reels_api')),
     target_language TEXT NOT NULL DEFAULT 'vi' CHECK (target_language IN ('vi', 'en')),
     credentials_encrypted TEXT NOT NULL, -- AES-256 JSON (OAuth tokens or Playwright cookies)
     proxy_url TEXT,                      -- Optional residential/ISP proxy for Playwright on Cloud
@@ -35,6 +47,7 @@ ON CONFLICT (name) DO NOTHING;
 -- 3. Video Jobs (Module 1 & Module 2 Pipeline)
 CREATE TABLE IF NOT EXISTS video_jobs (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID REFERENCES users(id) ON DELETE CASCADE,
     source_url TEXT NOT NULL,
     channel_id UUID REFERENCES channels(id) ON DELETE SET NULL,
     target_language TEXT NOT NULL DEFAULT 'vi' CHECK (target_language IN ('vi', 'en')),
@@ -62,9 +75,10 @@ CREATE INDEX IF NOT EXISTS idx_video_jobs_status ON video_jobs (status, created_
 -- 4. Scheduled Posts (Module 3 Publisher)
 CREATE TABLE IF NOT EXISTS scheduled_posts (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID REFERENCES users(id) ON DELETE CASCADE,
     job_id UUID NOT NULL REFERENCES video_jobs(id) ON DELETE CASCADE,
     channel_id UUID NOT NULL REFERENCES channels(id) ON DELETE CASCADE,
-    publish_mode TEXT NOT NULL CHECK (publish_mode IN ('tiktok_api_draft', 'tiktok_playwright', 'facebook_reels_api')),
+    publish_mode TEXT NOT NULL CHECK (publish_mode IN ('tiktok_api_draft', 'tiktok_playwright', 'tiktok_zernio', 'facebook_reels_api')),
     caption TEXT NOT NULL,
     scheduled_at TIMESTAMPTZ NOT NULL,   -- Stored UTC, displayed Asia/Ho_Chi_Minh
     status TEXT NOT NULL DEFAULT 'PENDING' CHECK (
