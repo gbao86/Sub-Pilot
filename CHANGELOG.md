@@ -19,6 +19,9 @@ Mọi thay đổi quan trọng của **Sub-Pilot** đều được ghi nhận đ
   - Bổ sung Đăng ký / Đăng nhập / Đăng xuất bằng mật khẩu băm `scrypt` + JWT HS256 (tận dụng `ENCRYPTION_KEY`, không cần thêm biến môi trường).
   - Thêm bảng `users` và cột `user_id` trên `channels`, `video_jobs`, `scheduled_posts` (`supabase/migrations/20261227_multi_user_auth.sql`); chặn `401` khi chưa đăng nhập và tách biệt 100% dữ liệu giữa các tài khoản (người đăng ký đầu tiên tự nhận quyền `admin` và kế thừa dữ liệu cũ).
   - Thêm `AuthGate` trên Frontend: người lạ truy cập link web chỉ thấy trang Đăng nhập, Hướng dẫn (`/guide`), Terms và Privacy.
+- **Trang Phân tích dữ liệu Admin & Cá nhân (`/analytics` — `backend/api/routes/analytics.py`, `frontend/src/app/analytics/page.tsx`)**
+  - Bổ sung `GET /api/analytics/me` (thống kê cá nhân tách biệt theo `user_id`) và `GET /api/analytics/admin` (giới hạn quyền `admin`, trả `403` cho user thường).
+  - Giao diện theo phong cách Studio tối giản (biểu đồ cột SVG 14 ngày không thêm thư viện nặng): Admin có 5 mục phân tích chuyên sâu (**Tổng quan, Người dùng, Pipeline & Nguồn tải, Đăng bài & Kênh, Nhật ký lỗi**) kèm nút chuyển xem chế độ cá nhân; User thường xem báo cáo hoạt động riêng của mình.
 - **Trang Hướng dẫn sử dụng cho người mới (`/guide` — `frontend/src/app/guide/page.tsx`)**
   - Xây dựng trang hướng dẫn 5 bước trực quan song ngữ **VI | EN** (Sáng/Tối), bao gồm hướng dẫn kết nối Zernio API, TikTok Mode 1/2, Facebook Reels, Review Studio và FAQ.
 - **Nâng cấp trải nghiệm Hàng đợi, Kênh, Pháp lý & Tối ưu Cloud Free-Tier**

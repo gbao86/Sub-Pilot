@@ -58,6 +58,16 @@ class Database:
         res = self.client.table("users").select("id").execute()
         return len(res.data or [])
 
+    def list_users(self, limit: int = 200) -> list[dict[str, Any]]:
+        res = (
+            self.client.table("users")
+            .select("id,email,display_name,role,created_at")
+            .order("created_at", desc=True)
+            .limit(limit)
+            .execute()
+        )
+        return list(res.data or [])
+
     def create_user(self, data: dict[str, Any]) -> dict[str, Any]:
         res = self.client.table("users").insert(data).execute()
         return res.data[0]

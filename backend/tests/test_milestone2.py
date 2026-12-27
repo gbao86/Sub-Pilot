@@ -38,6 +38,18 @@ class InMemoryDatabase:
     def count_users(self) -> int:
         return len(self.users)
 
+    def list_users(self, limit: int = 200) -> list[dict[str, Any]]:
+        return [
+            {
+                "id": u["id"],
+                "email": u["email"],
+                "display_name": u.get("display_name", ""),
+                "role": u.get("role", "user"),
+                "created_at": u.get("created_at"),
+            }
+            for u in list(self.users.values())[:limit]
+        ]
+
     def create_user(self, data: dict[str, Any]) -> dict[str, Any]:
         uid = str(uuid.uuid4())
         row = {"id": uid, **data}
@@ -340,6 +352,23 @@ def test_fastapi_milestone2_end_to_end_routes(monkeypatch: pytest.MonkeyPatch) -
             headers=h2,
             json={"items": [{"id": "p1", "priority": 1}]},
         ).status_code == 403
+
+        # 8. Analytics: user sees only own stats & gets 403 on admin analytics; admin gets system-wide stats
+        me_u1 = client.get("/api/analytics/me", headers=h1)
+        assert me_u1.status_code == 200
+        assert me_u1.json()["summary"]["total_jobs"] == 1
+        assert me_u1.json()["summary"]["total_channels"] == 1
+
+        me_u2 = client.get("/api/analytics/me", headers=h2)
+        assert me_u2.status_code == 200
+        assert me_u2.json()["summary"]["total_jobs"] == 0
+        assert me_u2.json()["summary"]["total_channels"] == 0
+
+        assert client.get("/api/analytics/admin", headers=h2).status_code == 403
+        admin_stats = client.get("/api/analytics/admin", headers=h1)
+        assert admin_stats.status_code == 200
+        assert admin_stats.json()["overview"]["total_users"] == 2
+        assert admin_stats.json()["overview"]["total_jobs"] == 1
     finally:
         app.dependency_overrides.clear()
         set_job_dispatcher(None)

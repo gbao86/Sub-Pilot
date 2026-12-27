@@ -1,4 +1,5 @@
 import type {
+  AdminAnalyticsResponse,
   AuthResponse,
   Channel,
   DownloaderProvider,
@@ -11,6 +12,7 @@ import type {
   SubtitleSegment,
   SubtitleStyle,
   TargetLanguage,
+  UserAnalyticsResponse,
   UserProfile,
   VideoJob,
 } from "./types";
@@ -89,6 +91,10 @@ export const api = {
   login: (payload: { email: string; password: string }) =>
     apiFetch<AuthResponse>("/api/auth/login", { method: "POST", body: JSON.stringify(payload) }),
   me: () => apiFetch<UserProfile>("/api/auth/me"),
+
+  // Analytics
+  getMyAnalytics: () => apiFetch<UserAnalyticsResponse>("/api/analytics/me"),
+  getAdminAnalytics: () => apiFetch<AdminAnalyticsResponse>("/api/analytics/admin"),
 
   // Jobs
   listJobs: (status?: string) =>

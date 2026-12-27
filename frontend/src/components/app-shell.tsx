@@ -4,6 +4,7 @@ import React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
+  BarChart3,
   BookOpen,
   CalendarClock,
   Film,
@@ -54,6 +55,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     { href: "/", label: t.nav.quickAdd, icon: PlusCircle },
     { href: "/review", label: t.nav.review, icon: Film },
     { href: "/schedule", label: t.nav.schedule, icon: CalendarClock },
+    { href: "/analytics", label: t.nav.analytics, icon: BarChart3 },
     { href: "/settings", label: t.nav.settings, icon: Settings },
     { href: "/guide", label: t.nav.guide, icon: BookOpen },
   ];
@@ -236,7 +238,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </div>
 
       {/* Mobile Bottom Navigation */}
-      <nav className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-[var(--border)] bg-[var(--bg)]/95 backdrop-blur-sm md:hidden">
+      <nav className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-6 border-t border-[var(--border)] bg-[var(--bg)]/95 backdrop-blur-sm md:hidden">
         {navItems.map((item) => {
           const active = pathname === item.href;
           const Icon = item.icon;
