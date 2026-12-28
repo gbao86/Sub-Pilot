@@ -25,6 +25,9 @@ Mọi thay đổi quan trọng của **Sub-Pilot** đều được ghi nhận đ
   - **Sticky Healthy Model/Provider:** Tự ghi nhớ model/API vừa phản hồi tốt để đưa lên đầu cho các lô tiếp theo, bỏ qua các model đang nghẽn.
   - **Adaptive Chunk Split (`100 → 50` câu):** Nếu 1 lô `100` câu lỗi `504`/`413`, tự động chẻ đôi thành `50 + 50` câu và giữ nguyên ngữ cảnh + mốc thời gian.
   - **Smart Retry Resume & Stale-Job Recovery:** Khi job đã tải xong video + tách thoại (`raw_segments_json`), bấm **Thử lại** sẽ nhảy thẳng vào bước dịch; tự chuyển các job kẹt quá `12 phút` sang `FAILED` (và bắt cả `BaseException` khi Modal ngắt ngang).
+- **Sắp xếp & Bộ lọc trang Lịch đăng (`frontend/src/app/schedule/page.tsx`)**
+  - Mặc định sắp xếp danh sách bài từ **mới nhất → cũ nhất** kèm nút chuyển đổi **Cũ nhất → Mới nhất**.
+  - Bổ sung bộ lọc nhanh theo **trạng thái** (kèm số lượng từng mục và cho phép bấm trực tiếp 4 thẻ KPI để lọc) và theo **ngày** theo múi giờ Việt Nam `Asia/Ho_Chi_Minh` (**Tất cả ngày, Hôm nay, Ngày mai, 7 ngày qua** hoặc chọn ngày cụ thể).
 - **Tự cập nhật hàng đợi & trạng thái render kiểu Adaptive Polling (`frontend/src/lib/use-adaptive-poll.ts`, `frontend/src/app/page.tsx`, `frontend/src/app/review/page.tsx`)**
   - Tự động giãn nhịp kiểm tra **`10s → 15s → 20s → 30s`** khi có video đang xử lý hoặc đang render (giảm tối đa request cho phim dài 10 phút trên Modal Free Tier).
   - Tạm dừng 100% khi ẩn tab trình duyệt (`document.hidden`), tự làm mới tức thì khi quay lại tab, và dừng hẳn về `0` request ngay khi mọi job hoàn tất; trong Review Studio tự động nạp `final_video_url` ngay khi render xong.
