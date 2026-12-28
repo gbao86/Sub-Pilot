@@ -93,6 +93,9 @@ def build_ffmpeg_render_command(
     fonts_dir: Optional[Path] = None,
     ffmpeg_path: Optional[str] = None,
     blur_y_pct: Optional[float] = None,
+    voiceover_path: Optional[Path] = None,
+    original_audio_volume: float = 0.18,
+    voiceover_volume: float = 1.0,
 ) -> list[str]:
     """Construct the exact high-retention FFmpeg command (CRF 18, BT.709, preserve FPS & AAC)."""
     ffmpeg_bin = ffmpeg_path or get_settings().ffmpeg_path
@@ -114,8 +117,35 @@ def build_ffmpeg_render_command(
             ass_filter = f"ass='{escaped_ass}':fontsdir='{escaped_fonts}'"
 
     cmd: list[str] = [ffmpeg_bin, "-y", "-i", str(input_video)]
+    use_shortest = False
 
-    if hardsub_mode == "blur":
+    if voiceover_path is not None:
+        cmd.extend(["-i", str(voiceover_path)])
+        if hardsub_mode == "blur":
+            center_ratio = max(0.07, min(0.93, (blur_y_pct if blur_y_pct is not None else 81.0) / 100.0))
+            band_top = max(0.0, min(0.86, center_ratio - 0.07))
+            video_graph = (
+                f"[0:v]split[base][blursrc];"
+                f"[blursrc]crop=iw:ih*0.14:0:ih*{band_top:.4f},boxblur=16:2[blurred];"
+                f"[base][blurred]overlay=0:H*{band_top:.4f},{ass_filter}[vout]"
+            )
+        else:
+            video_graph = f"[0:v]{ass_filter}[vout]"
+
+        orig_vol = max(0.0, min(1.0, float(original_audio_volume)))
+        vo_vol = max(0.2, min(2.0, float(voiceover_volume)))
+        has_orig_audio = probe is None or bool(probe.audio_codec)
+        if orig_vol <= 0.01 or not has_orig_audio:
+            audio_graph = f"[1:a]volume={vo_vol:.2f},apad[aout]"
+            use_shortest = True
+        else:
+            audio_graph = (
+                f"[0:a]volume={orig_vol:.2f}[orig_a];"
+                f"[1:a]volume={vo_vol:.2f},apad[vo_a];"
+                f"[orig_a][vo_a]amix=inputs=2:duration=first:dropout_transition=0:normalize=0[aout]"
+            )
+        cmd.extend(["-filter_complex", f"{video_graph};{audio_graph}", "-map", "[vout]", "-map", "[aout]"])
+    elif hardsub_mode == "blur":
         # Blur subtitle band centered on blur_y_pct (default 81% from top) before burning .ass
         center_ratio = max(0.07, min(0.93, (blur_y_pct if blur_y_pct is not None else 81.0) / 100.0))
         band_top = max(0.0, min(0.86, center_ratio - 0.07))
@@ -156,11 +186,14 @@ def build_ffmpeg_render_command(
         ]
     )
 
-    # Copy audio if already AAC; otherwise encode AAC 192k
-    if probe is None or probe.audio_codec == "aac":
+    # Copy audio only when untouched and already AAC; otherwise encode AAC 192k
+    if voiceover_path is None and (probe is None or probe.audio_codec == "aac"):
         cmd.extend(["-c:a", "copy"])
     else:
         cmd.extend(["-c:a", "aac", "-b:a", "192k"])
+
+    if use_shortest:
+        cmd.append("-shortest")
 
     cmd.extend(["-movflags", "+faststart", str(output_video)])
     return cmd
@@ -175,6 +208,9 @@ def render_final_video(
     ffprobe_path: Optional[str] = None,
     blur_y_pct: Optional[float] = None,
     font_name: Optional[str] = None,
+    voiceover_path: Optional[Path] = None,
+    original_audio_volume: float = 0.18,
+    voiceover_volume: float = 1.0,
 ) -> Path:
     """Burn .ass subtitles into input_video using high-retention FFmpeg settings."""
     input_video = Path(input_video)
@@ -213,6 +249,9 @@ def render_final_video(
         fonts_dir=fonts_dir,
         ffmpeg_path=ffmpeg_path,
         blur_y_pct=blur_y_pct,
+        voiceover_path=voiceover_path,
+        original_audio_volume=original_audio_volume,
+        voiceover_volume=voiceover_volume,
     )
 
     logger.info("Rendering final video (%s mode): %s", hardsub_mode, output_video.name)

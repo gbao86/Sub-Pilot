@@ -134,8 +134,13 @@ export default function GuidePage() {
           </li>
           <li>
             {isVi
-              ? "Kéo thả khối phụ đề trực tiếp trên video để đặt đúng vị trí cần che; kéo hai mép trái/phải để nới rộng khung chữ, chỉnh font chữ, cỡ chữ và độ mờ hộp."
-              : "Drag the subtitle overlay directly on the video to position it; resize box width, font family, font size, and opacity."}
+              ? "Kéo thả khối phụ đề trực tiếp trên video để đặt đúng vị trí cần che (tự hút vào trục giữa X = 50% kiểu CapCut); kéo hai mép trái/phải để nới rộng khung chữ, chỉnh font chữ, cỡ chữ và độ mờ hộp."
+              : "Drag the subtitle overlay directly on the video to position it (auto-snaps to center X = 50% like CapCut); resize box width, font family, font size, and opacity."}
+          </li>
+          <li>
+            {isVi
+              ? "Tùy chọn bật Thuyết minh AI (Edge Neural TTS) miễn phí 100%, không giới hạn: chọn giọng Tiếng Việt/Anh, chọn phong cách thuyết minh phim, bấm Nghe thử trực tiếp và chỉnh âm lượng tiếng gốc (Audio Ducking)."
+              : "Optionally enable free unlimited AI Voiceover (Edge Neural TTS): pick a VI/EN voice and narration preset, preview directly, and adjust original audio ducking."}
           </li>
           <li>
             {isVi

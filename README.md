@@ -12,7 +12,7 @@
 
 <!-- Huy hiệu công nghệ -->
 <p>
-  <img src="https://img.shields.io/badge/Phi%C3%AAn%20b%E1%BA%A3n-0.0.3-4F46E5?style=for-the-badge" alt="Phiên bản 0.0.3" />
+  <img src="https://img.shields.io/badge/Phi%C3%AAn%20b%E1%BA%A3n-0.0.4-4F46E5?style=for-the-badge" alt="Phiên bản 0.0.4" />
   <img src="https://img.shields.io/badge/Next.js-15%20PWA-000000?style=for-the-badge&logo=nextdotjs&logoColor=white" alt="Next.js 15 PWA" />
   <img src="https://img.shields.io/badge/FastAPI-Python%203.11+-009688?style=for-the-badge&logo=fastapi&logoColor=white" alt="FastAPI" />
   <img src="https://img.shields.io/badge/FFmpeg-CRF%2018-007808?style=for-the-badge&logo=ffmpeg&logoColor=white" alt="FFmpeg CRF 18" />
@@ -45,8 +45,8 @@
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <h3>🎨 Review Studio trực quan (9:16 &amp; 16:9)</h3>
-      Giao diện <b>Sáng / Tối</b> chuyên nghiệp (hỗ trợ <b>VI | EN</b>), xem trước phụ đề chạy real-time theo video, kéo thả vị trí <code>X%/Y%</code>, co giãn khung box, đổi font <code>.ttf</code> (<i>Be Vietnam Pro, Montserrat</i>), cỡ chữ, độ mờ hộp và tải MP4 thành phẩm.
+      <h3>🎨 Review Studio &amp; Thuyết minh AI (9:16 &amp; 16:9)</h3>
+      Giao diện <b>Sáng / Tối</b> (hỗ trợ <b>VI | EN</b>), xem trước phụ đề đồng bộ real-time, kéo thả vị trí <code>X%/Y%</code> kèm <b>hút tâm căn giữa kiểu CapCut</b>, đổi font <code>.ttf</code> (<i>Be Vietnam Pro, Montserrat</i>), cỡ chữ khớp 1:1 bản render, và <b>Thuyết minh AI miễn phí (Edge Neural TTS)</b>: 10 giọng VI / 14 giọng EN, nghe thử trực tiếp &amp; Audio Ducking.
     </td>
     <td width="50%" valign="top">
       <h3>🚀 Tự động đăng &amp; Bảo mật cấp Production</h3>
@@ -68,8 +68,8 @@
 | Giai đoạn | Luồng xử lý dữ liệu |
 | :--- | :--- |
 | **1. Nhập link & Phân tích AI** | Web PWA (Vercel) gửi URL → FastAPI (Modal `0.25 CPU`) tạo job trên Supabase → Worker `2 CPU` tải video HD đẩy lên **Backblaze B2**, tách audio gửi **Groq Whisper (Word-Sync)**, dịch & sinh 3 caption qua **Gemini / Groq / OpenRouter** → lưu trạng thái `WAITING_REVIEW`. |
-| **2. Chỉnh sửa trực quan** | Review Studio phát trực tiếp video qua link tạm (Presigned URL) từ B2, phủ phụ đề real-time, cho phép sửa lời thoại, kéo thả tọa độ, đổi font/cỡ chữ/khung box và lưu cấu hình JSON vào Supabase. |
-| **3. Render chất lượng cao** | Worker `2 CPU` dựng file `.ass` chuẩn tỷ lệ khung hình, chạy **FFmpeg (`libx264 -crf 18`, giữ màu BT.709, giữ nguyên FPS, copy âm thanh AAC)** đốt phụ đề cứng → lưu `final.mp4` (tên chống trùng) lên B2 (`READY`). |
+| **2. Chỉnh sửa trực quan** | Review Studio phát trực tiếp video qua Presigned URL từ B2, phủ phụ đề real-time (khớp 1:1 tỷ lệ thật &amp; hút tâm căn giữa kiểu CapCut), cho phép sửa lời thoại, chọn **Thuyết minh AI miễn phí (Edge Neural TTS)** + nghe thử, và tự cập nhật hàng đợi bằng **Adaptive Polling (`10s→30s`)**; **Lịch đăng** hỗ trợ sắp xếp mới nhất → cũ nhất và lọc theo ngày/trạng thái. |
+| **3. Render chất lượng cao** | Worker `2 CPU` dựng file `.ass` chuẩn `PlayRes` + bù metric font `libass`, tổng hợp giọng đọc WAV đồng bộ mốc thời gian (nếu bật), chạy **FFmpeg (`libx264 -crf 18`, BT.709, giữ nguyên FPS, trộn Audio Ducking AAC 192k)** → lưu `final.mp4` lên B2 (`READY`). |
 | **4. Hẹn giờ & Tự động đăng** | `cron-job.org` gọi `POST /api/schedule/run-now` mỗi 5–10 phút. Chỉ khi có bài đến giờ, Modal mới bật Worker `1 CPU` giải mã credentials **AES-256-GCM** → đẩy lên **Facebook Reels / TikTok Mode 1 & 2** → báo kết quả về **Telegram** và tự dọn file sau 48 giờ. |
 
 ---

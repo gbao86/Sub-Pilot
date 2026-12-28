@@ -414,6 +414,31 @@ def _stage_render_final(
                 play_res_x=play_res_x,
                 play_res_y=play_res_y,
             )
+            # Optional free Edge-TTS AI Voiceover / Movie Narration
+            vo_path: Optional[Path] = None
+            orig_audio_vol = 0.18
+            vo_vol = 1.0
+            voiceover_cfg = merged_style.get("voiceover")
+            if isinstance(voiceover_cfg, dict) and voiceover_cfg.get("enabled"):
+                from backend.services.processor.tts import (
+                    default_voice_for_language,
+                    synthesize_segments_voiceover,
+                )
+
+                vo_voice = str(voiceover_cfg.get("voice") or default_voice_for_language(target_language))
+                vo_rate = int(voiceover_cfg.get("rate_pct", -4))
+                vo_pitch = int(voiceover_cfg.get("pitch_hz", 0))
+                orig_audio_vol = max(0.0, min(1.0, float(voiceover_cfg.get("original_volume", 18)) / 100.0))
+                vo_vol = max(0.2, min(2.0, float(voiceover_cfg.get("voice_volume", 100)) / 100.0))
+                vo_path = synthesize_segments_voiceover(
+                    segments=segments,
+                    output_wav_path=work_dir / "voiceover.wav",
+                    voice=vo_voice,
+                    target_language=target_language,
+                    rate_pct=vo_rate,
+                    pitch_hz=vo_pitch,
+                )
+
             blur_y_pct = merged_style.get("pos_y_pct")
             render_final_video(
                 input_video=raw_path,
@@ -422,6 +447,9 @@ def _stage_render_final(
                 hardsub_mode=hardsub_mode,
                 blur_y_pct=float(blur_y_pct) if blur_y_pct is not None else None,
                 font_name=str(merged_style.get("font_name") or "Be Vietnam Pro"),
+                voiceover_path=vo_path,
+                original_audio_volume=orig_audio_vol,
+                voiceover_volume=vo_vol,
             )
         else:
             shutil.copy2(raw_path, final_path)

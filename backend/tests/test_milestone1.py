@@ -575,6 +575,111 @@ def test_ass_font_metric_compensation_and_play_res(tmp_path: Path) -> None:
     assert ("Be_Vietnam_Pro" in vf) or ("Montserrat" in vf)
 
 
+def test_tts_catalog_presets_and_formatting() -> None:
+    from backend.services.processor.tts import (
+        NARRATION_PRESETS,
+        default_voice_for_language,
+        format_edge_pitch,
+        format_edge_rate,
+        list_voices,
+    )
+
+    vi_voices = list_voices("vi")
+    en_voices = list_voices("en")
+    assert len(vi_voices) >= 8
+    assert len(en_voices) >= 8
+    assert vi_voices[0]["is_multilingual"] is False
+    assert en_voices[0]["is_multilingual"] is False
+    assert default_voice_for_language("vi") == "vi-VN-NamMinhNeural"
+    assert default_voice_for_language("en") == "en-US-AndrewMultilingualNeural"
+    assert len(NARRATION_PRESETS) >= 4
+    assert format_edge_rate(0) == "+0%"
+    assert format_edge_rate(12) == "+12%"
+    assert format_edge_rate(-15) == "-15%"
+    assert format_edge_rate(999) == "+50%"
+    assert format_edge_pitch(-6) == "-6Hz"
+    assert format_edge_pitch(4) == "+4Hz"
+    assert format_edge_pitch(-99) == "-20Hz"
+
+
+def test_ffmpeg_render_command_with_voiceover_mixing(tmp_path: Path) -> None:
+    inp = tmp_path / "in.mp4"
+    ass = tmp_path / "sub.ass"
+    vo = tmp_path / "voiceover.wav"
+    out = tmp_path / "final.mp4"
+
+    # Mixed ducked original audio + voiceover
+    cmd_mix = build_ffmpeg_render_command(
+        input_video=inp,
+        ass_path=ass,
+        output_video=out,
+        hardsub_mode="box_overlay",
+        probe=VideoProbeInfo(width=1080, height=1920, fps=30.0, audio_codec="aac"),
+        voiceover_path=vo,
+        original_audio_volume=0.18,
+        voiceover_volume=1.0,
+    )
+    assert cmd_mix.count("-i") == 2
+    assert str(vo) in cmd_mix
+    fc_mix = cmd_mix[cmd_mix.index("-filter_complex") + 1]
+    assert "amix=inputs=2:duration=first:dropout_transition=0:normalize=0" in fc_mix
+    assert cmd_mix[cmd_mix.index("-c:a") + 1] == "aac"
+    assert "-shortest" not in cmd_mix
+
+    # Muted original audio -> voiceover only + -shortest
+    cmd_mute = build_ffmpeg_render_command(
+        input_video=inp,
+        ass_path=ass,
+        output_video=out,
+        hardsub_mode="blur",
+        probe=VideoProbeInfo(width=1080, height=1920, fps=30.0, audio_codec="aac"),
+        voiceover_path=vo,
+        original_audio_volume=0.0,
+        voiceover_volume=1.1,
+    )
+    fc_mute = cmd_mute[cmd_mute.index("-filter_complex") + 1]
+    assert "[1:a]volume=1.10,apad[aout]" in fc_mute
+    assert "boxblur=" in fc_mute
+    assert "-shortest" in cmd_mute
+    assert cmd_mute[cmd_mute.index("-c:a") + 1] == "aac"
+
+
+def test_tts_pitch_fallback_and_no_pitch_voice(monkeypatch: pytest.MonkeyPatch) -> None:
+    import backend.services.processor.tts as tts_mod
+
+    calls: list[tuple[str, str]] = []
+
+    async def fake_synth(text: str, voice: str, rate_str: str, pitch_str: str) -> bytes:
+        calls.append((voice, pitch_str))
+        if pitch_str != "+0Hz" and voice == "fake-VoiceNoPitch":
+            raise RuntimeError("close code 1006")
+        return b"ID3-ok"
+
+    monkeypatch.setattr(tts_mod, "_synthesize_edge_async", fake_synth)
+    monkeypatch.setattr(tts_mod, "_NO_PITCH_VOICES", {"vi-VN-NamMinhNeural"})
+
+    # 1. Known no-pitch voice skips straight to +0Hz
+    out1 = tts_mod.synthesize_text_mp3_bytes("Xin chào", voice="vi-VN-NamMinhNeural", pitch_hz=-6)
+    assert out1 == b"ID3-ok"
+    assert calls == [("vi-VN-NamMinhNeural", "+0Hz")]
+
+    # 2. Unknown voice that rejects non-zero pitch auto-falls back to +0Hz and gets cached
+    calls.clear()
+    out2 = tts_mod.synthesize_text_mp3_bytes("Xin chào", voice="fake-VoiceNoPitch", pitch_hz=-6)
+    assert out2 == b"ID3-ok"
+    assert ("fake-VoiceNoPitch", "-6Hz") in calls
+    assert calls[-1] == ("fake-VoiceNoPitch", "+0Hz")
+    assert "fake-VoiceNoPitch" in tts_mod._NO_PITCH_VOICES
+
+    # Subsequent call goes straight to +0Hz without wasting retries
+    calls.clear()
+    out3 = tts_mod.synthesize_text_mp3_bytes("Xin chào", voice="fake-VoiceNoPitch", pitch_hz=-6)
+    assert out3 == b"ID3-ok"
+    assert calls == [("fake-VoiceNoPitch", "+0Hz")]
+
+
+
+
 
 
 

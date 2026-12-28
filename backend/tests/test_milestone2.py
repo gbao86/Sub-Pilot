@@ -369,6 +369,32 @@ def test_fastapi_milestone2_end_to_end_routes(monkeypatch: pytest.MonkeyPatch) -
         assert admin_stats.status_code == 200
         assert admin_stats.json()["overview"]["total_users"] == 2
         assert admin_stats.json()["overview"]["total_jobs"] == 1
+
+        # 9. Edge-TTS voices catalog & live audio preview endpoint
+        voices_resp = client.get("/api/tts/voices?lang=vi")
+        assert voices_resp.status_code == 200
+        assert len(voices_resp.json()["voices"]) >= 8
+        assert len(voices_resp.json()["presets"]) >= 4
+
+        assert (
+            client.post(
+                "/api/tts/preview",
+                json={"text": "Xin chào", "voice": "vi-VN-NamMinhNeural"},
+            ).status_code
+            == 401
+        )
+        monkeypatch.setattr(
+            "backend.api.routes.tts.synthesize_text_mp3_bytes",
+            lambda **kwargs: b"ID3-fake-mp3-bytes",
+        )
+        preview_resp = client.post(
+            "/api/tts/preview",
+            headers=h1,
+            json={"text": "Xin chào", "voice": "vi-VN-NamMinhNeural", "rate_pct": 0, "pitch_hz": -6},
+        )
+        assert preview_resp.status_code == 200
+        assert preview_resp.headers["content-type"].startswith("audio/mpeg")
+        assert preview_resp.content == b"ID3-fake-mp3-bytes"
     finally:
         app.dependency_overrides.clear()
         set_job_dispatcher(None)

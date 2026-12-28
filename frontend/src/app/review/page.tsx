@@ -9,6 +9,7 @@ import {
   Download,
   Eye,
   EyeOff,
+  Loader2,
   Minus,
   Monitor,
   Move,
@@ -18,13 +19,23 @@ import {
   Save,
   Smartphone,
   Sparkles,
+  Square,
   Type,
+  Volume2,
 } from "lucide-react";
 import { useApp } from "@/components/providers";
 import { StatusBadge } from "@/components/app-shell";
 import { api, getApiBaseUrl } from "@/lib/api";
 import { isJobActive, useAdaptivePoll } from "@/lib/use-adaptive-poll";
-import type { FontOption, HardsubMode, SubtitleSegment, SubtitleStyle, VideoJob } from "@/lib/types";
+import type {
+  FontOption,
+  HardsubMode,
+  SubtitleSegment,
+  SubtitleStyle,
+  TTSPresetOption,
+  TTSVoiceOption,
+  VideoJob,
+} from "@/lib/types";
 
 type AspectMode = "auto" | "9:16" | "16:9";
 
@@ -85,8 +96,41 @@ function ReviewStudioContent() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [pollResetTick, setPollResetTick] = useState(0);
 
+  // Free Edge-TTS AI Voiceover / Movie Narration
+  const [ttsVoices, setTtsVoices] = useState<TTSVoiceOption[]>([]);
+  const [ttsPresets, setTtsPresets] = useState<TTSPresetOption[]>([]);
+  const [voEnabled, setVoEnabled] = useState<boolean>(false);
+  const [voVoice, setVoVoice] = useState<string>("vi-VN-NamMinhNeural");
+  const [voPreset, setVoPreset] = useState<string>("movie_narrator");
+  const [voRatePct, setVoRatePct] = useState<number>(-4);
+  const [voPitchHz, setVoPitchHz] = useState<number>(0);
+  const [voOriginalVol, setVoOriginalVol] = useState<number>(18);
+  const [voVoiceVol, setVoVoiceVol] = useState<number>(100);
+  const [voPreviewLoading, setVoPreviewLoading] = useState<boolean>(false);
+  const [voPreviewPlaying, setVoPreviewPlaying] = useState<boolean>(false);
+  const previewAudioRef = useRef<HTMLAudioElement | null>(null);
+  const previewAudioUrlRef = useRef<string | null>(null);
+
   const selectedJob = jobs.find((j) => j.id === selectedJobId) || null;
   const selectedJobIsActive = isJobActive(selectedJob?.status);
+
+  const stopVoicePreview = () => {
+    if (previewAudioRef.current) {
+      previewAudioRef.current.pause();
+      previewAudioRef.current = null;
+    }
+    if (previewAudioUrlRef.current) {
+      URL.revokeObjectURL(previewAudioUrlRef.current);
+      previewAudioUrlRef.current = null;
+    }
+    setVoPreviewPlaying(false);
+  };
+
+  useEffect(() => {
+    return () => {
+      stopVoicePreview();
+    };
+  }, []);
 
   useEffect(() => {
     const load = async () => {
@@ -108,6 +152,13 @@ function ReviewStudioContent() {
     void api
       .listFonts()
       .then((list) => setAvailableFonts(list))
+      .catch(() => {});
+    void api
+      .listTTSVoices()
+      .then((data) => {
+        setTtsVoices(data.voices);
+        setTtsPresets(data.presets);
+      })
       .catch(() => {});
   }, [backendOnline, requestedJobId]);
 
@@ -164,6 +215,20 @@ function ReviewStudioContent() {
     setBoxWidthPct(typeof st.box_width_pct === "number" ? st.box_width_pct : 86);
     setBoxPadding(typeof st.box_padding === "number" ? st.box_padding : 10);
     setLineHeight(typeof st.line_height === "number" ? st.line_height : 1.4);
+
+    const vo = st.voiceover;
+    const defaultVoice =
+      selectedJob.target_language === "en"
+        ? "en-US-AndrewMultilingualNeural"
+        : "vi-VN-NamMinhNeural";
+    setVoEnabled(Boolean(vo?.enabled));
+    setVoVoice(typeof vo?.voice === "string" && vo.voice ? vo.voice : defaultVoice);
+    setVoPreset(typeof vo?.preset === "string" && vo.preset ? vo.preset : "movie_narrator");
+    setVoRatePct(typeof vo?.rate_pct === "number" ? vo.rate_pct : -4);
+    setVoPitchHz(typeof vo?.pitch_hz === "number" ? vo.pitch_hz : 0);
+    setVoOriginalVol(typeof vo?.original_volume === "number" ? vo.original_volume : 18);
+    setVoVoiceVol(typeof vo?.voice_volume === "number" ? vo.voice_volume : 100);
+    stopVoicePreview();
 
     setActiveCueIndex(selectedJob.vi_segments_json?.length ? 0 : -1);
     setCurrentTime(0);
@@ -255,7 +320,64 @@ function ReviewStudioContent() {
     box_width_pct: Math.round(boxWidthPct),
     box_padding: boxPadding,
     line_height: Number(lineHeight.toFixed(2)),
+    voiceover: {
+      enabled: voEnabled,
+      voice: voVoice,
+      preset: voPreset,
+      rate_pct: voRatePct,
+      pitch_hz: voPitchHz,
+      original_volume: voOriginalVol,
+      voice_volume: voVoiceVol,
+    },
   });
+
+  const filteredTtsVoices = useMemo(() => {
+    const lang = selectedJob?.target_language || "vi";
+    const matched = ttsVoices.filter((v) => v.languages.includes(lang));
+    return matched.length > 0 ? matched : ttsVoices;
+  }, [ttsVoices, selectedJob?.target_language]);
+
+  const handleApplyVoicePreset = (preset: TTSPresetOption) => {
+    setVoPreset(preset.id);
+    setVoRatePct(preset.rate_pct);
+    setVoPitchHz(preset.pitch_hz);
+  };
+
+  const handlePreviewVoice = async () => {
+    if (voPreviewPlaying) {
+      stopVoicePreview();
+      return;
+    }
+    const sampleText =
+      activeSubtitleText.trim() ||
+      (selectedJob?.target_language === "en"
+        ? "In a world where silence speaks louder than words, one moment changes everything."
+        : "Giữa thế giới đầy biến động, chỉ một khoảnh khắc thôi đã làm thay đổi tất cả.");
+    setVoPreviewLoading(true);
+    setErrorMsg(null);
+    try {
+      stopVoicePreview();
+      const blob = await api.previewTTSVoice({
+        text: sampleText.slice(0, 300),
+        voice: voVoice,
+        rate_pct: voRatePct,
+        pitch_hz: voPitchHz,
+      });
+      const url = URL.createObjectURL(blob);
+      const audio = new Audio(url);
+      previewAudioUrlRef.current = url;
+      previewAudioRef.current = audio;
+      audio.onended = () => stopVoicePreview();
+      audio.onerror = () => stopVoicePreview();
+      setVoPreviewPlaying(true);
+      await audio.play();
+    } catch (err) {
+      stopVoicePreview();
+      setErrorMsg(err instanceof Error ? err.message : "Failed to preview voice");
+    } finally {
+      setVoPreviewLoading(false);
+    }
+  };
 
   const handleResizePointerDown = (
     side: "left" | "right",
@@ -943,6 +1065,187 @@ function ReviewStudioContent() {
                     {t.hardsub[m]}
                   </button>
                 ))}
+              </div>
+
+              {/* Free Edge Neural TTS Voiceover / Movie Narration */}
+              <div className="rounded-lg border border-zinc-200/80 bg-zinc-50/70 p-3 space-y-3 dark:border-zinc-800 dark:bg-[#0F1115]">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Volume2 className="h-4 w-4 shrink-0 text-[#D94A27] dark:text-[#F06441]" />
+                    <div className="min-w-0">
+                      <div className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+                        {isVi ? "Thuyết minh AI (Edge Neural)" : "AI Voiceover (Edge Neural)"}
+                      </div>
+                      <div className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                        {isVi ? "Miễn phí 100% · Không tốn quota Gemini" : "100% free · Unlimited"}
+                      </div>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={voEnabled}
+                    onClick={() => setVoEnabled((v) => !v)}
+                    className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full transition-colors ${
+                      voEnabled ? "bg-[#D94A27]" : "bg-zinc-300 dark:bg-zinc-700"
+                    }`}
+                  >
+                    <span
+                      className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow transition-transform ${
+                        voEnabled ? "translate-x-[18px]" : "translate-x-[3px]"
+                      }`}
+                    />
+                  </button>
+                </div>
+
+                {voEnabled && (
+                  <div className="space-y-3 pt-2 border-t border-zinc-200/70 dark:border-zinc-800">
+                    {/* Voice Style Presets */}
+                    {ttsPresets.length > 0 && (
+                      <div className="flex flex-wrap gap-1">
+                        {ttsPresets.map((preset) => {
+                          const active = voPreset === preset.id;
+                          return (
+                            <button
+                              key={preset.id}
+                              type="button"
+                              onClick={() => handleApplyVoicePreset(preset)}
+                              className={`rounded-md border px-2 py-1 text-[11px] font-medium transition-colors ${
+                                active
+                                  ? "border-[#121212] bg-[#121212] text-white dark:border-[#F3F3F1] dark:bg-[#F3F3F1] dark:text-[#0B0C0E]"
+                                  : "border-zinc-200 bg-white text-zinc-600 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300"
+                              }`}
+                            >
+                              {isVi ? preset.label_vi : preset.label_en}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+
+                    {/* Voice Picker + Audition Preview */}
+                    <div className="flex items-end gap-2">
+                      <div className="flex-1 min-w-0 space-y-1">
+                        <label className="block text-[11px] font-medium text-zinc-600 dark:text-zinc-400">
+                          {isVi ? "Giọng đọc" : "Voice"} ({selectedJob.target_language.toUpperCase()})
+                        </label>
+                        <select
+                          value={voVoice}
+                          onChange={(e) => setVoVoice(e.target.value)}
+                          className="input-field py-1.5 text-xs"
+                        >
+                          {filteredTtsVoices.length > 0 ? (
+                            filteredTtsVoices.map((v) => (
+                              <option key={v.id} value={v.id}>
+                                {v.name} — {isVi ? v.style_vi : v.style_en}
+                              </option>
+                            ))
+                          ) : (
+                            <>
+                              <option value="vi-VN-NamMinhNeural">Nam Minh (VI)</option>
+                              <option value="vi-VN-HoaiMyNeural">Hoài My (VI)</option>
+                              <option value="en-US-AndrewMultilingualNeural">Andrew (Multilingual)</option>
+                            </>
+                          )}
+                        </select>
+                      </div>
+
+                      <button
+                        type="button"
+                        disabled={voPreviewLoading}
+                        onClick={() => void handlePreviewVoice()}
+                        className="btn-secondary shrink-0 py-1.5 text-xs"
+                      >
+                        {voPreviewLoading ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        ) : voPreviewPlaying ? (
+                          <Square className="h-3.5 w-3.5 fill-current" />
+                        ) : (
+                          <Play className="h-3.5 w-3.5" />
+                        )}
+                        {voPreviewPlaying ? (isVi ? "Dừng" : "Stop") : isVi ? "Nghe thử" : "Preview"}
+                      </button>
+                    </div>
+
+                    {/* Speed, Pitch & Original Audio Ducking */}
+                    <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                      <div className="space-y-1">
+                        <div className="flex items-center justify-between text-[11px]">
+                          <span className="text-zinc-600 dark:text-zinc-400">
+                            {isVi ? "Tốc độ đọc" : "Speed"}
+                          </span>
+                          <span className="font-mono font-medium text-zinc-700 dark:text-zinc-300">
+                            {voRatePct >= 0 ? `+${voRatePct}%` : `${voRatePct}%`}
+                          </span>
+                        </div>
+                        <input
+                          type="range"
+                          min={-20}
+                          max={35}
+                          step={1}
+                          value={voRatePct}
+                          onChange={(e) => {
+                            setVoRatePct(Number(e.target.value));
+                            setVoPreset("custom");
+                          }}
+                          className="w-full accent-[#D94A27]"
+                        />
+                      </div>
+
+                      <div className="space-y-1">
+                        <div className="flex items-center justify-between text-[11px]">
+                          <span className="text-zinc-600 dark:text-zinc-400">
+                            {isVi ? "Cao độ (Trầm/Bổng)" : "Pitch"}
+                          </span>
+                          <span className="font-mono font-medium text-zinc-700 dark:text-zinc-300">
+                            {voPitchHz >= 0 ? `+${voPitchHz}Hz` : `${voPitchHz}Hz`}
+                          </span>
+                        </div>
+                        <input
+                          type="range"
+                          min={-15}
+                          max={15}
+                          step={1}
+                          value={voPitchHz}
+                          onChange={(e) => {
+                            setVoPitchHz(Number(e.target.value));
+                            setVoPreset("custom");
+                          }}
+                          className="w-full accent-[#D94A27]"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="space-y-1">
+                      <div className="flex items-center justify-between text-[11px]">
+                        <span className="text-zinc-600 dark:text-zinc-400">
+                          {isVi ? "Âm lượng tiếng gốc (Audio Ducking)" : "Original Audio Volume"}
+                        </span>
+                        <span className="font-mono font-medium text-zinc-700 dark:text-zinc-300">
+                          {voOriginalVol}%
+                        </span>
+                      </div>
+                      <input
+                        type="range"
+                        min={0}
+                        max={50}
+                        step={2}
+                        value={voOriginalVol}
+                        onChange={(e) => setVoOriginalVol(Number(e.target.value))}
+                        className="w-full accent-[#D94A27]"
+                      />
+                      <p className="text-[10px] text-zinc-500 dark:text-zinc-400">
+                        {voOriginalVol === 0
+                          ? isVi
+                            ? "Tắt hoàn toàn âm thanh gốc, chỉ giữ giọng thuyết minh."
+                            : "Original audio muted; voiceover only."
+                          : isVi
+                          ? "Hạ nhỏ tiếng gốc để giữ hiệu ứng/nhạc phim phía sau giọng đọc."
+                          : "Ducks original audio underneath the AI narration."}
+                      </p>
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
           </div>

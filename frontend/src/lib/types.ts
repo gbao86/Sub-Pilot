@@ -28,6 +28,35 @@ export interface SubtitleSegment {
   text: string;
 }
 
+export interface VoiceoverConfig {
+  enabled: boolean;
+  voice: string;
+  preset?: string;
+  rate_pct: number;
+  pitch_hz: number;
+  original_volume: number;
+  voice_volume?: number;
+}
+
+export interface TTSVoiceOption {
+  id: string;
+  name: string;
+  gender: "male" | "female";
+  locale: string;
+  languages: TargetLanguage[];
+  style_vi: string;
+  style_en: string;
+  is_multilingual: boolean;
+}
+
+export interface TTSPresetOption {
+  id: string;
+  label_vi: string;
+  label_en: string;
+  rate_pct: number;
+  pitch_hz: number;
+}
+
 export interface SubtitleStyle {
   font_name?: string;
   font_size?: number;
@@ -37,6 +66,7 @@ export interface SubtitleStyle {
   box_width_pct?: number;
   box_padding?: number;
   line_height?: number;
+  voiceover?: VoiceoverConfig;
 }
 
 export interface FontOption {

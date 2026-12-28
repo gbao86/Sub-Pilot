@@ -6,7 +6,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, HTMLResponse
 
-from backend.api.routes import analytics, auth, channels, fonts, jobs, providers, schedule
+from backend.api.routes import analytics, auth, channels, fonts, jobs, providers, schedule, tts
 from backend.core.storage import LOCAL_STORAGE_ROOT
 
 app = FastAPI(
@@ -29,6 +29,7 @@ app.include_router(channels.router, prefix="/api")
 app.include_router(schedule.router, prefix="/api")
 app.include_router(providers.router, prefix="/api")
 app.include_router(fonts.router, prefix="/api")
+app.include_router(tts.router, prefix="/api")
 
 
 @app.get("/api/media/{media_path:path}")
@@ -139,7 +140,7 @@ def root_status_page() -> str:
       </div>
       <div class="stat">
         <div class="stat-label">AI Pipeline</div>
-        <div class="stat-val">Groq Whisper + Gemini</div>
+        <div class="stat-val">Groq Whisper + Gemini + Edge TTS</div>
       </div>
       <div class="stat">
         <div class="stat-label">Encoding</div>

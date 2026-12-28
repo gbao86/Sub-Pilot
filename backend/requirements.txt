@@ -22,6 +22,7 @@ yt-dlp>=2025.1.0
 # AI & Subtitles (Module 2)
 groq>=0.13.0
 google-genai>=1.0.0
+edge-tts>=7.0.0
 pysubs2>=1.7.3
 tenacity>=9.0.0
 

@@ -2,7 +2,35 @@
 
 Mọi thay đổi quan trọng của **Sub-Pilot** đều được ghi nhận đầy đủ tại đây.
 
-## [0.0.3] - 2026-12-28
+## [0.0.4] - 2026-12-28
+
+### Tính năng mới
+- **Thuyết minh AI miễn phí không giới hạn bằng Microsoft Edge Neural TTS (`backend/services/processor/tts.py`, `backend/api/routes/tts.py`, `frontend/src/app/review/page.tsx`)**
+  - Sử dụng `edge-tts>=7.0.0` (`0đ`, không tốn quota Gemini) với danh sách **10 giọng Tiếng Việt** (`Nam Minh`, `Hoài My` + 8 giọng `MultilingualNeural`) và **14 giọng Tiếng Anh** (`US/UK` + `MultilingualNeural`), kèm 5 preset thuyết minh phim (*Thuyết minh phim, Kể chuyện, Sôi nổi, Chậm rãi, Tự nhiên*).
+  - Tự động đồng bộ từng câu thoại theo mốc thời gian phụ đề (không đè thoại, tự tăng tốc nhẹ `atempo <= 1.35x` khi câu dài) và trộn âm thanh gốc kiểu Audio Ducking (`0%–50%`) trong FFmpeg.
+  - Tự động bỏ qua `<prosody pitch>` trên các giọng không hỗ trợ (vd. `vi-VN-NamMinhNeural`) và tự fallback về `+0Hz` + cache lại nếu Edge-TTS trả lỗi `close code 1006`.
+  - Bổ sung API `GET /api/tts/voices`, `POST /api/tts/preview` (yêu cầu JWT) và nút **Nghe thử** trực tiếp trong Review Studio (cấu hình lưu trong `subtitle_style`, không cần migration DB).
+- **Sắp xếp & Bộ lọc trang Lịch đăng (`frontend/src/app/schedule/page.tsx`)**
+  - Mặc định sắp xếp danh sách bài từ **mới nhất → cũ nhất** kèm nút chuyển đổi **Cũ nhất → Mới nhất**.
+  - Bổ sung bộ lọc nhanh theo **trạng thái** (kèm số lượng từng mục và cho phép bấm trực tiếp 4 thẻ KPI để lọc) và theo **ngày** theo múi giờ Việt Nam `Asia/Ho_Chi_Minh` (**Tất cả ngày, Hôm nay, Ngày mai, 7 ngày qua** hoặc chọn ngày cụ thể).
+- **Tự cập nhật hàng đợi & trạng thái render kiểu Adaptive Polling (`frontend/src/lib/use-adaptive-poll.ts`, `frontend/src/app/page.tsx`, `frontend/src/app/review/page.tsx`)**
+  - Tự động giãn nhịp kiểm tra **`10s → 15s → 20s → 30s`** khi có video đang xử lý hoặc đang render (giảm tối đa request cho phim dài 10 phút trên Modal Free Tier).
+  - Tạm dừng 100% khi ẩn tab trình duyệt (`document.hidden`), tự làm mới tức thì khi quay lại tab, và dừng hẳn về `0` request ngay khi mọi job hoàn tất; trong Review Studio tự động nạp `final_video_url` ngay khi render xong.
+- **Công cụ chỉnh phụ đề Review Studio: Hút tâm căn giữa kiểu CapCut (`frontend/src/app/review/page.tsx`)**
+  - Khi kéo thả khung phụ đề lại gần trục dọc giữa video (`X = 50%` chia đôi trái/phải, ở bất kỳ độ cao `Y` nào), khung phụ đề tự hút vào chính giữa (`50%`) kèm hệ tọa độ chữ thập xanh (`Center X · 50%`); tự động ẩn ngay khi kéo lệch khỏi tâm hoặc thả chuột.
+
+### Cải tiến
+- **Đồng bộ phiên bản & tài liệu `v0.0.4`:** Cập nhật badge/mô tả `README.md`, `CONTRIBUTING.md`, `frontend/package.json`, trang Hướng dẫn (`/guide`) và trang trạng thái FastAPI (`backend/api/main.py`).
+- **Kiểm thử (`33/33 passed`):** Bổ sung `test_ass_font_metric_compensation_and_play_res`, `test_tts_catalog_presets_and_formatting`, `test_ffmpeg_render_command_with_voiceover_mixing`, `test_tts_pitch_fallback_and_no_pitch_voice` và kiểm thử API `/api/tts/voices` + `/api/tts/preview`.
+
+### Sửa lỗi
+- **Sửa lỗi chữ phụ đề Review Studio bị co nhỏ & lệch vị trí sau khi render (`subtitle.py`, `editor.py`, `pipeline.py`, `frontend/src/app/review/page.tsx`):**
+  - Tự động đọc metric `OS/2 usWinAscent + usWinDescent / unitsPerEm` của file `.ttf/.otf` để bù cỡ chữ khi xuất `.ass` (khắc phục việc `libass`/VSFilter thu nhỏ `Be Vietnam Pro` ~1.53× và `Montserrat` ~1.56× so với CSS EM).
+  - Tính `PlayResX × PlayResY` khớp đúng tỷ lệ thực tế của video (`compute_ass_play_res`, bao gồm video siêu rộng `2.35:1`) thay vì gán cứng `1920×1080`.
+  - Truyền đúng thư mục con chứa file font cho `fontsdir` của `libass` (do `libass` không quét đệ quy), tránh fallback sang `Arial` khi render local.
+  - Sửa khung preview Review Studio bám sát đúng vùng hình video thực tế (loại bỏ dải đen giả `object-contain` gây phóng ảo cỡ chữ và lệch trục `Y`).
+
+## [0.0.3] - 2026-12-27
 
 ### Tính năng mới
 - **Milestone 4: Hệ thống tự động đăng đa nền tảng & Hẹn giờ (`backend/services/publisher/`)**
@@ -25,14 +53,6 @@ Mọi thay đổi quan trọng của **Sub-Pilot** đều được ghi nhận đ
   - **Sticky Healthy Model/Provider:** Tự ghi nhớ model/API vừa phản hồi tốt để đưa lên đầu cho các lô tiếp theo, bỏ qua các model đang nghẽn.
   - **Adaptive Chunk Split (`100 → 50` câu):** Nếu 1 lô `100` câu lỗi `504`/`413`, tự động chẻ đôi thành `50 + 50` câu và giữ nguyên ngữ cảnh + mốc thời gian.
   - **Smart Retry Resume & Stale-Job Recovery:** Khi job đã tải xong video + tách thoại (`raw_segments_json`), bấm **Thử lại** sẽ nhảy thẳng vào bước dịch; tự chuyển các job kẹt quá `12 phút` sang `FAILED` (và bắt cả `BaseException` khi Modal ngắt ngang).
-- **Sắp xếp & Bộ lọc trang Lịch đăng (`frontend/src/app/schedule/page.tsx`)**
-  - Mặc định sắp xếp danh sách bài từ **mới nhất → cũ nhất** kèm nút chuyển đổi **Cũ nhất → Mới nhất**.
-  - Bổ sung bộ lọc nhanh theo **trạng thái** (kèm số lượng từng mục và cho phép bấm trực tiếp 4 thẻ KPI để lọc) và theo **ngày** theo múi giờ Việt Nam `Asia/Ho_Chi_Minh` (**Tất cả ngày, Hôm nay, Ngày mai, 7 ngày qua** hoặc chọn ngày cụ thể).
-- **Tự cập nhật hàng đợi & trạng thái render kiểu Adaptive Polling (`frontend/src/lib/use-adaptive-poll.ts`, `frontend/src/app/page.tsx`, `frontend/src/app/review/page.tsx`)**
-  - Tự động giãn nhịp kiểm tra **`10s → 15s → 20s → 30s`** khi có video đang xử lý hoặc đang render (giảm tối đa request cho phim dài 10 phút trên Modal Free Tier).
-  - Tạm dừng 100% khi ẩn tab trình duyệt (`document.hidden`), tự làm mới tức thì khi quay lại tab, và dừng hẳn về `0` request ngay khi mọi job hoàn tất; trong Review Studio tự động nạp `final_video_url` ngay khi render xong.
-- **Công cụ chỉnh phụ đề Review Studio: Hút tâm căn giữa kiểu CapCut (`frontend/src/app/review/page.tsx`)**
-  - Khi kéo thả khung phụ đề lại gần trục dọc giữa video (`X = 50%` chia đôi trái/phải, ở bất kỳ độ cao `Y` nào), khung phụ đề tự hút vào chính giữa (`50%`) kèm hệ tọa độ chữ thập xanh (`Center X · 50%`); tự động ẩn ngay khi kéo lệch khỏi tâm hoặc thả chuột.
 - **Hộp thoại xác nhận toàn cục & Khôi phục trang Pháp lý (`confirm-dialog.tsx`, `app-shell.tsx`, `terms/`, `privacy/`)**
   - Bổ sung `ConfirmDialog` tùy chỉnh (không dùng `window.confirm` mặc định của trình duyệt) cho mọi thao tác nghiêm trọng: Đăng xuất, Xóa video, Xóa lỗi / Xóa toàn bộ hàng đợi, Chạy lại job, Duyệt & Render, Xóa / chuyển chế độ lịch đăng, Xóa kênh, Thay đổi thứ tự / bật tắt nguồn tải và Cập nhật API URL.
   - Khôi phục liên kết **Terms of Service** & **Privacy Policy** ở cuối trang (cả sau đăng nhập và ngay dưới form Đăng nhập), đồng thời đồng bộ giao diện Studio tối giản cho `/terms` và `/privacy`.
@@ -63,11 +83,6 @@ Mọi thay đổi quan trọng của **Sub-Pilot** đều được ghi nhận đ
   - Bổ sung và cập nhật các bộ test: `backend/tests/test_milestone4.py` (Zernio & TikTok Direct Post), `backend/tests/test_milestone2.py` (Multi-user Auth & Analytics `/me` + `/admin`), `test_word_level_sync_and_silence_split`, `test_translator_auto_chunking_for_long_videos` và `test_translator_adaptive_split_and_sticky_provider`.
 
 ### Sửa lỗi
-- **Sửa lỗi chữ phụ đề Review Studio bị co nhỏ & lệch vị trí sau khi render (`subtitle.py`, `editor.py`, `pipeline.py`, `frontend/src/app/review/page.tsx`):**
-  - Tự động đọc metric `OS/2 usWinAscent + usWinDescent / unitsPerEm` của file `.ttf/.otf` để bù cỡ chữ khi xuất `.ass` (khắc phục việc `libass`/VSFilter thu nhỏ `Be Vietnam Pro` ~1.53× và `Montserrat` ~1.56× so với CSS EM).
-  - Tính `PlayResX × PlayResY` khớp đúng tỷ lệ thực tế của video (`compute_ass_play_res`, bao gồm video siêu rộng `2.35:1`) thay vì gán cứng `1920×1080`.
-  - Truyền đúng thư mục con chứa file font cho `fontsdir` của `libass` (do `libass` không quét đệ quy), tránh fallback sang `Arial` khi render local.
-  - Sửa khung preview Review Studio bám sát đúng vùng hình video thực tế (loại bỏ dải đen giả `object-contain` gây phóng ảo cỡ chữ và lệch trục `Y`).
 - **Khắc phục `zsangtao.py` lỗi timeout khi máy chủ đổi ngẫu nhiên (`D2`, `D33`, ...):** Viết lại hoàn toàn cơ chế trích xuất để tự dò các chế độ `D*`/`T*` từ HTML/JS + `check.php`, hỗ trợ `mode=None` và bắt trực tiếp phản hồi mạng qua Playwright (`page.on("response")`) thay vì hardcode `D10` hay selector cố định.
 - **Sửa lỗi lọc danh sách video & xoay chế độ trên trang Lịch đăng (`frontend/src/app/schedule/page.tsx`):** Chỉ cho phép chọn video đã render thành phẩm (`READY`), tránh lỗi do chọn nhầm `WAITING_REVIEW`, đồng thời hỗ trợ chuyển nhanh 3 chế độ TikTok (`tiktok_zernio` / `tiktok_api_draft` / `tiktok_playwright`).
 - **Sửa lỗi kiểm tra kiểu tĩnh (Pyright) & chữ ký ghi đè:** Đồng bộ tham số `include_captions` và `previous_context` cho `BaseTranslator.translate_and_caption` cùng các lớp mock/stub (`FailingGemini`, `WorkingGroq`, `StubGroqLLM`) trong `backend/tests/test_milestone1.py`; thu hẹp kiểu `str` trước khi gọi `decrypt_secret` trong `backend/core/config.py`; sửa chú thích kiểu dispatcher trong `backend/entrypoints/modal_app.py`.

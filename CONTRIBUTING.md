@@ -40,7 +40,7 @@ Mở trình duyệt tại **http://localhost:3000**.
 
 ### 3. Chạy Kiểm thử & Công cụ CLI
 ```powershell
-# Chạy toàn bộ bộ test tự động (26 test bao phủ Milestone 1–4)
+# Chạy toàn bộ bộ test tự động (33 test bao phủ Milestone 1–4 & Edge-TTS)
 .venv\Scripts\python.exe -m pytest -v
 
 # Kiểm tra kiểu TypeScript ở Frontend

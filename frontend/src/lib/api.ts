@@ -11,6 +11,8 @@ import type {
   SourcePlatform,
   SubtitleSegment,
   SubtitleStyle,
+  TTSPresetOption,
+  TTSVoiceOption,
   TargetLanguage,
   UserAnalyticsResponse,
   UserProfile,
@@ -84,6 +86,39 @@ async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
 export const api = {
   health: () => apiFetch<{ status: string }>("/health"),
   listFonts: () => apiFetch<FontOption[]>("/api/fonts"),
+  listTTSVoices: (lang?: TargetLanguage) =>
+    apiFetch<{ voices: TTSVoiceOption[]; presets: TTSPresetOption[] }>(
+      `/api/tts/voices${lang ? `?lang=${encodeURIComponent(lang)}` : ""}`
+    ),
+  previewTTSVoice: async (payload: {
+    text: string;
+    voice: string;
+    rate_pct: number;
+    pitch_hz: number;
+  }): Promise<Blob> => {
+    const token = getAuthToken();
+    const res = await fetch(`${getApiBaseUrl()}/api/tts/preview`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: JSON.stringify(payload),
+      cache: "no-store",
+    });
+    if (!res.ok) {
+      const text = await res.text().catch(() => "");
+      let message = text || `HTTP ${res.status}`;
+      try {
+        const parsed = JSON.parse(text);
+        if (parsed && typeof parsed.detail === "string") message = parsed.detail;
+      } catch {
+        // keep raw text
+      }
+      throw new Error(message);
+    }
+    return res.blob();
+  },
 
   // Auth
   register: (payload: { email: string; password: string; display_name?: string }) =>
