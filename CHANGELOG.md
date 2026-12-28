@@ -25,6 +25,9 @@ Mọi thay đổi quan trọng của **Sub-Pilot** đều được ghi nhận đ
   - **Sticky Healthy Model/Provider:** Tự ghi nhớ model/API vừa phản hồi tốt để đưa lên đầu cho các lô tiếp theo, bỏ qua các model đang nghẽn.
   - **Adaptive Chunk Split (`100 → 50` câu):** Nếu 1 lô `100` câu lỗi `504`/`413`, tự động chẻ đôi thành `50 + 50` câu và giữ nguyên ngữ cảnh + mốc thời gian.
   - **Smart Retry Resume & Stale-Job Recovery:** Khi job đã tải xong video + tách thoại (`raw_segments_json`), bấm **Thử lại** sẽ nhảy thẳng vào bước dịch; tự chuyển các job kẹt quá `12 phút` sang `FAILED` (và bắt cả `BaseException` khi Modal ngắt ngang).
+- **Tự cập nhật hàng đợi & trạng thái render kiểu Adaptive Polling (`frontend/src/lib/use-adaptive-poll.ts`, `frontend/src/app/page.tsx`, `frontend/src/app/review/page.tsx`)**
+  - Tự động giãn nhịp kiểm tra **`10s → 15s → 20s → 30s`** khi có video đang xử lý hoặc đang render (giảm tối đa request cho phim dài 10 phút trên Modal Free Tier).
+  - Tạm dừng 100% khi ẩn tab trình duyệt (`document.hidden`), tự làm mới tức thì khi quay lại tab, và dừng hẳn về `0` request ngay khi mọi job hoàn tất; trong Review Studio tự động nạp `final_video_url` ngay khi render xong.
 - **Công cụ chỉnh phụ đề Review Studio: Hút tâm căn giữa kiểu CapCut (`frontend/src/app/review/page.tsx`)**
   - Khi kéo thả khung phụ đề lại gần trục dọc giữa video (`X = 50%` chia đôi trái/phải, ở bất kỳ độ cao `Y` nào), khung phụ đề tự hút vào chính giữa (`50%`) kèm hệ tọa độ chữ thập xanh (`Center X · 50%`); tự động ẩn ngay khi kéo lệch khỏi tâm hoặc thả chuột.
 - **Hộp thoại xác nhận toàn cục & Khôi phục trang Pháp lý (`confirm-dialog.tsx`, `app-shell.tsx`, `terms/`, `privacy/`)**

@@ -23,6 +23,7 @@ import {
 import { useApp } from "@/components/providers";
 import { StatusBadge } from "@/components/app-shell";
 import { api, getApiBaseUrl } from "@/lib/api";
+import { isJobActive, useAdaptivePoll } from "@/lib/use-adaptive-poll";
 import type { FontOption, HardsubMode, SubtitleSegment, SubtitleStyle, VideoJob } from "@/lib/types";
 
 type AspectMode = "auto" | "9:16" | "16:9";
@@ -82,8 +83,10 @@ function ReviewStudioContent() {
   const [saving, setSaving] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [pollResetTick, setPollResetTick] = useState(0);
 
   const selectedJob = jobs.find((j) => j.id === selectedJobId) || null;
+  const selectedJobIsActive = isJobActive(selectedJob?.status);
 
   useEffect(() => {
     const load = async () => {
@@ -343,6 +346,29 @@ function ReviewStudioContent() {
     setTimeout(() => setToast(null), 3500);
   };
 
+  const { intervalSec } = useAdaptivePoll({
+    enabled: Boolean(selectedJob?.id) && selectedJobIsActive && Boolean(backendOnline),
+    resetKey: pollResetTick,
+    onPoll: async () => {
+      if (!selectedJob?.id) return false;
+      const detail = await api.getJob(selectedJob.id);
+      const changed =
+        detail.status !== selectedJob.status ||
+        detail.final_video_r2_key !== selectedJob.final_video_r2_key;
+      setJobs((prev) => prev.map((j) => (j.id === detail.id ? detail : j)));
+      if (detail.status === "READY" && selectedJob.status !== "READY") {
+        showToast(
+          isVi
+            ? "Render hoàn tất! Bạn có thể xem bản thành phẩm hoặc tải về."
+            : "Render complete! You can now preview or download the final MP4."
+        );
+      } else if (detail.status === "FAILED" && detail.error_message) {
+        setErrorMsg(detail.error_message);
+      }
+      return changed;
+    },
+  });
+
   const handleSaveDraft = async () => {
     if (!selectedJob) return;
     setSaving(true);
@@ -385,6 +411,7 @@ function ReviewStudioContent() {
         subtitle_style: currentSubtitleStyle(),
       });
       setJobs((prev) => prev.map((j) => (j.id === updated.id ? updated : j)));
+      setPollResetTick((n) => n + 1);
       showToast(t.review.approvedToast);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : "Failed to approve job");
@@ -451,8 +478,14 @@ function ReviewStudioContent() {
             <div className="surface-card p-4 space-y-3.5">
               {/* Top Toolbar */}
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <StatusBadge status={selectedJob.status} />
+                  {selectedJobIsActive && (
+                    <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 font-mono text-[10px] font-medium text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-300">
+                      <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                      {isVi ? `Tự cập nhật · ${intervalSec}s` : `Auto-sync · ${intervalSec}s`}
+                    </span>
+                  )}
                   <span className="font-mono text-[11px] text-zinc-500">
                     {formatTimestamp(currentTime)}
                   </span>

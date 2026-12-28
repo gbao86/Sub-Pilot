@@ -1,6 +1,6 @@
 "use client";
 
-import React, { Suspense, useEffect, useMemo, useState } from "react";
+import React, { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import {
@@ -16,6 +16,7 @@ import {
 import { useApp } from "@/components/providers";
 import { StatusBadge } from "@/components/app-shell";
 import { api } from "@/lib/api";
+import { isJobActive, useAdaptivePoll } from "@/lib/use-adaptive-poll";
 import type { Channel, HardsubMode, SourcePlatform, TargetLanguage, VideoJob } from "@/lib/types";
 
 const URL_REGEX = /https?:\/\/[^\s]+/g;
@@ -65,6 +66,9 @@ function QuickAddContent() {
   const [submitting, setSubmitting] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [pollResetTick, setPollResetTick] = useState(0);
+  const jobsRef = useRef<VideoJob[]>(jobs);
+  jobsRef.current = jobs;
 
   // Support PWA Web Share Target (?url=...&text=...)
   useEffect(() => {
@@ -91,6 +95,24 @@ function QuickAddContent() {
   useEffect(() => {
     void loadData();
   }, [backendOnline]);
+
+  const hasActiveJobs = useMemo(() => jobs.some((j) => isJobActive(j.status)), [jobs]);
+
+  const jobFingerprint = (list: VideoJob[]): string =>
+    list
+      .map((j) => `${j.id}:${j.status}:${j.provider_used || ""}:${j.source_title || ""}:${j.error_message || ""}`)
+      .join("|");
+
+  const { intervalSec } = useAdaptivePoll({
+    enabled: hasActiveJobs && Boolean(backendOnline),
+    resetKey: pollResetTick,
+    onPoll: async () => {
+      const prevSig = jobFingerprint(jobsRef.current);
+      const list = await api.listJobs();
+      setJobs(list);
+      return jobFingerprint(list) !== prevSig;
+    },
+  });
 
   const detectedLinks = useMemo(() => extractLinks(urlInput), [urlInput]);
   const detectedPlatform = useMemo(
@@ -136,6 +158,7 @@ function QuickAddContent() {
         setJobs((prev) => [...res.created, ...prev]);
       }
       setUrlInput("");
+      setPollResetTick((n) => n + 1);
       setNotice(`+${detectedLinks.length} job(s) added to queue.`);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : "Failed to create job");
@@ -159,6 +182,7 @@ function QuickAddContent() {
     try {
       const updated = await api.retryJob(jobId);
       setJobs((prev) => prev.map((j) => (j.id === jobId ? updated : j)));
+      setPollResetTick((n) => n + 1);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : "Failed to retry job");
     }
@@ -404,9 +428,17 @@ function QuickAddContent() {
       {/* Recent Jobs Queue — Flat Hairline Rows */}
       <section className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-base font-semibold text-[var(--text)]">
-            {t.quickAdd.recentJobs} ({jobs.length})
-          </h2>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h2 className="text-base font-semibold text-[var(--text)]">
+              {t.quickAdd.recentJobs} ({jobs.length})
+            </h2>
+            {hasActiveJobs && (
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 font-mono text-[11px] font-medium text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-300">
+                <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                {isVi ? `Tự cập nhật · ${intervalSec}s` : `Auto-sync · ${intervalSec}s`}
+              </span>
+            )}
+          </div>
           <div className="flex items-center gap-2">
             {jobs.some((j) => j.status === "FAILED") && (
               <button
