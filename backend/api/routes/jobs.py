@@ -1,5 +1,6 @@
 """Video job endpoints: Quick Add (single/batch), Review Studio edit, approve & render."""
 
+from datetime import datetime, timedelta, timezone
 from typing import Any, Literal, Optional
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
@@ -87,6 +88,40 @@ def _get_owned_job(job_id: str, user_id: str, db: Database) -> dict[str, Any]:
     return job
 
 
+STALE_IN_PROGRESS_STATUSES = ("DOWNLOADING", "TRANSCRIBING", "TRANSLATING", "RENDERING")
+STALE_JOB_TIMEOUT_MINUTES = 12
+
+
+def _recover_if_stale(job: dict[str, Any], db: Database) -> dict[str, Any]:
+    """Auto-recover zombie jobs stuck in processing after a cloud worker hard timeout."""
+    if job.get("status") not in STALE_IN_PROGRESS_STATUSES:
+        return job
+    ts_raw = job.get("updated_at") or job.get("created_at")
+    if not isinstance(ts_raw, str) or not ts_raw:
+        return job
+    try:
+        dt = datetime.fromisoformat(ts_raw.replace("Z", "+00:00"))
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        cutoff = datetime.now(timezone.utc) - timedelta(minutes=STALE_JOB_TIMEOUT_MINUTES)
+        if dt.astimezone(timezone.utc) < cutoff:
+            recovered = db.update_job(
+                str(job["id"]),
+                {
+                    "status": "FAILED",
+                    "error_message": "Worker timed out (>10m on cloud). Click Retry to resume.",
+                },
+            )
+            return recovered or {
+                **job,
+                "status": "FAILED",
+                "error_message": "Worker timed out (>10m on cloud). Click Retry to resume.",
+            }
+    except Exception:
+        pass
+    return job
+
+
 @router.get("")
 def list_jobs(
     status: Optional[str] = Query(default=None),
@@ -94,7 +129,8 @@ def list_jobs(
     current_user: dict[str, Any] = Depends(get_current_user),
     db: Database = Depends(get_db),
 ) -> list[dict[str, Any]]:
-    return db.list_jobs(status=status, limit=limit, user_id=current_user["id"])
+    rows = db.list_jobs(status=status, limit=limit, user_id=current_user["id"])
+    return [_recover_if_stale(row, db) for row in rows]
 
 
 @router.get("/{job_id}")
@@ -103,7 +139,7 @@ def get_job(
     current_user: dict[str, Any] = Depends(get_current_user),
     db: Database = Depends(get_db),
 ) -> dict[str, Any]:
-    job = _get_owned_job(job_id, current_user["id"], db)
+    job = _recover_if_stale(_get_owned_job(job_id, current_user["id"], db), db)
     return _attach_media_urls(job)
 
 

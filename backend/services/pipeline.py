@@ -245,9 +245,13 @@ def execute_job_stage(
                 storage=storage,
             )
         raise ValueError(f"Unsupported pipeline stage: {stage!r}")
-    except Exception as exc:
-        logger.exception("Job %s stage '%s' failed: %s", job_id, stage, exc)
-        db.update_job(job_id, {"status": "FAILED", "error_message": str(exc)[:2000]})
+    except BaseException as exc:
+        logger.exception("Job %s stage '%s' failed/cancelled: %s", job_id, stage, exc)
+        try:
+            err_text = str(exc).strip() or f"Worker interrupted ({type(exc).__name__})"
+            db.update_job(job_id, {"status": "FAILED", "error_message": err_text[:2000]})
+        except Exception:
+            pass
         raise
 
 
@@ -259,81 +263,97 @@ def _stage_ingest_and_translate(
     storage: R2Storage,
 ) -> dict[str, Any]:
     job_id = str(job["id"])
-    with tempfile.TemporaryDirectory(prefix=f"job_{job_id}_") as tmp_dir:
-        work_dir = Path(tmp_dir)
+    existing_r2_key = job.get("raw_video_r2_key")
+    existing_raw_segments = job.get("raw_segments_json")
 
-        # 1. Download using DB-configured provider priorities
-        db.update_job(job_id, {"status": "DOWNLOADING", "error_message": None})
-        provider_rows = db.list_providers()
-        downloader = (
-            DownloaderManager.from_provider_configs(provider_rows)
-            if provider_rows
-            else DownloaderManager()
-        )
-        source_platform = "auto"
-        if isinstance(job.get("subtitle_style"), dict):
-            sp = job["subtitle_style"].get("source_platform")
-            if sp in ("auto", "douyin", "tiktok", "youtube", "facebook", "instagram", "x"):
-                source_platform = sp
-
-        raw_path, video_info = downloader.download_video(
-            raw_url=job["source_url"],
-            output_path=work_dir / "raw.mp4",
-            source_platform=source_platform,
-        )
-        raw_filename = build_media_filename(video_info.title, job_id, target_language, "raw")
-        raw_r2_key = f"jobs/{job_id}/{raw_filename}"
-        storage.upload_file(raw_path, raw_r2_key, content_type="video/mp4")
-
-        db.update_job(
+    if existing_r2_key and isinstance(existing_raw_segments, list) and len(existing_raw_segments) > 0:
+        logger.info(
+            "Job %s already has raw video + %d transcribed segments; resuming directly at TRANSLATING",
             job_id,
-            {
-                "provider_used": video_info.provider,
-                "source_title": video_info.title,
-                "raw_video_r2_key": raw_r2_key,
-                "status": "TRANSCRIBING",
-            },
+            len(existing_raw_segments),
         )
+        source_title = str(job.get("source_title") or "")
+        raw_segments: list[dict[str, Any]] = existing_raw_segments
+        no_speech = False
+        db.update_job(job_id, {"status": "TRANSLATING", "error_message": None})
+    else:
+        with tempfile.TemporaryDirectory(prefix=f"job_{job_id}_") as tmp_dir:
+            work_dir = Path(tmp_dir)
 
-        # 2. Extract audio & transcribe via Groq Whisper
-        audio_path = extract_audio(raw_path, output_audio_path=work_dir / "audio.mp3")
-        transcript = GroqTranscriber().transcribe(audio_path)
-        raw_segments = transcript.to_segment_dicts()
-
-        db.update_job(
-            job_id,
-            {
-                "raw_segments_json": raw_segments,
-                "status": "TRANSLATING",
-            },
-        )
-
-        # 3. Translate & generate 3 captions (1 request/video)
-        translated_segments: list[dict[str, Any]] = []
-        caption_options: list[str] = []
-        tone_cfg = style_preset.get("tone_prompt")
-        tone_prompt = tone_cfg.get(target_language) if isinstance(tone_cfg, dict) else tone_cfg
-
-        if not transcript.no_speech and raw_segments:
-            translation = TranslatorManager().translate_and_caption(
-                segments=raw_segments,
-                source_title=video_info.title,
-                target_language=target_language,
-                tone_prompt=tone_prompt,
+            # 1. Download using DB-configured provider priorities
+            db.update_job(job_id, {"status": "DOWNLOADING", "error_message": None})
+            provider_rows = db.list_providers()
+            downloader = (
+                DownloaderManager.from_provider_configs(provider_rows)
+                if provider_rows
+                else DownloaderManager()
             )
-            translated_segments = translation.segments
-            caption_options = translation.caption_options
+            source_platform = "auto"
+            if isinstance(job.get("subtitle_style"), dict):
+                sp = job["subtitle_style"].get("source_platform")
+                if sp in ("auto", "douyin", "tiktok", "youtube", "facebook", "instagram", "x"):
+                    source_platform = sp
 
-        selected_caption = job.get("selected_caption") or (caption_options[0] if caption_options else video_info.title)
-        updated = db.update_job(
-            job_id,
-            {
-                "vi_segments_json": translated_segments,
-                "caption_options_json": caption_options,
-                "selected_caption": selected_caption,
-                "status": "WAITING_REVIEW",
-            },
+            raw_path, video_info = downloader.download_video(
+                raw_url=job["source_url"],
+                output_path=work_dir / "raw.mp4",
+                source_platform=source_platform,
+            )
+            raw_filename = build_media_filename(video_info.title, job_id, target_language, "raw")
+            raw_r2_key = f"jobs/{job_id}/{raw_filename}"
+            storage.upload_file(raw_path, raw_r2_key, content_type="video/mp4")
+
+            db.update_job(
+                job_id,
+                {
+                    "provider_used": video_info.provider,
+                    "source_title": video_info.title,
+                    "raw_video_r2_key": raw_r2_key,
+                    "status": "TRANSCRIBING",
+                },
+            )
+
+            # 2. Extract audio & transcribe via Groq Whisper
+            audio_path = extract_audio(raw_path, output_audio_path=work_dir / "audio.mp3")
+            transcript = GroqTranscriber().transcribe(audio_path)
+            raw_segments = transcript.to_segment_dicts()
+            source_title = video_info.title
+            no_speech = transcript.no_speech
+
+            db.update_job(
+                job_id,
+                {
+                    "raw_segments_json": raw_segments,
+                    "status": "TRANSLATING",
+                },
+            )
+
+    # 3. Translate & generate 3 captions (adaptive <=100 -> 50 split, sticky model/provider)
+    translated_segments: list[dict[str, Any]] = []
+    caption_options: list[str] = []
+    tone_cfg = style_preset.get("tone_prompt")
+    tone_prompt = tone_cfg.get(target_language) if isinstance(tone_cfg, dict) else tone_cfg
+
+    if not no_speech and raw_segments:
+        translation = TranslatorManager().translate_and_caption(
+            segments=raw_segments,
+            source_title=source_title,
+            target_language=target_language,
+            tone_prompt=tone_prompt,
         )
+        translated_segments = translation.segments
+        caption_options = translation.caption_options
+
+    selected_caption = job.get("selected_caption") or (caption_options[0] if caption_options else source_title)
+    updated = db.update_job(
+        job_id,
+        {
+            "vi_segments_json": translated_segments,
+            "caption_options_json": caption_options,
+            "selected_caption": selected_caption,
+            "status": "WAITING_REVIEW",
+        },
+    )
 
     if job.get("auto_approve"):
         return execute_job_stage(job_id, "render_final", db=db, storage=storage)

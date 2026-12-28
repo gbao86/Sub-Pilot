@@ -123,6 +123,8 @@ def test_translator_manager_falls_back_on_quota_error() -> None:
             source_title: str = "",
             target_language: TargetLanguage = "vi",
             tone_prompt: Optional[str] = None,
+            include_captions: bool = True,
+            previous_context: Optional[list[str]] = None,
         ) -> TranslationResult:
             raise TranslationError("429 RESOURCE_EXHAUSTED")
 
@@ -135,6 +137,8 @@ def test_translator_manager_falls_back_on_quota_error() -> None:
             source_title: str = "",
             target_language: TargetLanguage = "vi",
             tone_prompt: Optional[str] = None,
+            include_captions: bool = True,
+            previous_context: Optional[list[str]] = None,
         ) -> TranslationResult:
             return TranslationResult(
                 segments=[{**segments[0], "text": "Xin chào"}],
@@ -278,7 +282,12 @@ def test_groq_llm_and_whisper_model_fallback(tmp_path: Path) -> None:
     llm_attempts: list[str] = []
 
     class StubGroqLLM(GroqLLMTranslator):
-        def _call_groq_model(self, prompt: str, model_name: str) -> _TranslationPayloadSchema:
+        def _call_groq_model(
+            self,
+            prompt: str,
+            model_name: str,
+            include_captions: bool = True,
+        ) -> _TranslationPayloadSchema:
             llm_attempts.append(model_name)
             if model_name == "m0":
                 raise RuntimeError("rate limit")
@@ -441,6 +450,71 @@ def test_translator_auto_chunking_for_long_videos() -> None:
     assert res_long.segments[-1]["text"] == "VI_250"
     assert res_long.segments[-1]["start"] == 250.0
     assert len(res_long.caption_options) == 3
+
+
+def test_translator_adaptive_split_and_sticky_provider() -> None:
+    calls: list[tuple[str, int]] = []
+
+    class AlwaysTimeoutProvider(BaseTranslator):
+        name = "slow_primary"
+
+        def translate_and_caption(
+            self,
+            segments: list[dict[str, Any]],
+            source_title: str = "",
+            target_language: TargetLanguage = "vi",
+            tone_prompt: Optional[str] = None,
+            include_captions: bool = True,
+            previous_context: Optional[list[str]] = None,
+        ) -> TranslationResult:
+            calls.append((self.name, len(segments)))
+            raise TranslationError("504 DEADLINE_EXCEEDED")
+
+    class SplitSensitiveHealthyProvider(BaseTranslator):
+        name = "healthy_fallback"
+
+        def translate_and_caption(
+            self,
+            segments: list[dict[str, Any]],
+            source_title: str = "",
+            target_language: TargetLanguage = "vi",
+            tone_prompt: Optional[str] = None,
+            include_captions: bool = True,
+            previous_context: Optional[list[str]] = None,
+        ) -> TranslationResult:
+            calls.append((self.name, len(segments)))
+            if len(segments) > 50:
+                raise TranslationError("413 Request too large")
+            return TranslationResult(
+                segments=[{**s, "text": f"OK_{s['id']}"} for s in segments],
+                caption_options=["C1 #a", "C2 #b", "C3 #c"] if include_captions else [],
+                provider=self.name,
+                target_language=target_language,
+                model_used="fast-model",
+            )
+
+    mgr = TranslatorManager(
+        translators=[AlwaysTimeoutProvider(), SplitSensitiveHealthyProvider()],
+        max_segments_per_chunk=100,
+    )
+    segs = [{"id": i, "start": float(i), "end": float(i) + 0.5, "text": f"ZH_{i}"} for i in range(1, 101)]
+    res = mgr.translate_and_caption(segs, source_title="Adaptive", target_language="vi")
+
+    assert len(res.segments) == 100
+    assert res.segments[0]["text"] == "OK_1"
+    assert res.segments[-1]["text"] == "OK_100"
+    assert res.segments[-1]["start"] == 100.0
+    assert len(res.caption_options) == 3
+
+    # Sticky provider promotion: healthy_fallback must now be first
+    assert mgr.translators[0].name == "healthy_fallback"
+
+    # Next small batch goes directly to sticky healthy_fallback without hitting slow_primary
+    calls.clear()
+    res2 = mgr.translate_and_caption(segs[:10], source_title="Next", target_language="vi")
+    assert calls == [("healthy_fallback", 10)]
+    assert len(res2.segments) == 10
+
 
 
 

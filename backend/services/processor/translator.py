@@ -1,6 +1,7 @@
 """AI translation & caption generation with Zero Timestamp Drift and up to 5 backup models per key."""
 
 from abc import ABC, abstractmethod
+import concurrent.futures
 from dataclasses import dataclass
 import json
 import logging
@@ -186,7 +187,7 @@ class GeminiTranslator(BaseTranslator):
         model: Optional[str] = None,
         fallback_models: Optional[list[str]] = None,
         pacing_seconds: float = 2.0,
-        timeout_seconds: float = 75.0,
+        timeout_seconds: float = 35.0,
     ) -> None:
         settings = get_settings()
         self.api_key = api_key or settings.gemini_api_key
@@ -235,7 +236,8 @@ class GeminiTranslator(BaseTranslator):
         )
 
         errors: list[str] = []
-        for idx, model_name in enumerate(self.model_chain):
+        models_to_try = list(self.model_chain)
+        for idx, model_name in enumerate(models_to_try):
             try:
                 t0 = time.monotonic()
                 with GeminiTranslator._global_lock:
@@ -253,6 +255,11 @@ class GeminiTranslator(BaseTranslator):
                     segments,
                     [item.model_dump() for item in parsed.translations],
                 )
+                # Sticky healthy model: promote winning model to front for subsequent batches
+                if self.model_chain and self.model_chain[0] != model_name and model_name in self.model_chain:
+                    self.model_chain.remove(model_name)
+                    self.model_chain.insert(0, model_name)
+                    self.model = model_name
                 logger.info(
                     "[gemini] Translated %d segments in %.2fs (model=%s, captions=%s)",
                     len(remapped),
@@ -272,7 +279,7 @@ class GeminiTranslator(BaseTranslator):
                     "[gemini] Model '%s' failed (%d/%d): %s",
                     model_name,
                     idx + 1,
-                    len(self.model_chain),
+                    len(models_to_try),
                     exc,
                 )
                 errors.append(f"{model_name}: {exc}")
@@ -306,16 +313,31 @@ class GeminiTranslator(BaseTranslator):
 
         http_opts = types.HttpOptions(timeout=int(self.timeout_seconds * 1000))
         client = genai.Client(api_key=self.api_key, http_options=http_opts)
-        logger.info("Calling Gemini (%s) for translation...", model_name)
-        response = client.models.generate_content(
-            model=model_name,
-            contents=prompt,
-            config=types.GenerateContentConfig(
-                response_mime_type="application/json",
-                response_schema=schema_cls,
-                temperature=0.4,
-            ),
-        )
+        logger.info("Calling Gemini (%s) for translation (timeout=%.0fs)...", model_name, self.timeout_seconds)
+
+        def _do_request() -> Any:
+            return client.models.generate_content(
+                model=model_name,
+                contents=prompt,
+                config=types.GenerateContentConfig(
+                    response_mime_type="application/json",
+                    response_schema=schema_cls,
+                    temperature=0.4,
+                ),
+            )
+
+        executor = concurrent.futures.ThreadPoolExecutor(max_workers=1)
+        future = executor.submit(_do_request)
+        try:
+            response = future.result(timeout=self.timeout_seconds)
+        except concurrent.futures.TimeoutError as exc:
+            executor.shutdown(wait=False, cancel_futures=True)
+            raise TranslationError(
+                f"Gemini ({model_name}) timed out after {self.timeout_seconds:.0f}s"
+            ) from exc
+        else:
+            executor.shutdown(wait=False)
+
         raw_text = response.text
         if not raw_text:
             raise TranslationError(f"Gemini ({model_name}) returned empty response text")
@@ -332,7 +354,7 @@ class GroqLLMTranslator(BaseTranslator):
         api_key: Optional[str] = None,
         model: Optional[str] = None,
         fallback_models: Optional[list[str]] = None,
-        timeout_seconds: float = 45.0,
+        timeout_seconds: float = 35.0,
     ) -> None:
         settings = get_settings()
         self.api_key = api_key or settings.groq_api_key
@@ -397,7 +419,8 @@ class GroqLLMTranslator(BaseTranslator):
         )
 
         errors: list[str] = []
-        for idx, model_name in enumerate(self.model_chain):
+        models_to_try = list(self.model_chain)
+        for idx, model_name in enumerate(models_to_try):
             try:
                 parsed = (
                     self._call_groq_model(prompt, model_name)
@@ -408,6 +431,10 @@ class GroqLLMTranslator(BaseTranslator):
                     segments,
                     [item.model_dump() for item in parsed.translations],
                 )
+                if self.model_chain and self.model_chain[0] != model_name and model_name in self.model_chain:
+                    self.model_chain.remove(model_name)
+                    self.model_chain.insert(0, model_name)
+                    self.model = model_name
                 captions = list(parsed.caption_options) if isinstance(parsed, _TranslationPayloadSchema) else []
                 return TranslationResult(
                     segments=remapped,
@@ -421,7 +448,7 @@ class GroqLLMTranslator(BaseTranslator):
                     "[groq_llm] Model '%s' failed (%d/%d): %s",
                     model_name,
                     idx + 1,
-                    len(self.model_chain),
+                    len(models_to_try),
                     exc,
                 )
                 errors.append(f"{model_name}: {exc}")
@@ -454,7 +481,7 @@ class OpenAICompatibleTranslator(BaseTranslator):
         api_key: Optional[str],
         model_chain: list[str],
         extra_headers: Optional[dict[str, str]] = None,
-        timeout_seconds: float = 75.0,
+        timeout_seconds: float = 35.0,
     ) -> None:
         self.name = name
         self.base_url = base_url.rstrip("/")
@@ -524,7 +551,8 @@ class OpenAICompatibleTranslator(BaseTranslator):
         )
 
         errors: list[str] = []
-        for idx, model_name in enumerate(self.model_chain):
+        models_to_try = list(self.model_chain)
+        for idx, model_name in enumerate(models_to_try):
             try:
                 t0 = time.monotonic()
                 parsed = self._call_model(prompt, model_name, include_captions=include_captions)
@@ -532,6 +560,9 @@ class OpenAICompatibleTranslator(BaseTranslator):
                     segments,
                     [item.model_dump() for item in parsed.translations],
                 )
+                if self.model_chain and self.model_chain[0] != model_name and model_name in self.model_chain:
+                    self.model_chain.remove(model_name)
+                    self.model_chain.insert(0, model_name)
                 captions = list(parsed.caption_options) if isinstance(parsed, _TranslationPayloadSchema) else []
                 logger.info(
                     "[%s] Translated %d segments in %.2fs (model=%s)",
@@ -553,7 +584,7 @@ class OpenAICompatibleTranslator(BaseTranslator):
                     self.name,
                     model_name,
                     idx + 1,
-                    len(self.model_chain),
+                    len(models_to_try),
                     exc,
                 )
                 errors.append(f"{model_name}: {exc}")
@@ -626,11 +657,12 @@ class TranslatorManager:
         previous_context: Optional[list[str]],
     ) -> TranslationResult:
         errors: list[str] = []
-        for translator in self.translators:
+        translators_to_try = list(self.translators)
+        for translator in translators_to_try:
             try:
                 # Pass extra chunking kwargs only when translator supports them (keeps custom stubs compatible)
                 try:
-                    return translator.translate_and_caption(
+                    res = translator.translate_and_caption(
                         segments=batch,
                         source_title=source_title,
                         target_language=target_language,
@@ -639,17 +671,75 @@ class TranslatorManager:
                         previous_context=previous_context,
                     )
                 except TypeError:
-                    return translator.translate_and_caption(
+                    res = translator.translate_and_caption(
                         segments=batch,
                         source_title=source_title,
                         target_language=target_language,
                         tone_prompt=tone_prompt,
                     )
+                # Sticky healthy provider: promote winner to front so next chunks skip failing providers
+                if self.translators and self.translators[0] is not translator and translator in self.translators:
+                    self.translators.remove(translator)
+                    self.translators.insert(0, translator)
+                return res
             except Exception as exc:
                 logger.warning("Translator '%s' failed: %s", translator.name, exc)
                 errors.append(f"{translator.name}: {exc}")
 
         raise TranslationError(f"All translators failed: {'; '.join(errors)}")
+
+    def _translate_batch_adaptive(
+        self,
+        batch: list[dict[str, Any]],
+        source_title: str,
+        target_language: TargetLanguage,
+        tone_prompt: Optional[str],
+        include_captions: bool,
+        previous_context: Optional[list[str]],
+    ) -> TranslationResult:
+        try:
+            return self._translate_single_batch(
+                batch=batch,
+                source_title=source_title,
+                target_language=target_language,
+                tone_prompt=tone_prompt,
+                include_captions=include_captions,
+                previous_context=previous_context,
+            )
+        except TranslationError:
+            if len(batch) <= 40:
+                raise
+            mid = len(batch) // 2
+            logger.warning(
+                "Batch of %d segments failed across providers; adaptively splitting into %d + %d",
+                len(batch),
+                mid,
+                len(batch) - mid,
+            )
+            left_res = self._translate_batch_adaptive(
+                batch=batch[:mid],
+                source_title=source_title,
+                target_language=target_language,
+                tone_prompt=tone_prompt,
+                include_captions=include_captions,
+                previous_context=previous_context,
+            )
+            right_ctx = [seg["text"] for seg in left_res.segments[-3:]] if left_res.segments else previous_context
+            right_res = self._translate_batch_adaptive(
+                batch=batch[mid:],
+                source_title=source_title,
+                target_language=target_language,
+                tone_prompt=tone_prompt,
+                include_captions=False,
+                previous_context=right_ctx,
+            )
+            return TranslationResult(
+                segments=left_res.segments + right_res.segments,
+                caption_options=left_res.caption_options,
+                provider=right_res.provider,
+                target_language=target_language,
+                model_used=right_res.model_used,
+            )
 
     def translate_and_caption(
         self,
@@ -659,7 +749,7 @@ class TranslatorManager:
         tone_prompt: Optional[str] = None,
     ) -> TranslationResult:
         if len(segments) <= self.max_segments_per_chunk:
-            return self._translate_single_batch(
+            return self._translate_batch_adaptive(
                 batch=segments,
                 source_title=source_title,
                 target_language=target_language,
@@ -686,7 +776,7 @@ class TranslatorManager:
             batch = segments[start_i : start_i + self.max_segments_per_chunk]
             prev_ctx = [seg["text"] for seg in all_translated[-3:]] if all_translated else None
 
-            res = self._translate_single_batch(
+            res = self._translate_batch_adaptive(
                 batch=batch,
                 source_title=source_title,
                 target_language=target_language,
