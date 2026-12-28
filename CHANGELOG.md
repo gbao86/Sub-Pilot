@@ -2,13 +2,14 @@
 
 Mọi thay đổi quan trọng của **Sub-Pilot** đều được ghi nhận đầy đủ tại đây.
 
-## [0.0.3] - 2026-12-26
+## [0.0.3] - 2026-12-28
 
 ### Tính năng mới
 - **Milestone 4: Hệ thống tự động đăng đa nền tảng & Hẹn giờ (`backend/services/publisher/`)**
   - Xây dựng kiến trúc adapter `BasePublisher`, `PublishContext`, `PublishResult` và `PublishError` hỗ trợ đính kèm ảnh chụp lỗi (`base.py`).
   - **Facebook Reels (`platforms/facebook_reels.py`):** Luồng Meta Graph API 3 bước (`start` → truyền presigned `file_url` từ B2 → `finish` & `PUBLISHED`).
-  - **TikTok Chế độ 1 — Official API Drafts (`platforms/tiktok_api.py`):** Tích hợp `/v2/post/publish/inbox/video/init/` (`FILE_UPLOAD` & `PULL_FROM_URL`), luồng kết nối OAuth 1-click, tự động xoay vòng `refresh_token` lưu ngược vào Supabase và chuẩn hóa `.strip()` cho thông tin xác thực.
+  - **TikTok Chế độ 1 — Official API Direct Post & Drafts (`platforms/tiktok_api.py`):** Hỗ trợ đăng trực tiếp kèm caption (`post_info.title`) qua `/v2/post/publish/video/init/`, tự kiểm tra `creator_info/query` và fallback `PUBLIC_TO_EVERYONE` → `SELF_ONLY` → Inbox Drafts (`/v2/post/publish/inbox/video/init/`), tự chia chunk cho video `> 64MB`, OAuth 1-click kèm scope `video.publish`, tự động xoay vòng `refresh_token` lưu ngược vào Supabase và chuẩn hóa `.strip()` cho thông tin xác thực.
+  - **TikTok Chế độ 3 — Zernio 3rd-Party API (`platforms/tiktok_zernio.py`):** Tích hợp Zernio v2 API (miễn phí 2 kênh, tự đăng công khai kèm caption không cần TikTok Dev duyệt Production) và endpoint `POST /api/channels/zernio/accounts` để tự tải danh sách kênh từ API Key (`sk_...`).
   - **TikTok Chế độ 2 — Playwright Studio Web (`platforms/tiktok_web.py`):** Chuẩn hóa Cookies JSON, hỗ trợ `proxy_url`, tự động upload kèm caption/hashtag và chụp ảnh PNG ngay khi gặp CAPTCHA hoặc yêu cầu đăng nhập.
   - **Thông báo Telegram Bot (`notifier.py`):** Gửi báo cáo khi đăng thành công (`PUBLISHED`), gửi sẵn caption 1 chạm copy cho TikTok Drafts (`DRAFTED`) và cảnh báo kèm ảnh chụp khi lỗi (`FAILED`).
   - **Bộ lập lịch On-Demand (`scheduler.py`):** Quét các bài `PENDING` đến giờ, tự thử lại tối đa 2 lần (cách nhau 10 phút), upload ảnh lỗi lên B2 và tự dọn media cũ hơn 48 giờ.
@@ -30,12 +31,14 @@ Mọi thay đổi quan trọng của **Sub-Pilot** đều được ghi nhận đ
 - **Trang Phân tích dữ liệu Admin & Cá nhân (`/analytics` — `backend/api/routes/analytics.py`, `frontend/src/app/analytics/page.tsx`)**
   - Bổ sung `GET /api/analytics/me` (thống kê cá nhân tách biệt theo `user_id`) và `GET /api/analytics/admin` (giới hạn quyền `admin`, trả `403` cho user thường).
   - Giao diện theo phong cách Studio tối giản (biểu đồ cột SVG 14 ngày không thêm thư viện nặng): Admin có 5 mục phân tích chuyên sâu (**Tổng quan, Người dùng, Pipeline & Nguồn tải, Đăng bài & Kênh, Nhật ký lỗi**) kèm nút chuyển xem chế độ cá nhân; User thường xem báo cáo hoạt động riêng của mình.
+- **Tái thiết kế giao diện Studio tối giản (`frontend/`)**
+  - Tái thiết kế toàn bộ ứng dụng theo phong cách Swiss Editorial (Gallery White `#FFFFFF` / Architectural Stone `#F6F6F4` / Ink Black `#121212` / Studio Vermilion `#D94A27`, Dark Mode `#0B0C0E`, viền hairline `1px`, `tabular-nums`, loại bỏ màu indigo & thành phần trang trí thừa) đồng bộ trên mọi trang.
 - **Trang Hướng dẫn sử dụng cho người mới (`/guide` — `frontend/src/app/guide/page.tsx`)**
-  - Xây dựng trang hướng dẫn 5 bước trực quan song ngữ **VI | EN** (Sáng/Tối), bao gồm hướng dẫn kết nối Zernio API, TikTok Mode 1/2, Facebook Reels, Review Studio và FAQ.
+  - Xây dựng trang hướng dẫn 5 bước trực quan song ngữ **VI | EN** (Sáng/Tối); viết lại mục 4 thân thiện cho người mới với bảng so sánh & 4 tab chi tiết (**Zernio**, **TikTok Official API**, **TikTok Cookies**, **Facebook Reels**) khớp giao diện Zernio Console (`Profiles`/`Platforms`, `Configure → API Keys`, `sk_...`), kèm hướng dẫn Review Studio và FAQ.
 - **Nâng cấp trải nghiệm Hàng đợi, Kênh, Pháp lý & Tối ưu Cloud Free-Tier**
   - Thêm nút xóa từng job, **Xoá lỗi** và **Xoá tất cả** tự động dọn sạch file media trên Backblaze B2 và Supabase.
   - Thêm nút **Tải video thành phẩm (MP4)** trong Review Studio với quy tắc đặt tên file chống trùng (`<slug>_<lang>_<short_id>_<raw|final>.mp4`).
-  - Nâng cấp form **Cài đặt → Kênh đăng** tách biệt rõ cho Facebook Reels, TikTok Mode 1 (OAuth 1-click) và TikTok Mode 2 (Cookies JSON + Proxy).
+  - Nâng cấp form **Cài đặt → Kênh đăng** tách biệt rõ cho TikTok via Zernio (`sk_...` + nút **Tải kênh** tự điền Account ID), TikTok Mode 1 (Direct Post + Privacy + OAuth 1-click), TikTok Mode 2 (Cookies JSON + Proxy) và Facebook Reels.
   - Bổ sung trang pháp lý `/terms`, `/privacy` và tệp xác minh tên miền phục vụ duyệt TikTok App Production.
   - Tối ưu `modal_app.py` cho gói Free Tier (`0.25 CPU / 512MB` cho FastAPI + chỉ bật Worker nặng khi `cron-job.org` gọi `POST /api/schedule/run-now` có bài đến giờ) và trang trạng thái API chế độ Sáng tại `GET /`.
 - **Quản lý `.env` mã hóa**
@@ -47,9 +50,14 @@ Mọi thay đổi quan trọng của **Sub-Pilot** đều được ghi nhận đ
 - **Tự động chia lô phim dài & Đa tầng dự phòng AI (`backend/services/processor/translator.py`, `backend/core/config.py`)**
   - Tự động chia lô dịch `<= 100` câu/lần kèm 3 dòng ngữ cảnh nối tiếp giúp video ngắn chạy 1-shot còn phim dài 20–60 phút không gặp lỗi `504 DEADLINE_EXCEEDED` hay `413 Request too large`.
   - Bổ sung `OpenAICompatibleTranslator` hỗ trợ **OpenRouter (`OPENROUTER_API_KEY`)**, **GitHub Models (`GITHUB_MODELS_TOKEN`)** và **NVIDIA NIM (`NVIDIA_API_KEY`)** theo thứ tự ưu tiên: **Gemini → Groq LLM → OpenRouter → khác**.
-  - Cập nhật chuỗi model Gemini thay `gemini-2.5-flash` (đã ngừng hỗ trợ) bằng `gemini-3.5-flash-lite` cùng timeout `75s`/lô.
+  - Cập nhật chuỗi model Gemini thay `gemini-2.5-flash` (đã ngừng hỗ trợ) bằng `gemini-3.5-flash-lite` cùng timeout cứng `35s`/model.
 - **Kiểm thử**
-  - Bổ sung `backend/tests/test_milestone4.py`, `test_word_level_sync_and_silence_split` và `test_translator_auto_chunking_for_long_videos` — toàn bộ bộ test đạt **26/26 passed**.
+  - Bổ sung và cập nhật các bộ test: `backend/tests/test_milestone4.py` (Zernio & TikTok Direct Post), `backend/tests/test_milestone2.py` (Multi-user Auth & Analytics `/me` + `/admin`), `test_word_level_sync_and_silence_split`, `test_translator_auto_chunking_for_long_videos` và `test_translator_adaptive_split_and_sticky_provider`.
+
+### Sửa lỗi
+- **Khắc phục `zsangtao.py` lỗi timeout khi máy chủ đổi ngẫu nhiên (`D2`, `D33`, ...):** Viết lại hoàn toàn cơ chế trích xuất để tự dò các chế độ `D*`/`T*` từ HTML/JS + `check.php`, hỗ trợ `mode=None` và bắt trực tiếp phản hồi mạng qua Playwright (`page.on("response")`) thay vì hardcode `D10` hay selector cố định.
+- **Sửa lỗi lọc danh sách video & xoay chế độ trên trang Lịch đăng (`frontend/src/app/schedule/page.tsx`):** Chỉ cho phép chọn video đã render thành phẩm (`READY`), tránh lỗi do chọn nhầm `WAITING_REVIEW`, đồng thời hỗ trợ chuyển nhanh 3 chế độ TikTok (`tiktok_zernio` / `tiktok_api_draft` / `tiktok_playwright`).
+- **Sửa lỗi kiểm tra kiểu tĩnh (Pyright) & chữ ký ghi đè:** Đồng bộ tham số `include_captions` và `previous_context` cho `BaseTranslator.translate_and_caption` cùng các lớp mock/stub (`FailingGemini`, `WorkingGroq`, `StubGroqLLM`) trong `backend/tests/test_milestone1.py`; thu hẹp kiểu `str` trước khi gọi `decrypt_secret` trong `backend/core/config.py`; sửa chú thích kiểu dispatcher trong `backend/entrypoints/modal_app.py`.
 
 ## [0.0.2] - 2026-12-25
 
