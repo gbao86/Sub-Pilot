@@ -16,6 +16,7 @@ from backend.services.downloaders.manager import DownloaderManager
 from backend.services.processor.audio import extract_audio
 from backend.services.processor.editor import HardsubMode, probe_video, render_final_video
 from backend.services.processor.subtitle import (
+    compute_ass_play_res,
     generate_ass_subtitles,
     load_style_preset,
 )
@@ -117,18 +118,27 @@ def run_local_pipeline(
     final_video_path = output_dir / "final.mp4"
 
     if translated_segments:
+        play_res_x, play_res_y = 1080, 1920
+        try:
+            info = probe_video(raw_video_path)
+            play_res_x, play_res_y = compute_ass_play_res(info.width, info.height)
+        except Exception:
+            pass
         ass_path = generate_ass_subtitles(
             segments=translated_segments,
             output_ass_path=output_dir / "sub.ass",
             hardsub_mode=hardsub_mode,
             target_language=target_language,
             preset_name=preset_name,
+            play_res_x=play_res_x,
+            play_res_y=play_res_y,
         )
         render_final_video(
             input_video=raw_video_path,
             ass_path=ass_path,
             output_video=final_video_path,
             hardsub_mode=hardsub_mode,
+            font_name=str(preset.get("font_name") or "Be Vietnam Pro"),
         )
     else:
         # No subtitles to burn: copy raw video as final.mp4
@@ -387,12 +397,11 @@ def _stage_render_final(
             if isinstance(job.get("subtitle_style"), dict):
                 merged_style.update(job["subtitle_style"])
 
-            # Match ASS PlayRes to actual video aspect ratio (16:9 vs 9:16)
+            # Match ASS PlayRes to actual video aspect ratio (16:9, 2.35:1, 9:16, etc.)
             play_res_x, play_res_y = 1080, 1920
             try:
                 info = probe_video(raw_path)
-                if info.width > info.height:
-                    play_res_x, play_res_y = 1920, 1080
+                play_res_x, play_res_y = compute_ass_play_res(info.width, info.height)
             except Exception:
                 pass
 
@@ -412,6 +421,7 @@ def _stage_render_final(
                 output_video=final_path,
                 hardsub_mode=hardsub_mode,
                 blur_y_pct=float(blur_y_pct) if blur_y_pct is not None else None,
+                font_name=str(merged_style.get("font_name") or "Be Vietnam Pro"),
             )
         else:
             shutil.copy2(raw_path, final_path)

@@ -25,6 +25,8 @@ Mọi thay đổi quan trọng của **Sub-Pilot** đều được ghi nhận đ
   - **Sticky Healthy Model/Provider:** Tự ghi nhớ model/API vừa phản hồi tốt để đưa lên đầu cho các lô tiếp theo, bỏ qua các model đang nghẽn.
   - **Adaptive Chunk Split (`100 → 50` câu):** Nếu 1 lô `100` câu lỗi `504`/`413`, tự động chẻ đôi thành `50 + 50` câu và giữ nguyên ngữ cảnh + mốc thời gian.
   - **Smart Retry Resume & Stale-Job Recovery:** Khi job đã tải xong video + tách thoại (`raw_segments_json`), bấm **Thử lại** sẽ nhảy thẳng vào bước dịch; tự chuyển các job kẹt quá `12 phút` sang `FAILED` (và bắt cả `BaseException` khi Modal ngắt ngang).
+- **Công cụ chỉnh phụ đề Review Studio: Hút tâm căn giữa kiểu CapCut (`frontend/src/app/review/page.tsx`)**
+  - Khi kéo thả khung phụ đề lại gần trục dọc giữa video (`X = 50%` chia đôi trái/phải, ở bất kỳ độ cao `Y` nào), khung phụ đề tự hút vào chính giữa (`50%`) kèm hệ tọa độ chữ thập xanh (`Center X · 50%`); tự động ẩn ngay khi kéo lệch khỏi tâm hoặc thả chuột.
 - **Hộp thoại xác nhận toàn cục & Khôi phục trang Pháp lý (`confirm-dialog.tsx`, `app-shell.tsx`, `terms/`, `privacy/`)**
   - Bổ sung `ConfirmDialog` tùy chỉnh (không dùng `window.confirm` mặc định của trình duyệt) cho mọi thao tác nghiêm trọng: Đăng xuất, Xóa video, Xóa lỗi / Xóa toàn bộ hàng đợi, Chạy lại job, Duyệt & Render, Xóa / chuyển chế độ lịch đăng, Xóa kênh, Thay đổi thứ tự / bật tắt nguồn tải và Cập nhật API URL.
   - Khôi phục liên kết **Terms of Service** & **Privacy Policy** ở cuối trang (cả sau đăng nhập và ngay dưới form Đăng nhập), đồng thời đồng bộ giao diện Studio tối giản cho `/terms` và `/privacy`.
@@ -55,6 +57,11 @@ Mọi thay đổi quan trọng của **Sub-Pilot** đều được ghi nhận đ
   - Bổ sung và cập nhật các bộ test: `backend/tests/test_milestone4.py` (Zernio & TikTok Direct Post), `backend/tests/test_milestone2.py` (Multi-user Auth & Analytics `/me` + `/admin`), `test_word_level_sync_and_silence_split`, `test_translator_auto_chunking_for_long_videos` và `test_translator_adaptive_split_and_sticky_provider`.
 
 ### Sửa lỗi
+- **Sửa lỗi chữ phụ đề Review Studio bị co nhỏ & lệch vị trí sau khi render (`subtitle.py`, `editor.py`, `pipeline.py`, `frontend/src/app/review/page.tsx`):**
+  - Tự động đọc metric `OS/2 usWinAscent + usWinDescent / unitsPerEm` của file `.ttf/.otf` để bù cỡ chữ khi xuất `.ass` (khắc phục việc `libass`/VSFilter thu nhỏ `Be Vietnam Pro` ~1.53× và `Montserrat` ~1.56× so với CSS EM).
+  - Tính `PlayResX × PlayResY` khớp đúng tỷ lệ thực tế của video (`compute_ass_play_res`, bao gồm video siêu rộng `2.35:1`) thay vì gán cứng `1920×1080`.
+  - Truyền đúng thư mục con chứa file font cho `fontsdir` của `libass` (do `libass` không quét đệ quy), tránh fallback sang `Arial` khi render local.
+  - Sửa khung preview Review Studio bám sát đúng vùng hình video thực tế (loại bỏ dải đen giả `object-contain` gây phóng ảo cỡ chữ và lệch trục `Y`).
 - **Khắc phục `zsangtao.py` lỗi timeout khi máy chủ đổi ngẫu nhiên (`D2`, `D33`, ...):** Viết lại hoàn toàn cơ chế trích xuất để tự dò các chế độ `D*`/`T*` từ HTML/JS + `check.php`, hỗ trợ `mode=None` và bắt trực tiếp phản hồi mạng qua Playwright (`page.on("response")`) thay vì hardcode `D10` hay selector cố định.
 - **Sửa lỗi lọc danh sách video & xoay chế độ trên trang Lịch đăng (`frontend/src/app/schedule/page.tsx`):** Chỉ cho phép chọn video đã render thành phẩm (`READY`), tránh lỗi do chọn nhầm `WAITING_REVIEW`, đồng thời hỗ trợ chuyển nhanh 3 chế độ TikTok (`tiktok_zernio` / `tiktok_api_draft` / `tiktok_playwright`).
 - **Sửa lỗi kiểm tra kiểu tĩnh (Pyright) & chữ ký ghi đè:** Đồng bộ tham số `include_captions` và `previous_context` cho `BaseTranslator.translate_and_caption` cùng các lớp mock/stub (`FailingGemini`, `WorkingGroq`, `StubGroqLLM`) trong `backend/tests/test_milestone1.py`; thu hẹp kiểu `str` trước khi gọi `decrypt_secret` trong `backend/core/config.py`; sửa chú thích kiểu dispatcher trong `backend/entrypoints/modal_app.py`.

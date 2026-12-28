@@ -3,6 +3,8 @@
 import json
 import logging
 from pathlib import Path
+import re
+import struct
 import textwrap
 from typing import Any, Literal, Optional
 
@@ -19,6 +21,135 @@ DEFAULT_MAX_CHARS: dict[str, int] = {
     "vi": 34,
     "en": 40,
 }
+
+
+def compute_ass_play_res(width: int, height: int) -> tuple[int, int]:
+    """Compute ASS PlayResX/PlayResY matching the actual video aspect ratio."""
+    if width <= 0 or height <= 0:
+        return (1080, 1920)
+    if width > height:
+        play_res_y = 1080
+        play_res_x = max(1080, round(play_res_y * width / height))
+        return (play_res_x, play_res_y)
+    play_res_y = 1920
+    play_res_x = max(540, round(play_res_y * width / height))
+    return (play_res_x, play_res_y)
+
+
+def _normalize_font_key(name: str) -> str:
+    return re.sub(r"[\s_\-]+", "", name or "").lower()
+
+
+def _find_font_file(font_name: str, fonts_dir: Optional[Path] = None) -> Optional[Path]:
+    """Locate the best matching .ttf/.otf file for a font family inside fonts_dir."""
+    root = (fonts_dir or get_settings().fonts_dir)
+    if not root or not root.exists():
+        return None
+    target_key = _normalize_font_key(font_name)
+    if not target_key:
+        return None
+
+    all_files: list[Path] = []
+    for ext in ("*.ttf", "*.otf"):
+        all_files.extend(sorted(root.rglob(ext)))
+    if not all_files:
+        return None
+
+    matches: list[Path] = []
+    for fp in all_files:
+        try:
+            rel_parts = fp.relative_to(root).parts
+        except ValueError:
+            rel_parts = ()
+        folder_keys = [_normalize_font_key(part) for part in rel_parts[:-1]]
+        stem_key = _normalize_font_key(fp.stem)
+        if (
+            any(fk == target_key or fk.startswith(target_key) for fk in folder_keys)
+            or stem_key == target_key
+            or stem_key.startswith(target_key)
+        ):
+            matches.append(fp)
+
+    if not matches:
+        return None
+
+    # Prefer Bold (non-italic, non-extra/semi), then SemiBold, Medium, Regular
+    for kw in ("bold", "semibold", "medium", "regular"):
+        for fp in matches:
+            low = fp.stem.lower()
+            if kw in low and "italic" not in low:
+                if kw == "bold" and ("extra" in low or "semi" in low):
+                    continue
+                return fp
+    return matches[0]
+
+
+def resolve_font_dir_for_family(font_name: str, fonts_dir: Optional[Path] = None) -> Optional[Path]:
+    """Return a leaf directory directly containing the font's .ttf/.otf file (libass fontsdir is non-recursive)."""
+    root = fonts_dir or get_settings().fonts_dir
+    matched = _find_font_file(font_name, root)
+    if matched is not None:
+        return matched.parent
+    if root and root.exists():
+        if any(root.glob("*.ttf")) or any(root.glob("*.otf")):
+            return root
+        for ext in ("*.ttf", "*.otf"):
+            first = next(iter(sorted(root.rglob(ext))), None)
+            if first is not None:
+                return first.parent
+        return root
+    return None
+
+
+def get_libass_font_scale_ratio(font_name: str, fonts_dir: Optional[Path] = None) -> float:
+    """Compute (usWinAscent + usWinDescent) / unitsPerEm so ASS Fontsize matches CSS EM sizing.
+
+    libass (like VSFilter/GDI) sizes fonts by OS/2 WinAscent+WinDescent rather than unitsPerEm,
+    which otherwise shrinks fonts such as Be Vietnam Pro (1.526x) and Montserrat (1.562x).
+    """
+    font_file = _find_font_file(font_name, fonts_dir)
+    if font_file is None:
+        return 1.0
+    try:
+        data = font_file.read_bytes()
+        if len(data) < 12 or data[:4] == b"ttcf":
+            return 1.0
+        num_tables = struct.unpack_from(">H", data, 4)[0]
+        tables: dict[str, tuple[int, int]] = {}
+        for i in range(num_tables):
+            off = 12 + i * 16
+            if off + 16 > len(data):
+                break
+            tag = data[off : off + 4].decode("ascii", errors="ignore")
+            t_off, t_len = struct.unpack_from(">II", data, off + 8)
+            tables[tag] = (t_off, t_len)
+
+        head_info = tables.get("head")
+        if not head_info or head_info[0] + 20 > len(data):
+            return 1.0
+        units_per_em = struct.unpack_from(">H", data, head_info[0] + 18)[0]
+        if units_per_em <= 0:
+            return 1.0
+
+        ratio: Optional[float] = None
+        os2_info = tables.get("OS/2")
+        if os2_info and os2_info[1] >= 78 and os2_info[0] + 78 <= len(data):
+            win_asc, win_desc = struct.unpack_from(">HH", data, os2_info[0] + 74)
+            if win_asc + win_desc > 0:
+                ratio = (win_asc + win_desc) / units_per_em
+
+        if ratio is None:
+            hhea_info = tables.get("hhea")
+            if hhea_info and hhea_info[1] >= 10 and hhea_info[0] + 10 <= len(data):
+                asc, desc = struct.unpack_from(">hh", data, hhea_info[0] + 4)
+                if asc - desc > 0:
+                    ratio = (asc - desc) / units_per_em
+
+        if ratio is None:
+            return 1.0
+        return max(1.0, min(2.0, ratio))
+    except Exception:
+        return 1.0
 
 
 def load_style_preset(preset_name: str = "default") -> dict[str, Any]:
@@ -133,10 +264,14 @@ def generate_ass_subtitles(
     subs.info["WrapStyle"] = "2"
     subs.info["ScaledBorderAndShadow"] = "yes"
 
+    # Compensate libass/VSFilter OS/2 WinAscent+WinDescent scaling so ASS matches CSS EM fontSize
+    scale_ratio = get_libass_font_scale_ratio(font_name)
+    ass_font_size = max(12, round(font_size * scale_ratio))
+
     # Configure style per hardsub_mode
     style = pysubs2.SSAStyle(
         fontname=font_name,
-        fontsize=font_size,
+        fontsize=ass_font_size,
         bold=bold,
         primarycolor=pysubs2.Color(255, 255, 255, 0),  # Opaque white
         secondarycolor=pysubs2.Color(255, 255, 255, 0),

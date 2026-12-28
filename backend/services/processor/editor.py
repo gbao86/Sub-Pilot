@@ -99,11 +99,19 @@ def build_ffmpeg_render_command(
     escaped_ass = escape_ffmpeg_filter_path(ass_path)
 
     ass_filter = f"ass='{escaped_ass}'"
-    if fonts_dir and fonts_dir.exists() and (
-        any(fonts_dir.rglob("*.ttf")) or any(fonts_dir.rglob("*.otf"))
-    ):
-        escaped_fonts = escape_ffmpeg_filter_path(fonts_dir)
-        ass_filter = f"ass='{escaped_ass}':fontsdir='{escaped_fonts}'"
+    if fonts_dir and fonts_dir.exists():
+        resolved_fonts_dir: Optional[Path] = None
+        if any(fonts_dir.glob("*.ttf")) or any(fonts_dir.glob("*.otf")):
+            resolved_fonts_dir = fonts_dir
+        else:
+            for ext in ("*.ttf", "*.otf"):
+                first = next(iter(sorted(fonts_dir.rglob(ext))), None)
+                if first is not None:
+                    resolved_fonts_dir = first.parent
+                    break
+        if resolved_fonts_dir is not None:
+            escaped_fonts = escape_ffmpeg_filter_path(resolved_fonts_dir)
+            ass_filter = f"ass='{escaped_ass}':fontsdir='{escaped_fonts}'"
 
     cmd: list[str] = [ffmpeg_bin, "-y", "-i", str(input_video)]
 
@@ -166,6 +174,7 @@ def render_final_video(
     ffmpeg_path: Optional[str] = None,
     ffprobe_path: Optional[str] = None,
     blur_y_pct: Optional[float] = None,
+    font_name: Optional[str] = None,
 ) -> Path:
     """Burn .ass subtitles into input_video using high-retention FFmpeg settings."""
     input_video = Path(input_video)
@@ -187,7 +196,14 @@ def render_final_video(
         probe.audio_codec,
     )
 
-    fonts_dir = get_settings().fonts_dir
+    from backend.services.processor.subtitle import resolve_font_dir_for_family
+
+    base_fonts_dir = get_settings().fonts_dir
+    fonts_dir = (
+        resolve_font_dir_for_family(font_name, base_fonts_dir)
+        if font_name
+        else base_fonts_dir
+    )
     cmd = build_ffmpeg_render_command(
         input_video=input_video,
         ass_path=ass_path,

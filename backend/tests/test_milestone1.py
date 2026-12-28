@@ -516,6 +516,66 @@ def test_translator_adaptive_split_and_sticky_provider() -> None:
     assert len(res2.segments) == 10
 
 
+def test_ass_font_metric_compensation_and_play_res(tmp_path: Path) -> None:
+    from backend.core.config import get_settings
+    from backend.services.processor.subtitle import (
+        compute_ass_play_res,
+        get_libass_font_scale_ratio,
+        resolve_font_dir_for_family,
+    )
+
+    assert compute_ass_play_res(1920, 1080) == (1920, 1080)
+    assert compute_ass_play_res(1280, 544) == (2541, 1080)
+    assert compute_ass_play_res(1080, 1920) == (1080, 1920)
+    assert compute_ass_play_res(0, 0) == (1080, 1920)
+
+    bvp_ratio = get_libass_font_scale_ratio("Be Vietnam Pro")
+    mont_ratio = get_libass_font_scale_ratio("Montserrat")
+    unknown_ratio = get_libass_font_scale_ratio("NonExistentFontXYZ")
+    assert bvp_ratio == pytest.approx(1.526, abs=0.01)
+    assert mont_ratio == pytest.approx(1.562, abs=0.01)
+    assert unknown_ratio == 1.0
+
+    # ASS Fontsize must be compensated by OS/2 WinAscent+WinDescent / unitsPerEm
+    ass_path = tmp_path / "compensated.ass"
+    generate_ass_subtitles(
+        segments=[{"id": 1, "start": 0.0, "end": 2.0, "text": "Hôm nay"}],
+        output_ass_path=ass_path,
+        hardsub_mode="blur",
+        target_language="vi",
+        style_overrides={
+            "font_name": "Be Vietnam Pro",
+            "font_size": 70,
+            "pos_x_pct": 50.0,
+            "pos_y_pct": 91.0,
+        },
+        play_res_x=2541,
+        play_res_y=1080,
+    )
+    ass_text = ass_path.read_text(encoding="utf-8")
+    assert "PlayResX: 2541" in ass_text
+    assert "PlayResY: 1080" in ass_text
+    assert "Style: Default,Be Vietnam Pro,107," in ass_text
+
+    # Leaf directory resolution for non-recursive libass fontsdir
+    bvp_dir = resolve_font_dir_for_family("Be Vietnam Pro")
+    assert bvp_dir is not None
+    assert (bvp_dir / "BeVietnamPro-Bold.ttf").exists()
+
+    # Passing the parent presets/fonts dir should still resolve to a leaf dir containing .ttf/.otf
+    cmd = build_ffmpeg_render_command(
+        input_video=tmp_path / "in.mp4",
+        ass_path=ass_path,
+        output_video=tmp_path / "out.mp4",
+        hardsub_mode="box_overlay",
+        fonts_dir=get_settings().fonts_dir,
+    )
+    vf = cmd[cmd.index("-vf") + 1]
+    assert "fontsdir=" in vf
+    assert ("Be_Vietnam_Pro" in vf) or ("Montserrat" in vf)
+
+
+
 
 
 

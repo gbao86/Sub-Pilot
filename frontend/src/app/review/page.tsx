@@ -27,6 +27,8 @@ import type { FontOption, HardsubMode, SubtitleSegment, SubtitleStyle, VideoJob 
 
 type AspectMode = "auto" | "9:16" | "16:9";
 
+const CENTER_SNAP_THRESHOLD_PCT = 2.2;
+
 function formatTimestamp(sec: number): string {
   const mins = Math.floor(sec / 60);
   const rem = (sec % 60).toFixed(2).padStart(5, "0");
@@ -41,6 +43,7 @@ function ReviewStudioContent() {
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const frameRef = useRef<HTMLDivElement | null>(null);
+  const stageRef = useRef<HTMLDivElement | null>(null);
 
   const [jobs, setJobs] = useState<VideoJob[]>([]);
   const [selectedJobId, setSelectedJobId] = useState<string>("");
@@ -63,8 +66,13 @@ function ReviewStudioContent() {
   const [boxPadding, setBoxPadding] = useState<number>(10);
   const [lineHeight, setLineHeight] = useState<number>(1.4);
   const [isDragging, setIsDragging] = useState<boolean>(false);
+  const [isSnappedCenterX, setIsSnappedCenterX] = useState<boolean>(false);
   const [resizingSide, setResizingSide] = useState<"left" | "right" | null>(null);
-  const [frameHeight, setFrameHeight] = useState<number>(480);
+  const [videoMeta, setVideoMeta] = useState<{ width: number; height: number } | null>(null);
+  const [frameSize, setFrameSize] = useState<{ width: number; height: number }>({
+    width: 0,
+    height: 480,
+  });
 
   const [aspectMode, setAspectMode] = useState<AspectMode>("auto");
   const [detectedLandscape, setDetectedLandscape] = useState<boolean>(false);
@@ -156,23 +164,28 @@ function ReviewStudioContent() {
 
     setActiveCueIndex(selectedJob.vi_segments_json?.length ? 0 : -1);
     setCurrentTime(0);
+    setVideoMeta(null);
+    setIsSnappedCenterX(false);
     setVideoSource(selectedJob.raw_video_url ? "raw" : "final");
     setShowSubOverlay(true);
   }, [selectedJobId, selectedJob?.id]);
 
-  // Measure preview container height so preview fontSize scales accurately to FFmpeg PlayResY
+  // Measure preview container dimensions so overlays map strictly onto the painted video frame
   useEffect(() => {
     if (!frameRef.current) return;
     const observer = new ResizeObserver((entries) => {
       for (const entry of entries) {
-        if (entry.contentRect.height > 0) {
-          setFrameHeight(entry.contentRect.height);
+        if (entry.contentRect.width > 0 && entry.contentRect.height > 0) {
+          setFrameSize({
+            width: entry.contentRect.width,
+            height: entry.contentRect.height,
+          });
         }
       }
     });
     observer.observe(frameRef.current);
     return () => observer.disconnect();
-  }, [selectedJob?.id, aspectMode, detectedLandscape]);
+  }, [selectedJob?.id, aspectMode, detectedLandscape, videoMeta?.width, videoMeta?.height]);
 
   // Real-time subtitle lookup synced to video.currentTime
   const liveCueIndex = useMemo(() => {
@@ -189,8 +202,32 @@ function ReviewStudioContent() {
   const effectiveLandscape =
     aspectMode === "16:9" ? true : aspectMode === "9:16" ? false : detectedLandscape;
 
-  const playResY = effectiveLandscape ? 1080 : 1920;
-  const previewFontPx = Math.max(10, Math.round((fontSize / playResY) * frameHeight));
+  // Exact painted video rectangle inside frameRef (excludes object-contain letterbox/pillarbox bars)
+  const stageRect = useMemo(() => {
+    const cw = frameSize.width;
+    const ch = frameSize.height;
+    if (!videoMeta || cw <= 0 || ch <= 0) {
+      return { left: 0, top: 0, width: cw, height: ch };
+    }
+    const videoRatio = videoMeta.width / videoMeta.height;
+    const containerRatio = cw / ch;
+    if (Math.abs(containerRatio - videoRatio) < 0.005) {
+      return { left: 0, top: 0, width: cw, height: ch };
+    }
+    if (videoRatio > containerRatio) {
+      const renderedH = cw / videoRatio;
+      return { left: 0, top: (ch - renderedH) / 2, width: cw, height: renderedH };
+    }
+    const renderedW = ch * videoRatio;
+    return { left: (cw - renderedW) / 2, top: 0, width: renderedW, height: ch };
+  }, [frameSize.width, frameSize.height, videoMeta]);
+
+  const videoIsLandscape = videoMeta ? videoMeta.width > videoMeta.height : effectiveLandscape;
+  const playResY = videoIsLandscape ? 1080 : 1920;
+  const stageHeight = stageRect.height > 0 ? stageRect.height : 480;
+  const previewFontPx = Math.max(8, (fontSize / playResY) * stageHeight);
+  const previewPaddingY = Math.max(2, Math.round((boxPadding / playResY) * stageHeight));
+  const previewPaddingX = Math.max(4, Math.round(((boxPadding * 1.4) / playResY) * stageHeight));
 
   const activeVideoUrl =
     videoSource === "final"
@@ -228,10 +265,12 @@ function ReviewStudioContent() {
   };
 
   const handleResizePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!resizingSide || !frameRef.current) return;
+    if (!resizingSide) return;
+    const targetEl = stageRef.current || frameRef.current;
+    if (!targetEl) return;
     e.preventDefault();
     e.stopPropagation();
-    const rect = frameRef.current.getBoundingClientRect();
+    const rect = targetEl.getBoundingClientRect();
     const pointerXPct = ((e.clientX - rect.left) / rect.width) * 100;
     const halfWidth = Math.abs(pointerXPct - posX);
     const nextWidth = Math.max(35, Math.min(96, halfWidth * 2));
@@ -244,14 +283,24 @@ function ReviewStudioContent() {
     setResizingSide(null);
   };
 
-  // Pointer Drag-and-Drop Handlers for Subtitle Overlay
+  // Pointer Drag-and-Drop Handlers for Subtitle Overlay (with CapCut-style X=50% magnetic snap)
   const updatePositionFromPointer = (clientX: number, clientY: number) => {
-    if (!frameRef.current) return;
-    const rect = frameRef.current.getBoundingClientRect();
-    const xPct = ((clientX - rect.left) / rect.width) * 100;
-    const yPct = ((clientY - rect.top) / rect.height) * 100;
-    setPosX(Math.max(8, Math.min(92, xPct)));
-    setPosY(Math.max(8, Math.min(92, yPct)));
+    const targetEl = stageRef.current || frameRef.current;
+    if (!targetEl) return;
+    const rect = targetEl.getBoundingClientRect();
+    const rawXPct = ((clientX - rect.left) / rect.width) * 100;
+    const rawYPct = ((clientY - rect.top) / rect.height) * 100;
+    const xPct = Math.max(8, Math.min(92, rawXPct));
+    const yPct = Math.max(8, Math.min(92, rawYPct));
+
+    if (Math.abs(xPct - 50) <= CENTER_SNAP_THRESHOLD_PCT) {
+      setPosX(50);
+      setIsSnappedCenterX(true);
+    } else {
+      setPosX(xPct);
+      setIsSnappedCenterX(false);
+    }
+    setPosY(yPct);
   };
 
   const handleOverlayPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -272,6 +321,7 @@ function ReviewStudioContent() {
     if (!isDragging) return;
     e.currentTarget.releasePointerCapture(e.pointerId);
     setIsDragging(false);
+    setIsSnappedCenterX(false);
   };
 
   const updateSegmentText = (idx: number, text: string) => {
@@ -495,8 +545,17 @@ function ReviewStudioContent() {
               {/* Video Frame with Draggable Subtitle */}
               <div
                 ref={frameRef}
+                style={
+                  aspectMode === "auto" && videoMeta
+                    ? { aspectRatio: `${videoMeta.width} / ${videoMeta.height}` }
+                    : undefined
+                }
                 className={`relative mx-auto select-none overflow-hidden rounded-xl border border-zinc-200 bg-black shadow-card dark:border-zinc-700 ${
-                  effectiveLandscape
+                  aspectMode === "auto" && videoMeta
+                    ? effectiveLandscape
+                      ? "w-full"
+                      : "w-full max-w-[300px]"
+                    : effectiveLandscape
                     ? "aspect-video w-full"
                     : "aspect-[9/16] w-full max-w-[300px]"
                 }`}
@@ -510,7 +569,8 @@ function ReviewStudioContent() {
                     playsInline
                     onLoadedMetadata={(e) => {
                       const v = e.currentTarget;
-                      if (v.videoWidth && v.videoHeight) {
+                      if (v.videoWidth > 0 && v.videoHeight > 0) {
+                        setVideoMeta({ width: v.videoWidth, height: v.videoHeight });
                         setDetectedLandscape(v.videoWidth > v.videoHeight);
                       }
                     }}
@@ -531,82 +591,118 @@ function ReviewStudioContent() {
                   </div>
                 )}
 
-                {/* Blur Band Preview (follows dragged Y position) */}
-                {shouldRenderOverlay && hardsubMode === "blur" && (
-                  <div
-                    className="pointer-events-none absolute inset-x-0 h-[14%] bg-black/25 backdrop-blur-md"
-                    style={{ top: `${Math.max(0, Math.min(86, posY - 7))}%` }}
-                  />
-                )}
-
-                {/* Draggable & Resizable Real-Time Subtitle Box */}
-                {shouldRenderOverlay && (
-                  <div
-                    onPointerDown={handleOverlayPointerDown}
-                    onPointerMove={handleOverlayPointerMove}
-                    onPointerUp={handleOverlayPointerUp}
-                    onPointerCancel={handleOverlayPointerUp}
-                    style={{
-                      left: `${posX}%`,
-                      top: `${posY}%`,
-                      width: `${boxWidthPct}%`,
-                      transform: "translate(-50%, -50%)",
-                      touchAction: "none",
-                    }}
-                    title="Kéo giữa để di chuyển · Kéo 2 cạnh trái/phải để đổi độ rộng box"
-                    className={`group absolute z-20 cursor-grab active:cursor-grabbing rounded transition-shadow ${
-                      isDragging || resizingSide
-                        ? "ring-2 ring-[#D94A27] ring-offset-1 ring-offset-black/40"
-                        : "hover:ring-1 hover:ring-white/70"
-                    }`}
-                  >
-                    {/* Left Resize Handle */}
+                {/* Painted Video Stage: overlays strictly match actual rendered video frame */}
+                <div
+                  ref={stageRef}
+                  className="pointer-events-none absolute overflow-hidden"
+                  style={
+                    stageRect.width > 0
+                      ? {
+                          left: `${stageRect.left}px`,
+                          top: `${stageRect.top}px`,
+                          width: `${stageRect.width}px`,
+                          height: `${stageRect.height}px`,
+                        }
+                      : { inset: 0 }
+                  }
+                >
+                  {/* Blur Band Preview (follows dragged Y position) */}
+                  {shouldRenderOverlay && hardsubMode === "blur" && (
                     <div
-                      onPointerDown={(e) => handleResizePointerDown("left", e)}
-                      onPointerMove={handleResizePointerMove}
-                      onPointerUp={handleResizePointerUp}
-                      onPointerCancel={handleResizePointerUp}
-                      className="absolute -left-1.5 top-1/2 z-30 h-6 w-2.5 -translate-y-1/2 cursor-ew-resize rounded-full bg-white/80 opacity-0 shadow transition group-hover:opacity-100"
+                      className="pointer-events-none absolute inset-x-0 h-[14%] bg-black/25 backdrop-blur-md"
+                      style={{ top: `${Math.max(0, Math.min(86, posY - 7))}%` }}
                     />
-                    {/* Right Resize Handle */}
-                    <div
-                      onPointerDown={(e) => handleResizePointerDown("right", e)}
-                      onPointerMove={handleResizePointerMove}
-                      onPointerUp={handleResizePointerUp}
-                      onPointerCancel={handleResizePointerUp}
-                      className="absolute -right-1.5 top-1/2 z-30 h-6 w-2.5 -translate-y-1/2 cursor-ew-resize rounded-full bg-white/80 opacity-0 shadow transition group-hover:opacity-100"
-                    />
+                  )}
 
+                  {/* CapCut-style Vertical Center Snap Crosshair Guide (auto-hides outside snap zone) */}
+                  {isDragging && isSnappedCenterX && (
+                    <div className="pointer-events-none absolute inset-0 z-10">
+                      <div className="absolute inset-y-0 left-1/2 w-px -translate-x-1/2 bg-[#38BDF8] shadow-[0_0_6px_rgba(56,189,248,0.95)]" />
+                      <div
+                        className="absolute inset-x-0 h-px -translate-y-1/2 border-t border-dashed border-[#38BDF8]/75"
+                        style={{ top: `${posY}%` }}
+                      />
+                      <div
+                        className="absolute left-1/2 h-2 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#38BDF8] shadow-[0_0_6px_rgba(56,189,248,0.95)]"
+                        style={{ top: `${posY}%` }}
+                      />
+                      <span className="absolute left-1/2 top-2 -translate-x-1/2 rounded bg-black/75 px-1.5 py-0.5 font-mono text-[10px] font-medium text-[#38BDF8] shadow">
+                        Center X · 50%
+                      </span>
+                    </div>
+                  )}
+
+                  {/* Draggable & Resizable Real-Time Subtitle Box */}
+                  {shouldRenderOverlay && (
                     <div
+                      onPointerDown={handleOverlayPointerDown}
+                      onPointerMove={handleOverlayPointerMove}
+                      onPointerUp={handleOverlayPointerUp}
+                      onPointerCancel={handleOverlayPointerUp}
                       style={{
-                        fontFamily: `"${fontName}", sans-serif`,
-                        fontSize: `${previewFontPx}px`,
-                        lineHeight: lineHeight,
-                        padding: `${Math.max(3, Math.round(boxPadding * 0.55))}px ${Math.max(6, Math.round(boxPadding * 0.9))}px`,
-                        backgroundColor:
-                          hardsubMode === "box_overlay"
-                            ? `rgba(0, 0, 0, ${boxOpacity / 100})`
-                            : "transparent",
+                        left: `${posX}%`,
+                        top: `${posY}%`,
+                        width: `${boxWidthPct}%`,
+                        transform: "translate(-50%, -50%)",
+                        touchAction: "none",
                       }}
-                      className={`w-full break-words rounded text-center font-bold text-white ${
-                        hardsubMode === "clean"
-                          ? "[text-shadow:0_2px_4px_rgba(0,0,0,0.98),0_0_3px_rgba(0,0,0,1)]"
-                          : hardsubMode === "blur"
-                          ? "[text-shadow:0_1px_3px_rgba(0,0,0,0.95)]"
-                          : ""
+                      title="Kéo giữa để di chuyển · Kéo 2 cạnh trái/phải để đổi độ rộng box"
+                      className={`pointer-events-auto group absolute z-20 cursor-grab active:cursor-grabbing rounded transition-shadow ${
+                        isDragging || resizingSide
+                          ? isSnappedCenterX
+                            ? "ring-2 ring-[#38BDF8] ring-offset-1 ring-offset-black/40"
+                            : "ring-2 ring-[#D94A27] ring-offset-1 ring-offset-black/40"
+                          : "hover:ring-1 hover:ring-white/70"
                       }`}
                     >
-                      {activeSubtitleText}
-                    </div>
-                  </div>
-                )}
+                      {/* Left Resize Handle */}
+                      <div
+                        onPointerDown={(e) => handleResizePointerDown("left", e)}
+                        onPointerMove={handleResizePointerMove}
+                        onPointerUp={handleResizePointerUp}
+                        onPointerCancel={handleResizePointerUp}
+                        className="absolute -left-1.5 top-1/2 z-30 h-6 w-2.5 -translate-y-1/2 cursor-ew-resize rounded-full bg-white/80 opacity-0 shadow transition group-hover:opacity-100"
+                      />
+                      {/* Right Resize Handle */}
+                      <div
+                        onPointerDown={(e) => handleResizePointerDown("right", e)}
+                        onPointerMove={handleResizePointerMove}
+                        onPointerUp={handleResizePointerUp}
+                        onPointerCancel={handleResizePointerUp}
+                        className="absolute -right-1.5 top-1/2 z-30 h-6 w-2.5 -translate-y-1/2 cursor-ew-resize rounded-full bg-white/80 opacity-0 shadow transition group-hover:opacity-100"
+                      />
 
-                {/* Safe Zone Guide (9:16 vertical mode) */}
-                {!effectiveLandscape && (
-                  <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[15%] border-t border-dashed border-white/20 bg-black/15 px-2 py-1 text-center text-[9px] text-white/55">
-                    TikTok / Reels UI Zone
-                  </div>
-                )}
+                      <div
+                        style={{
+                          fontFamily: `"${fontName}", sans-serif`,
+                          fontSize: `${previewFontPx.toFixed(1)}px`,
+                          lineHeight: lineHeight,
+                          padding: `${previewPaddingY}px ${previewPaddingX}px`,
+                          backgroundColor:
+                            hardsubMode === "box_overlay"
+                              ? `rgba(0, 0, 0, ${boxOpacity / 100})`
+                              : "transparent",
+                        }}
+                        className={`w-full break-words rounded text-center font-bold text-white ${
+                          hardsubMode === "clean"
+                            ? "[text-shadow:0_2px_4px_rgba(0,0,0,0.98),0_0_3px_rgba(0,0,0,1)]"
+                            : hardsubMode === "blur"
+                            ? "[text-shadow:0_1px_3px_rgba(0,0,0,0.95)]"
+                            : ""
+                        }`}
+                      >
+                        {activeSubtitleText}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Safe Zone Guide (9:16 vertical mode) */}
+                  {!effectiveLandscape && (
+                    <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[15%] border-t border-dashed border-white/20 bg-black/15 px-2 py-1 text-center text-[9px] text-white/55">
+                      TikTok / Reels UI Zone
+                    </div>
+                  )}
+                </div>
               </div>
 
               {/* Drag Hint + Position Controls */}
