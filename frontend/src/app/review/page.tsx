@@ -6,6 +6,7 @@ import {
   AlignCenterHorizontal,
   Check,
   CheckCircle2,
+  Clapperboard,
   Download,
   Eye,
   EyeOff,
@@ -38,6 +39,7 @@ import type {
 } from "@/lib/types";
 
 type AspectMode = "auto" | "9:16" | "16:9";
+type CachedCueAudio = { url: string; duration: number };
 
 const CENTER_SNAP_THRESHOLD_PCT = 2.2;
 
@@ -111,8 +113,45 @@ function ReviewStudioContent() {
   const previewAudioRef = useRef<HTMLAudioElement | null>(null);
   const previewAudioUrlRef = useRef<string | null>(null);
 
+  // CapCut-style live Video + Voiceover sync preview
+  const [voSyncActive, setVoSyncActive] = useState<boolean>(false);
+  const [voSyncBuffering, setVoSyncBuffering] = useState<boolean>(false);
+  const [voCachedCount, setVoCachedCount] = useState<number>(0);
+  const voCacheRef = useRef<Map<string, CachedCueAudio>>(new Map());
+  const voInFlightRef = useRef<Map<string, Promise<CachedCueAudio | null>>>(new Map());
+  const voCueAudioRef = useRef<HTMLAudioElement | null>(null);
+  const voLastPlayedIdxRef = useRef<number>(-1);
+  const voSavedVideoVolRef = useRef<{ volume: number; muted: boolean } | null>(null);
+
+  const segmentsRef = useRef<SubtitleSegment[]>(segments);
+  segmentsRef.current = segments;
+  const voVoiceRef = useRef<string>(voVoice);
+  voVoiceRef.current = voVoice;
+  const voRatePctRef = useRef<number>(voRatePct);
+  voRatePctRef.current = voRatePct;
+  const voPitchHzRef = useRef<number>(voPitchHz);
+  voPitchHzRef.current = voPitchHz;
+  const voVoiceVolRef = useRef<number>(voVoiceVol);
+  voVoiceVolRef.current = voVoiceVol;
+  const voSyncActiveRef = useRef<boolean>(voSyncActive);
+  voSyncActiveRef.current = voSyncActive;
+
   const selectedJob = jobs.find((j) => j.id === selectedJobId) || null;
   const selectedJobIsActive = isJobActive(selectedJob?.status);
+
+  const stopSyncCueAudio = () => {
+    if (voCueAudioRef.current) {
+      voCueAudioRef.current.pause();
+      voCueAudioRef.current = null;
+    }
+  };
+
+  const clearVoCache = () => {
+    voCacheRef.current.forEach((entry) => URL.revokeObjectURL(entry.url));
+    voCacheRef.current.clear();
+    voInFlightRef.current.clear();
+    setVoCachedCount(0);
+  };
 
   const stopVoicePreview = () => {
     if (previewAudioRef.current) {
@@ -129,6 +168,8 @@ function ReviewStudioContent() {
   useEffect(() => {
     return () => {
       stopVoicePreview();
+      stopSyncCueAudio();
+      clearVoCache();
     };
   }, []);
 
@@ -229,6 +270,9 @@ function ReviewStudioContent() {
     setVoOriginalVol(typeof vo?.original_volume === "number" ? vo.original_volume : 18);
     setVoVoiceVol(typeof vo?.voice_volume === "number" ? vo.voice_volume : 100);
     stopVoicePreview();
+    stopSyncCueAudio();
+    setVoSyncActive(false);
+    voLastPlayedIdxRef.current = -1;
 
     setActiveCueIndex(selectedJob.vi_segments_json?.length ? 0 : -1);
     setCurrentTime(0);
@@ -376,6 +420,265 @@ function ReviewStudioContent() {
       setErrorMsg(err instanceof Error ? err.message : "Failed to preview voice");
     } finally {
       setVoPreviewLoading(false);
+    }
+  };
+
+  const makeVoCacheKey = (text: string, voice: string, rate: number, pitch: number): string =>
+    `${voice}|${rate}|${pitch}|${text.trim()}`;
+
+  const recountCachedForCurrentSettings = () => {
+    const voice = voVoiceRef.current;
+    const rate = voRatePctRef.current;
+    const pitch = voPitchHzRef.current;
+    let count = 0;
+    for (const seg of segmentsRef.current) {
+      const txt = seg.text.trim();
+      if (txt && voCacheRef.current.has(makeVoCacheKey(txt, voice, rate, pitch))) {
+        count += 1;
+      }
+    }
+    setVoCachedCount(count);
+  };
+
+  const measureAudioDuration = (url: string): Promise<number> =>
+    new Promise((resolve) => {
+      const probe = new Audio(url);
+      let settled = false;
+      const done = (val: number) => {
+        if (settled) return;
+        settled = true;
+        probe.removeEventListener("loadedmetadata", onLoaded);
+        probe.removeEventListener("error", onErr);
+        resolve(Number.isFinite(val) && val > 0 ? val : 0);
+      };
+      const onLoaded = () => done(probe.duration);
+      const onErr = () => done(0);
+      probe.addEventListener("loadedmetadata", onLoaded);
+      probe.addEventListener("error", onErr);
+      setTimeout(() => done(0), 3000);
+    });
+
+  const ensureCueAudio = async (segIdx: number): Promise<CachedCueAudio | null> => {
+    const seg = segmentsRef.current[segIdx];
+    const txt = seg?.text?.trim();
+    if (!txt) return null;
+
+    const voice = voVoiceRef.current;
+    const rate = voRatePctRef.current;
+    const pitch = voPitchHzRef.current;
+    const key = makeVoCacheKey(txt, voice, rate, pitch);
+
+    const existing = voCacheRef.current.get(key);
+    if (existing) return existing;
+
+    const pending = voInFlightRef.current.get(key);
+    if (pending) return pending;
+
+    const job = (async (): Promise<CachedCueAudio | null> => {
+      try {
+        const blob = await api.previewTTSVoice({
+          text: txt.slice(0, 300),
+          voice,
+          rate_pct: rate,
+          pitch_hz: pitch,
+        });
+        const url = URL.createObjectURL(blob);
+        const duration = await measureAudioDuration(url);
+        const entry = { url, duration };
+        voCacheRef.current.set(key, entry);
+        recountCachedForCurrentSettings();
+        return entry;
+      } catch {
+        return null;
+      } finally {
+        voInFlightRef.current.delete(key);
+      }
+    })();
+
+    voInFlightRef.current.set(key, job);
+    return job;
+  };
+
+  const prefetchCuesFrom = async (startIdx: number, count = 3): Promise<void> => {
+    const segs = segmentsRef.current;
+    if (!segs.length || startIdx >= segs.length) return;
+    const endIdx = Math.min(segs.length - 1, Math.max(0, startIdx) + count - 1);
+    const indices: number[] = [];
+    for (let i = Math.max(0, startIdx); i <= endIdx; i += 1) {
+      if (segs[i]?.text?.trim()) indices.push(i);
+    }
+    if (!indices.length) return;
+
+    // Bounded concurrency of 2 to keep initial buffering fast without tripping Edge-TTS limits
+    let cursor = 0;
+    const worker = async () => {
+      while (cursor < indices.length) {
+        const idx = indices[cursor];
+        cursor += 1;
+        await ensureCueAudio(idx);
+      }
+    };
+    await Promise.all([worker(), ...(indices.length > 1 ? [worker()] : [])]);
+  };
+
+  const startAudioFromEntry = (idx: number, entry: CachedCueAudio, videoTimeSec: number) => {
+    const video = videoRef.current;
+    const segs = segmentsRef.current;
+    const seg = segs[idx];
+    if (!seg || !video || video.paused || !voSyncActiveRef.current) return;
+
+    const availableSec =
+      idx + 1 < segs.length
+        ? Math.max(0.35, segs[idx + 1].start - seg.start - 0.04)
+        : Math.max(entry.duration || 1, seg.end - seg.start + 1.5);
+    const playbackRate =
+      entry.duration > availableSec && availableSec > 0
+        ? Math.min(1.35, entry.duration / availableSec)
+        : 1.0;
+    const offsetSec = Math.max(0, (videoTimeSec - seg.start) * playbackRate);
+    if (entry.duration > 0 && offsetSec >= entry.duration - 0.06) return;
+
+    stopSyncCueAudio();
+    const audio = new Audio(entry.url);
+    audio.playbackRate = playbackRate;
+    audio.volume = Math.max(0.2, Math.min(1.0, voVoiceVolRef.current / 100));
+    if (offsetSec > 0.04) {
+      try {
+        audio.currentTime = offsetSec;
+      } catch {
+        // ignore seek error before metadata ready
+      }
+    }
+    voCueAudioRef.current = audio;
+    audio.onended = () => {
+      if (voCueAudioRef.current === audio) voCueAudioRef.current = null;
+    };
+    void audio.play().catch(() => {});
+  };
+
+  const playSyncCue = (idx: number, videoTimeSec: number) => {
+    const seg = segmentsRef.current[idx];
+    const video = videoRef.current;
+    if (!seg || !video || video.paused || !voSyncActiveRef.current) return;
+    const txt = seg.text.trim();
+    if (!txt) return;
+
+    const key = makeVoCacheKey(txt, voVoiceRef.current, voRatePctRef.current, voPitchHzRef.current);
+    const cached = voCacheRef.current.get(key);
+    if (cached) {
+      startAudioFromEntry(idx, cached, videoTimeSec);
+      return;
+    }
+
+    void ensureCueAudio(idx).then((ready) => {
+      if (!ready || !voSyncActiveRef.current) return;
+      const v = videoRef.current;
+      if (!v || v.paused) return;
+      const tNow = v.currentTime;
+      if (tNow >= seg.start - 0.1 && tNow <= seg.end + 0.15) {
+        startAudioFromEntry(idx, ready, tNow);
+      }
+    });
+  };
+
+  // Real-time Audio Ducking on <video> during CapCut-style live voiceover preview
+  useEffect(() => {
+    const video = videoRef.current;
+    if (voSyncActive && !showingBurnedFinal && video) {
+      if (!voSavedVideoVolRef.current) {
+        voSavedVideoVolRef.current = { volume: video.volume, muted: video.muted };
+      }
+      video.muted = voOriginalVol <= 0;
+      video.volume = Math.max(0, Math.min(1, voOriginalVol / 100));
+    } else if (!voSyncActive || showingBurnedFinal) {
+      stopSyncCueAudio();
+      voLastPlayedIdxRef.current = -1;
+      if (voSavedVideoVolRef.current && video) {
+        video.volume = voSavedVideoVolRef.current.volume;
+        video.muted = voSavedVideoVolRef.current.muted;
+        voSavedVideoVolRef.current = null;
+      }
+    }
+  }, [voSyncActive, voOriginalVol, showingBurnedFinal, activeVideoUrl]);
+
+  // Auto-exit sync preview if voiceover is disabled or user switches to burned final video
+  useEffect(() => {
+    if ((!voEnabled || showingBurnedFinal) && voSyncActive) {
+      setVoSyncActive(false);
+    }
+  }, [voEnabled, showingBurnedFinal, voSyncActive]);
+
+  // Recount cache & re-prefetch when voice/speed/pitch changes while sync preview is active
+  useEffect(() => {
+    recountCachedForCurrentSettings();
+    if (voSyncActive && !showingBurnedFinal) {
+      stopSyncCueAudio();
+      voLastPlayedIdxRef.current = -1;
+      const tNow = videoRef.current?.currentTime ?? currentTime;
+      const startIdx = Math.max(0, segmentsRef.current.findIndex((s) => s.end >= tNow));
+      void prefetchCuesFrom(startIdx, 3);
+    }
+  }, [voVoice, voRatePct, voPitchHz, selectedJobId]);
+
+  // Drive synchronized cue playback + lookahead prefetch as video advances
+  useEffect(() => {
+    if (voSyncActive && isPlaying && !showingBurnedFinal && liveCueIndex >= 0) {
+      if (liveCueIndex !== voLastPlayedIdxRef.current) {
+        voLastPlayedIdxRef.current = liveCueIndex;
+        playSyncCue(liveCueIndex, videoRef.current?.currentTime ?? currentTime);
+        void prefetchCuesFrom(liveCueIndex + 1, 3);
+      }
+    }
+  }, [voSyncActive, isPlaying, liveCueIndex, showingBurnedFinal]);
+
+  const handleToggleVoSync = async () => {
+    if (voSyncActive) {
+      setVoSyncActive(false);
+      stopSyncCueAudio();
+      videoRef.current?.pause();
+      return;
+    }
+    if (!segments.length || !activeVideoUrl) return;
+
+    stopVoicePreview();
+    setErrorMsg(null);
+    if (videoSource === "final") {
+      setVideoSource("raw");
+      setShowSubOverlay(true);
+    }
+
+    const startTime = videoRef.current?.currentTime ?? 0;
+    const foundIdx = segments.findIndex((s) => s.end >= startTime);
+    const startIdx = foundIdx >= 0 ? foundIdx : 0;
+
+    setVoSyncBuffering(true);
+    await prefetchCuesFrom(startIdx, 3);
+    setVoSyncBuffering(false);
+
+    voSyncActiveRef.current = true;
+    voLastPlayedIdxRef.current = -1;
+    setVoSyncActive(true);
+
+    const video = videoRef.current;
+    if (video) {
+      if (!voSavedVideoVolRef.current) {
+        voSavedVideoVolRef.current = { volume: video.volume, muted: video.muted };
+      }
+      video.muted = voOriginalVol <= 0;
+      video.volume = Math.max(0, Math.min(1, voOriginalVol / 100));
+      try {
+        await video.play();
+      } catch {
+        // autoplay blocked or aborted
+      }
+      const activeAtStart = segments.findIndex(
+        (s) => video.currentTime >= s.start && video.currentTime <= s.end
+      );
+      if (activeAtStart >= 0) {
+        voLastPlayedIdxRef.current = activeAtStart;
+        playSyncCue(activeAtStart, video.currentTime);
+        void prefetchCuesFrom(activeAtStart + 1, 3);
+      }
     }
   };
 
@@ -608,6 +911,12 @@ function ReviewStudioContent() {
                       {isVi ? `Tự cập nhật · ${intervalSec}s` : `Auto-sync · ${intervalSec}s`}
                     </span>
                   )}
+                  {voSyncActive && !showingBurnedFinal && (
+                    <span className="inline-flex items-center gap-1.5 rounded-full border border-[#D94A27]/30 bg-[#D94A27]/10 px-2 py-0.5 text-[10px] font-medium text-[#D94A27] dark:border-[#F06441]/30 dark:bg-[#F06441]/15 dark:text-[#F06441]">
+                      <Clapperboard className="h-3 w-3" />
+                      {isVi ? "Ghép thử giọng đọc" : "Live VO Sync"}
+                    </span>
+                  )}
                   <span className="font-mono text-[11px] text-zinc-500">
                     {formatTimestamp(currentTime)}
                   </span>
@@ -730,9 +1039,37 @@ function ReviewStudioContent() {
                       }
                     }}
                     onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)}
-                    onSeeked={(e) => setCurrentTime(e.currentTarget.currentTime)}
-                    onPlay={() => setIsPlaying(true)}
-                    onPause={() => setIsPlaying(false)}
+                    onSeeked={(e) => {
+                      const tNow = e.currentTarget.currentTime;
+                      setCurrentTime(tNow);
+                      stopSyncCueAudio();
+                      voLastPlayedIdxRef.current = -1;
+                      if (voSyncActiveRef.current && !showingBurnedFinal) {
+                        const seekIdx = segmentsRef.current.findIndex((s) => s.end >= tNow);
+                        if (seekIdx >= 0) {
+                          void prefetchCuesFrom(seekIdx, 3);
+                          if (!e.currentTarget.paused && tNow >= segmentsRef.current[seekIdx].start) {
+                            voLastPlayedIdxRef.current = seekIdx;
+                            playSyncCue(seekIdx, tNow);
+                          }
+                        }
+                      }
+                    }}
+                    onPlay={() => {
+                      setIsPlaying(true);
+                      if (voSyncActiveRef.current && !showingBurnedFinal) {
+                        const a = voCueAudioRef.current;
+                        if (a && !a.ended && voLastPlayedIdxRef.current === liveCueIndex) {
+                          void a.play().catch(() => {});
+                        } else {
+                          voLastPlayedIdxRef.current = -1;
+                        }
+                      }
+                    }}
+                    onPause={() => {
+                      setIsPlaying(false);
+                      voCueAudioRef.current?.pause();
+                    }}
                     className="h-full w-full object-contain bg-black"
                   />
                 ) : (
@@ -1165,6 +1502,47 @@ function ReviewStudioContent() {
                         )}
                         {voPreviewPlaying ? (isVi ? "Dừng" : "Stop") : isVi ? "Nghe thử" : "Preview"}
                       </button>
+                    </div>
+
+                    {/* CapCut-style Live Video + Voiceover Sync Preview */}
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <button
+                        type="button"
+                        disabled={voSyncBuffering || !segments.length || !activeVideoUrl}
+                        onClick={() => void handleToggleVoSync()}
+                        className={`inline-flex flex-1 items-center justify-center gap-2 rounded-md border px-3 py-1.5 text-xs font-medium transition-colors disabled:opacity-50 ${
+                          voSyncActive
+                            ? "border-[#D94A27] bg-[#D94A27] text-white hover:bg-[#c13f1f]"
+                            : "border-[#121212] bg-[#121212] text-white hover:bg-zinc-800 dark:border-[#F3F3F1] dark:bg-[#F3F3F1] dark:text-[#0B0C0E] dark:hover:bg-zinc-200"
+                        }`}
+                      >
+                        {voSyncBuffering ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        ) : voSyncActive ? (
+                          <Square className="h-3.5 w-3.5 fill-current" />
+                        ) : (
+                          <Clapperboard className="h-3.5 w-3.5" />
+                        )}
+                        {voSyncBuffering
+                          ? isVi
+                            ? "Đang đệm giọng đọc..."
+                            : "Buffering voiceover..."
+                          : voSyncActive
+                          ? isVi
+                            ? "Đang ghép thử · Dừng"
+                            : "Live Sync Active · Stop"
+                          : isVi
+                          ? "Ghép thử vào video"
+                          : "Preview with Video"}
+                      </button>
+
+                      {(voSyncActive || voCachedCount > 0) && (
+                        <span className="font-mono text-[10px] text-zinc-500 dark:text-zinc-400">
+                          {isVi
+                            ? `Đã đệm ${voCachedCount}/${segments.length} · Gốc ${voOriginalVol}%`
+                            : `Cached ${voCachedCount}/${segments.length} · Orig ${voOriginalVol}%`}
+                        </span>
+                      )}
                     </div>
 
                     {/* Speed, Pitch & Original Audio Ducking */}

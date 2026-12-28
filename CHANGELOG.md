@@ -10,6 +10,7 @@ Mọi thay đổi quan trọng của **Sub-Pilot** đều được ghi nhận đ
   - Tự động đồng bộ từng câu thoại theo mốc thời gian phụ đề (không đè thoại, tự tăng tốc nhẹ `atempo <= 1.35x` khi câu dài) và trộn âm thanh gốc kiểu Audio Ducking (`0%–50%`) trong FFmpeg.
   - Tự động bỏ qua `<prosody pitch>` trên các giọng không hỗ trợ (vd. `vi-VN-NamMinhNeural`) và tự fallback về `+0Hz` + cache lại nếu Edge-TTS trả lỗi `close code 1006`.
   - Bổ sung API `GET /api/tts/voices`, `POST /api/tts/preview` (yêu cầu JWT) và nút **Nghe thử** trực tiếp trong Review Studio (cấu hình lưu trong `subtitle_style`, không cần migration DB).
+  - Bổ sung chế độ **Ghép thử vào video** kiểu CapCut ngay trong Review Studio: nạp gối đầu trước 3 câu (`concurrency=2`), cache audio trong trình duyệt để tua nghe lại tức thì, tự hạ âm lượng `<video>` theo thanh Audio Ducking, đồng bộ Play/Pause/Seek và tự tăng nhẹ `playbackRate ≤ 1.35x` khớp `atempo` của FFmpeg.
 - **Sắp xếp & Bộ lọc trang Lịch đăng (`frontend/src/app/schedule/page.tsx`)**
   - Mặc định sắp xếp danh sách bài từ **mới nhất → cũ nhất** kèm nút chuyển đổi **Cũ nhất → Mới nhất**.
   - Bổ sung bộ lọc nhanh theo **trạng thái** (kèm số lượng từng mục và cho phép bấm trực tiếp 4 thẻ KPI để lọc) và theo **ngày** theo múi giờ Việt Nam `Asia/Ho_Chi_Minh` (**Tất cả ngày, Hôm nay, Ngày mai, 7 ngày qua** hoặc chọn ngày cụ thể).
