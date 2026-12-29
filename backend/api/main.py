@@ -11,7 +11,7 @@ from backend.core.storage import LOCAL_STORAGE_ROOT
 
 app = FastAPI(
     title="Sub-Pilot — Multi-Platform Video Auto-Sub & Publisher API",
-    version="0.0.4",
+    version="0.0.5",
 )
 
 app.add_middleware(
@@ -133,7 +133,7 @@ def root_status_page() -> str:
     <div class="grid">
       <div class="stat">
         <div class="stat-label">Version</div>
-        <div class="stat-val">v0.0.4 · FastAPI</div>
+        <div class="stat-val">v0.0.5 · FastAPI</div>
       </div>
       <div class="stat">
         <div class="stat-label">Compute</div>

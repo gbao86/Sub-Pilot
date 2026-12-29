@@ -2,7 +2,7 @@
 
 Mọi thay đổi quan trọng của **Sub-Pilot** đều được ghi nhận đầy đủ tại đây.
 
-## [0.0.4] - 2026-12-28
+## [0.0.5] - 2026-12-29
 
 ### Tính năng mới
 - **Chuyển đổi sang mô hình SaaS thương mại (Gói B — `landing-page.tsx`, `vietqr-modal.tsx`, `zalo-float.tsx`, `backend/api/routes/admin.py`, `frontend/src/app/admin/page.tsx`)**
@@ -12,6 +12,15 @@ Mọi thay đổi quan trọng của **Sub-Pilot** đều được ghi nhận đ
   - **Trang Quản lý Khách hàng cho Admin (`/admin`):** Cấp tài khoản mới (tự sinh mật khẩu + nút copy tin nhắn gửi thẳng qua Zalo), gia hạn nhanh `+7d / +30d`, đặt lại mật khẩu, khóa/mở khóa, xóa tài khoản và theo dõi hạn mức.
   - **Hạn mức video/tháng (`monthly_job_limit`) & tự đổi mật khẩu:** Chặn vượt hạn mức khi tạo job (đơn/hàng loạt), tự chặn tài khoản hết hạn/bị khóa, hiển thị thanh tiến độ hạn mức trên Sidebar + Thêm nhanh, và thêm form đổi mật khẩu trong **Cài đặt**.
   - **Migration DB:** `supabase/migrations/20261229_commercial_saas.sql`.
+
+### Cải tiến
+- **Cập nhật song ngữ `VI | EN` cho `/terms` và `/privacy`:** Viết lại toàn bộ Điều khoản sử dụng & Chính sách bảo mật theo đúng mô hình SaaS thương mại `v0.0.5` (tự đổi ngôn ngữ theo giao diện, kèm thông tin liên hệ Zalo `0868 092 445` & email).
+- **Kiểm thử SaaS (`backend/tests/test_milestone2.py`):** Mở rộng bộ test kiểm tra khóa đăng ký công khai, `GET /api/auth/public-config`, `POST/PATCH /api/admin/users`, chặn vượt `monthly_job_limit`, chặn tài khoản bị khóa/hết hạn và `POST /api/auth/change-password`.
+- **Đồng bộ phiên bản `v0.0.5`:** Cập nhật badge & phiên bản trên `README.md`, `frontend/package.json`, `backend/api/main.py`, `/terms` và `/privacy`.
+
+## [0.0.4] - 2026-12-28
+
+### Tính năng mới
 - **Thuyết minh AI miễn phí không giới hạn bằng Microsoft Edge Neural TTS (`backend/services/processor/tts.py`, `backend/api/routes/tts.py`, `frontend/src/app/review/page.tsx`)**
   - Sử dụng `edge-tts>=7.0.0` (`0đ`, không tốn quota Gemini) với danh sách **10 giọng Tiếng Việt** (`Nam Minh`, `Hoài My` + 8 giọng `MultilingualNeural`) và **14 giọng Tiếng Anh** (`US/UK` + `MultilingualNeural`), kèm 5 preset thuyết minh phim (*Thuyết minh phim, Kể chuyện, Sôi nổi, Chậm rãi, Tự nhiên*).
   - Tự động đồng bộ từng câu thoại theo mốc thời gian phụ đề (không đè thoại, tự tăng tốc nhẹ `atempo <= 1.35x` khi câu dài) và trộn âm thanh gốc kiểu Audio Ducking (`0%–50%`) trong FFmpeg.
