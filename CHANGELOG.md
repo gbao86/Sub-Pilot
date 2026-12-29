@@ -5,6 +5,9 @@ Mọi thay đổi quan trọng của **Sub-Pilot** đều được ghi nhận đ
 ## [0.0.5] - 2026-12-29
 
 ### Tính năng mới
+- **Timeline phụ đề kéo thả & chỉnh sửa mốc thời gian kiểu CapCut (`frontend/src/components/subtitle-timeline.tsx`, `frontend/src/app/review/page.tsx`)**
+  - **Timeline phụ đề tương tác ngay dưới khung video:** Kéo thân câu để dời vị trí (tự chặn chồng lấn `0.02s`), kéo 2 mép trái/phải để chỉnh `start`/`end` (tối thiểu `0.2s`) kèm tự tua video theo mép đang kéo, bấm/kéo thước thời gian để tua, zoom `16–160px/s`, tự cuộn theo vạch đỏ, cùng thanh công cụ `+ Thêm sub`, `Tách` tại vạch đỏ và `Xoá`.
+  - **Thêm / sửa / xoá & chỉnh mốc thời gian trực tiếp trong danh sách `Phụ đề`:** Bổ sung nút `+ Thêm câu`, trạng thái trống có nút `+ Thêm phụ đề đầu tiên`, ô nhập tay `MM:SS.cc` cho `start`/`end` từng câu, nút chèn sau (`+`) & xoá câu, và thanh chỉnh nhanh trên câu đang chọn (`Đặt đầu =`, `Đặt cuối =`, `-0.1s`, `+0.1s`).
 - **Chuyển đổi sang mô hình SaaS thương mại (Gói B — `landing-page.tsx`, `vietqr-modal.tsx`, `zalo-float.tsx`, `backend/api/routes/admin.py`, `frontend/src/app/admin/page.tsx`)**
   - **Trang giới thiệu thương mại (`/` khi chưa đăng nhập):** Đầy đủ Hero, 6 nhóm tính năng, FAQ, **bảng giá 4 gói** (`5.000đ/ngày`, `29.000đ/7 ngày`, `99.000đ/30 ngày`, `249.000đ/90 ngày`) và nút **Zalo nổi (`0868 092 445`)** ở mọi trang.
   - **Thanh toán VietQR:** Modal quét mã QR tự tạo theo gói + nội dung CK tự động (`SUBPILOT <GÓI> <LIÊN HỆ>`), hỗ trợ copy nhanh STK/số tiền/nội dung và nút nhắn Zalo kích hoạt.

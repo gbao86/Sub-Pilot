@@ -21,11 +21,13 @@ import {
   Smartphone,
   Sparkles,
   Square,
+  Trash2,
   Type,
   Volume2,
 } from "lucide-react";
 import { useApp } from "@/components/providers";
 import { StatusBadge } from "@/components/app-shell";
+import { SubtitleTimeline } from "@/components/subtitle-timeline";
 import { api, getApiBaseUrl } from "@/lib/api";
 import { isJobActive, useAdaptivePoll } from "@/lib/use-adaptive-poll";
 import type {
@@ -44,9 +46,108 @@ type CachedCueAudio = { url: string; duration: number };
 const CENTER_SNAP_THRESHOLD_PCT = 2.2;
 
 function formatTimestamp(sec: number): string {
-  const mins = Math.floor(sec / 60);
-  const rem = (sec % 60).toFixed(2).padStart(5, "0");
+  const safe = Math.max(0, sec);
+  const mins = Math.floor(safe / 60);
+  const rem = (safe % 60).toFixed(2).padStart(5, "0");
   return `${String(mins).padStart(2, "0")}:${rem}`;
+}
+
+function parseTimestamp(raw: string): number | null {
+  const clean = raw.trim().replace(",", ".");
+  if (!clean) return null;
+  if (/^\d+(\.\d+)?$/.test(clean)) {
+    const val = Number(clean);
+    return Number.isFinite(val) && val >= 0 ? val : null;
+  }
+  const parts = clean.split(":");
+  if (parts.length === 2) {
+    const mins = Number(parts[0]);
+    const secs = Number(parts[1]);
+    if (Number.isFinite(mins) && Number.isFinite(secs) && mins >= 0 && secs >= 0) {
+      return mins * 60 + secs;
+    }
+  } else if (parts.length === 3) {
+    const hrs = Number(parts[0]);
+    const mins = Number(parts[1]);
+    const secs = Number(parts[2]);
+    if (
+      Number.isFinite(hrs) &&
+      Number.isFinite(mins) &&
+      Number.isFinite(secs) &&
+      hrs >= 0 &&
+      mins >= 0 &&
+      secs >= 0
+    ) {
+      return hrs * 3600 + mins * 60 + secs;
+    }
+  }
+  return null;
+}
+
+function reindexSegments(list: SubtitleSegment[]): SubtitleSegment[] {
+  return [...list]
+    .sort((a, b) => a.start - b.start || a.end - b.end)
+    .map((seg, i) => ({
+      ...seg,
+      id: i + 1,
+      start: Number(Math.max(0, seg.start).toFixed(2)),
+      end: Number(Math.max(seg.start + 0.2, seg.end).toFixed(2)),
+    }));
+}
+
+function TimestampInput({
+  value,
+  onCommit,
+  title,
+}: {
+  value: number;
+  onCommit: (nextSec: number) => void;
+  title?: string;
+}) {
+  const [draft, setDraft] = useState(formatTimestamp(value));
+  const [focused, setFocused] = useState(false);
+
+  useEffect(() => {
+    if (!focused) {
+      setDraft(formatTimestamp(value));
+    }
+  }, [value, focused]);
+
+  const commit = () => {
+    setFocused(false);
+    const parsed = parseTimestamp(draft);
+    if (parsed !== null) {
+      onCommit(Number(parsed.toFixed(2)));
+    } else {
+      setDraft(formatTimestamp(value));
+    }
+  };
+
+  return (
+    <input
+      type="text"
+      value={draft}
+      title={title}
+      onClick={(e) => e.stopPropagation()}
+      onFocus={(e) => {
+        e.stopPropagation();
+        setFocused(true);
+      }}
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={commit}
+      onKeyDown={(e) => {
+        e.stopPropagation();
+        if (e.key === "Enter") {
+          e.currentTarget.blur();
+        } else if (e.key === "Escape") {
+          setDraft(formatTimestamp(value));
+          setFocused(false);
+          e.currentTarget.blur();
+        }
+      }}
+      className="w-[62px] rounded border border-zinc-200 bg-white px-1 py-0.5 text-center font-mono text-[10px] font-medium text-zinc-700 focus:border-[#D94A27] focus:outline-none dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200"
+    />
+  );
 }
 
 function ReviewStudioContent() {
@@ -83,6 +184,7 @@ function ReviewStudioContent() {
   const [isSnappedCenterX, setIsSnappedCenterX] = useState<boolean>(false);
   const [resizingSide, setResizingSide] = useState<"left" | "right" | null>(null);
   const [videoMeta, setVideoMeta] = useState<{ width: number; height: number } | null>(null);
+  const [videoDuration, setVideoDuration] = useState<number>(0);
   const [frameSize, setFrameSize] = useState<{ width: number; height: number }>({
     width: 0,
     height: 480,
@@ -277,6 +379,7 @@ function ReviewStudioContent() {
     setActiveCueIndex(selectedJob.vi_segments_json?.length ? 0 : -1);
     setCurrentTime(0);
     setVideoMeta(null);
+    setVideoDuration(0);
     setIsSnappedCenterX(false);
     setVideoSource(selectedJob.raw_video_url ? "raw" : "final");
     setShowSubOverlay(true);
@@ -756,13 +859,131 @@ function ReviewStudioContent() {
     setSegments((prev) => prev.map((seg, i) => (i === idx ? { ...seg, text } : seg)));
   };
 
+  const handleSeekTime = (targetSec: number) => {
+    const maxT = videoDuration > 0 ? videoDuration : Math.max(targetSec, 0);
+    const clamped = Math.max(0, Math.min(maxT, targetSec));
+    if (videoRef.current) {
+      videoRef.current.currentTime = clamped;
+    }
+    setCurrentTime(clamped);
+  };
+
   const seekToSegment = (idx: number) => {
     setActiveCueIndex(idx);
     const seg = segments[idx];
-    if (seg && videoRef.current) {
-      const targetTime = Math.max(0, seg.start + 0.02);
-      videoRef.current.currentTime = targetTime;
-      setCurrentTime(targetTime);
+    if (seg) {
+      handleSeekTime(Math.max(0, seg.start + 0.02));
+    }
+  };
+
+  const handleUpdateCueTime = (idx: number, nextStart: number, nextEnd: number) => {
+    setSegments((prev) => {
+      if (idx < 0 || idx >= prev.length) return prev;
+      const maxDur = videoDuration > 0 ? videoDuration : Math.max(nextEnd, 99999);
+      const s = Math.max(0, Math.min(maxDur - 0.2, Number(nextStart.toFixed(2))));
+      const e = Math.max(s + 0.2, Math.min(maxDur, Number(nextEnd.toFixed(2))));
+      return prev.map((seg, i) => (i === idx ? { ...seg, start: s, end: e } : seg));
+    });
+  };
+
+  const handleCommitCueTime = (idx: number, nextStart: number, nextEnd: number) => {
+    setSegments((prev) => {
+      if (idx < 0 || idx >= prev.length) return prev;
+      const maxDur = videoDuration > 0 ? videoDuration : Math.max(nextEnd, 99999);
+      const s = Math.max(0, Math.min(maxDur - 0.2, Number(nextStart.toFixed(2))));
+      const e = Math.max(s + 0.2, Math.min(maxDur, Number(nextEnd.toFixed(2))));
+      const updated = prev.map((seg, i) => (i === idx ? { ...seg, start: s, end: e } : seg));
+      const reindexed = reindexSegments(updated);
+      const newIdx = reindexed.findIndex((seg) => seg.start === s && seg.end === e);
+      if (newIdx >= 0) setActiveCueIndex(newIdx);
+      return reindexed;
+    });
+  };
+
+  const handleAddCueAt = (targetStart?: number) => {
+    const rawStart = Math.max(0, Number((targetStart ?? currentTime).toFixed(2)));
+    const nextCue = segments.find((s) => s.start > rawStart + 0.15);
+    let end = Number((rawStart + 2.0).toFixed(2));
+    if (nextCue && nextCue.start - rawStart > 0.55) {
+      end = Number(Math.min(end, nextCue.start - 0.04).toFixed(2));
+    }
+    if (videoDuration > 0) {
+      end = Number(Math.min(end, Math.max(rawStart + 0.2, videoDuration)).toFixed(2));
+    }
+    const newText = isVi ? "Phụ đề mới" : "New subtitle";
+    const next = reindexSegments([...segments, { id: segments.length + 1, start: rawStart, end, text: newText }]);
+    const newIdx = next.findIndex((s) => s.start === rawStart && s.text === newText);
+    setSegments(next);
+    if (newIdx >= 0) setActiveCueIndex(newIdx);
+    handleSeekTime(rawStart + 0.02);
+  };
+
+  const handleInsertCueAfter = (idx: number) => {
+    const seg = segments[idx];
+    if (!seg) return;
+    handleAddCueAt(seg.end + 0.05);
+  };
+
+  const handleDeleteCue = (idx: number) => {
+    if (idx < 0 || idx >= segments.length) return;
+    const next = reindexSegments(segments.filter((_, i) => i !== idx));
+    setSegments(next);
+    if (next.length === 0) {
+      setActiveCueIndex(-1);
+    } else if (activeCueIndex >= next.length) {
+      setActiveCueIndex(next.length - 1);
+    } else if (idx < activeCueIndex) {
+      setActiveCueIndex(activeCueIndex - 1);
+    }
+  };
+
+  const handleSplitActiveCue = () => {
+    if (activeCueIndex < 0 || activeCueIndex >= segments.length) return;
+    const seg = segments[activeCueIndex];
+    const tSplit = Number(currentTime.toFixed(2));
+    if (tSplit < seg.start + 0.25 || tSplit > seg.end - 0.25) return;
+
+    const words = seg.text.trim().split(/\s+/).filter(Boolean);
+    let leftText = seg.text;
+    let rightText = "";
+    if (words.length >= 2) {
+      const ratio = (tSplit - seg.start) / Math.max(0.1, seg.end - seg.start);
+      const splitIdx = Math.max(1, Math.min(words.length - 1, Math.round(words.length * ratio)));
+      leftText = words.slice(0, splitIdx).join(" ");
+      rightText = words.slice(splitIdx).join(" ");
+    }
+
+    const leftSeg: SubtitleSegment = {
+      id: seg.id,
+      start: seg.start,
+      end: Number((tSplit - 0.02).toFixed(2)),
+      text: leftText,
+    };
+    const rightSeg: SubtitleSegment = {
+      id: seg.id + 1,
+      start: tSplit,
+      end: seg.end,
+      text: rightText || (isVi ? "Phụ đề mới" : "New subtitle"),
+    };
+
+    const next = reindexSegments([
+      ...segments.slice(0, activeCueIndex),
+      leftSeg,
+      rightSeg,
+      ...segments.slice(activeCueIndex + 1),
+    ]);
+    setSegments(next);
+    setActiveCueIndex(Math.min(next.length - 1, activeCueIndex + 1));
+  };
+
+  const handleSetEdgeToCurrentTime = (idx: number, edge: "start" | "end") => {
+    const seg = segments[idx];
+    if (!seg) return;
+    const tNow = Number(currentTime.toFixed(2));
+    if (edge === "start") {
+      handleCommitCueTime(idx, Math.min(tNow, seg.end - 0.2), seg.end);
+    } else {
+      handleCommitCueTime(idx, seg.start, Math.max(tNow, seg.start + 0.2));
     }
   };
 
@@ -1037,6 +1258,9 @@ function ReviewStudioContent() {
                         setVideoMeta({ width: v.videoWidth, height: v.videoHeight });
                         setDetectedLandscape(v.videoWidth > v.videoHeight);
                       }
+                      if (Number.isFinite(v.duration) && v.duration > 0) {
+                        setVideoDuration(v.duration);
+                      }
                     }}
                     onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)}
                     onSeeked={(e) => {
@@ -1196,6 +1420,21 @@ function ReviewStudioContent() {
                   )}
                 </div>
               </div>
+
+              {/* CapCut-style Draggable Subtitle Timeline */}
+              <SubtitleTimeline
+                segments={segments}
+                activeCueIndex={activeCueIndex}
+                currentTime={currentTime}
+                duration={videoDuration}
+                isVi={isVi}
+                onSeek={handleSeekTime}
+                onSelectCue={setActiveCueIndex}
+                onUpdateCueTime={handleUpdateCueTime}
+                onAddAtPlayhead={() => handleAddCueAt()}
+                onSplitActive={handleSplitActiveCue}
+                onDeleteActive={() => handleDeleteCue(activeCueIndex)}
+              />
 
               {/* Drag Hint + Position Controls */}
               <div className="rounded-lg border border-zinc-200/80 bg-zinc-50/70 p-3 space-y-3 dark:border-zinc-800 dark:bg-[#0F1115]">
@@ -1632,53 +1871,168 @@ function ReviewStudioContent() {
           <div className={effectiveLandscape ? "lg:col-span-6 space-y-6" : "lg:col-span-7 space-y-6"}>
             {/* Editable Subtitle Segments */}
             <div className="surface-card p-5 space-y-4">
-              <div className="flex items-center justify-between">
-                <h2 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-                  {t.review.subtitlesTab} ({segments.length})
-                </h2>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <h2 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+                    {t.review.subtitlesTab} ({segments.length})
+                  </h2>
+                  <button
+                    type="button"
+                    onClick={() => handleAddCueAt()}
+                    className="inline-flex items-center gap-1 rounded-md border border-[var(--border)] bg-[var(--surface)] px-2 py-0.5 text-[11px] font-medium text-[var(--text)] hover:border-[#D94A27] hover:text-[#D94A27] transition-colors"
+                  >
+                    <Plus className="h-3 w-3" />
+                    {isVi ? "Thêm câu" : "Add cue"}
+                  </button>
+                </div>
                 <span className="font-mono text-xs text-zinc-500">
                   {selectedJob.target_language.toUpperCase()} · max {maxChars} {t.review.chars}/line
                 </span>
               </div>
 
-              <div className="max-h-[340px] space-y-2.5 overflow-y-auto pr-1">
-                {segments.map((seg, idx) => {
-                  const isLong = seg.text.length > maxChars;
-                  const isActive = idx === activeCueIndex;
-                  return (
-                    <div
-                      key={seg.id}
-                      onClick={() => seekToSegment(idx)}
-                      className={`cursor-pointer rounded-md border p-3 transition-colors duration-150 ${
-                        isActive
-                          ? "border-[#D94A27] bg-[#D94A27]/[0.05] dark:border-[#F06441] dark:bg-[#F06441]/[0.08]"
-                          : "border-[var(--border)] bg-[var(--surface)] hover:border-neutral-400 dark:hover:border-neutral-600"
-                      }`}
-                    >
-                      <div className="mb-1.5 flex items-center justify-between text-[11px]">
-                        <span className="font-mono font-medium text-zinc-500 dark:text-zinc-400">
-                          #{seg.id} · {formatTimestamp(seg.start)} → {formatTimestamp(seg.end)}
-                        </span>
-                        <span
-                          className={`font-mono ${
-                            isLong ? "text-amber-600 dark:text-amber-400" : "text-zinc-400"
-                          }`}
-                        >
-                          {seg.text.length} {t.review.chars}
-                          {isLong ? ` · ${t.review.overLimit}` : ""}
-                        </span>
+              {segments.length === 0 ? (
+                <div className="rounded-md border border-dashed border-[var(--border)] p-8 text-center space-y-3">
+                  <p className="text-xs text-[var(--muted)]">
+                    {isVi ? "Chưa có câu phụ đề nào." : "No subtitle cues yet."}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => handleAddCueAt(0)}
+                    className="btn-secondary text-xs py-1.5"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    {isVi ? "Thêm phụ đề đầu tiên" : "Add first subtitle"}
+                  </button>
+                </div>
+              ) : (
+                <div className="max-h-[400px] space-y-2.5 overflow-y-auto pr-1">
+                  {segments.map((seg, idx) => {
+                    const isLong = seg.text.length > maxChars;
+                    const isActive = idx === activeCueIndex;
+                    return (
+                      <div
+                        key={`${seg.id}-${idx}`}
+                        onClick={() => seekToSegment(idx)}
+                        className={`cursor-pointer rounded-md border p-3 transition-colors duration-150 space-y-2 ${
+                          isActive
+                            ? "border-[#D94A27] bg-[#D94A27]/[0.05] dark:border-[#F06441] dark:bg-[#F06441]/[0.08]"
+                            : "border-[var(--border)] bg-[var(--surface)] hover:border-neutral-400 dark:hover:border-neutral-600"
+                        }`}
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="font-mono font-semibold text-zinc-500 dark:text-zinc-400">
+                              #{seg.id}
+                            </span>
+                            <TimestampInput
+                              value={seg.start}
+                              title={isVi ? "Thời điểm bắt đầu (MM:SS.cc)" : "Start time (MM:SS.cc)"}
+                              onCommit={(val) => handleCommitCueTime(idx, val, Math.max(val + 0.2, seg.end))}
+                            />
+                            <span className="text-zinc-400">→</span>
+                            <TimestampInput
+                              value={seg.end}
+                              title={isVi ? "Thời điểm kết thúc (MM:SS.cc)" : "End time (MM:SS.cc)"}
+                              onCommit={(val) => handleCommitCueTime(idx, Math.min(seg.start, val - 0.2), val)}
+                            />
+                            <span className="font-mono text-[10px] text-zinc-400">
+                              ({Math.max(0, seg.end - seg.start).toFixed(1)}s)
+                            </span>
+                          </div>
+
+                          <div className="flex items-center gap-1.5">
+                            <span
+                              className={`font-mono text-[10px] ${
+                                isLong ? "text-amber-600 dark:text-amber-400" : "text-zinc-400"
+                              }`}
+                            >
+                              {seg.text.length} {t.review.chars}
+                              {isLong ? ` · ${t.review.overLimit}` : ""}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleInsertCueAfter(idx);
+                              }}
+                              title={isVi ? "Chèn thêm câu ngay sau câu này" : "Insert cue after"}
+                              className="inline-flex h-6 w-6 items-center justify-center rounded border border-[var(--border)] bg-white text-zinc-600 hover:border-[#D94A27] hover:text-[#D94A27] dark:bg-zinc-900 dark:text-zinc-300"
+                            >
+                              <Plus className="h-3 w-3" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleDeleteCue(idx);
+                              }}
+                              title={isVi ? "Xóa câu phụ đề này" : "Delete cue"}
+                              className="inline-flex h-6 w-6 items-center justify-center rounded border border-[var(--border)] bg-white text-zinc-500 hover:border-rose-300 hover:text-rose-600 dark:bg-zinc-900 dark:text-zinc-400"
+                            >
+                              <Trash2 className="h-3 w-3" />
+                            </button>
+                          </div>
+                        </div>
+
+                        <input
+                          type="text"
+                          value={seg.text}
+                          onFocus={() => seekToSegment(idx)}
+                          onChange={(e) => updateSegmentText(idx, e.target.value)}
+                          className="input-field py-1.5 text-sm"
+                        />
+
+                        {isActive && (
+                          <div className="flex flex-wrap items-center gap-1.5 pt-0.5 text-[10px]">
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleSetEdgeToCurrentTime(idx, "start");
+                              }}
+                              className="rounded border border-[var(--border)] bg-white px-2 py-0.5 font-mono text-zinc-700 hover:border-[#D94A27] hover:text-[#D94A27] dark:bg-zinc-900 dark:text-zinc-200"
+                            >
+                              {isVi ? "Đặt đầu =" : "Set start ="} {formatTimestamp(currentTime)}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleSetEdgeToCurrentTime(idx, "end");
+                              }}
+                              className="rounded border border-[var(--border)] bg-white px-2 py-0.5 font-mono text-zinc-700 hover:border-[#D94A27] hover:text-[#D94A27] dark:bg-zinc-900 dark:text-zinc-200"
+                            >
+                              {isVi ? "Đặt cuối =" : "Set end ="} {formatTimestamp(currentTime)}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleCommitCueTime(idx, seg.start - 0.1, seg.end - 0.1);
+                              }}
+                              className="rounded border border-[var(--border)] bg-white px-1.5 py-0.5 font-mono text-zinc-600 hover:bg-zinc-100 dark:bg-zinc-900 dark:text-zinc-300"
+                              title={isVi ? "Dịch cả câu sớm hơn 0.1 giây" : "Shift earlier 0.1s"}
+                            >
+                              -0.1s
+                            </button>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleCommitCueTime(idx, seg.start + 0.1, seg.end + 0.1);
+                              }}
+                              className="rounded border border-[var(--border)] bg-white px-1.5 py-0.5 font-mono text-zinc-600 hover:bg-zinc-100 dark:bg-zinc-900 dark:text-zinc-300"
+                              title={isVi ? "Dịch cả câu trễ hơn 0.1 giây" : "Shift later 0.1s"}
+                            >
+                              +0.1s
+                            </button>
+                          </div>
+                        )}
                       </div>
-                      <input
-                        type="text"
-                        value={seg.text}
-                        onFocus={() => seekToSegment(idx)}
-                        onChange={(e) => updateSegmentText(idx, e.target.value)}
-                        className="input-field py-1.5 text-sm"
-                      />
-                    </div>
-                  );
-                })}
-              </div>
+                    );
+                  })}
+                </div>
+              )}
             </div>
 
             {/* 3 AI Caption Options */}
