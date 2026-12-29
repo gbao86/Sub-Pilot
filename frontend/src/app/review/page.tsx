@@ -150,6 +150,45 @@ function TimestampInput({
   );
 }
 
+function AutoResizeTextarea({
+  value,
+  onChange,
+  onFocus,
+  onClick,
+  placeholder,
+  className = "",
+}: {
+  value: string;
+  onChange: (nextVal: string) => void;
+  onFocus?: React.FocusEventHandler<HTMLTextAreaElement>;
+  onClick?: React.MouseEventHandler<HTMLTextAreaElement>;
+  placeholder?: string;
+  className?: string;
+}) {
+  const ref = useRef<HTMLTextAreaElement | null>(null);
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${el.scrollHeight}px`;
+  }, [value]);
+
+  return (
+    <textarea
+      ref={ref}
+      rows={1}
+      enterKeyHint="enter"
+      value={value}
+      placeholder={placeholder}
+      onClick={onClick}
+      onFocus={onFocus}
+      onChange={(e) => onChange(e.target.value)}
+      className={`resize-none overflow-hidden leading-snug ${className}`}
+    />
+  );
+}
+
 function ReviewStudioContent() {
   const { t, locale, backendOnline, confirm } = useApp();
   const isVi = locale === "vi";
@@ -1399,7 +1438,7 @@ function ReviewStudioContent() {
                               ? `rgba(0, 0, 0, ${boxOpacity / 100})`
                               : "transparent",
                         }}
-                        className={`w-full break-words rounded text-center font-bold text-white ${
+                        className={`w-full whitespace-pre-wrap break-words rounded text-center font-bold text-white ${
                           hardsubMode === "clean"
                             ? "[text-shadow:0_2px_4px_rgba(0,0,0,0.98),0_0_3px_rgba(0,0,0,1)]"
                             : hardsubMode === "blur"
@@ -1907,7 +1946,10 @@ function ReviewStudioContent() {
               ) : (
                 <div className="max-h-[400px] space-y-2.5 overflow-y-auto pr-1">
                   {segments.map((seg, idx) => {
-                    const isLong = seg.text.length > maxChars;
+                    const lines = seg.text.split(/\r?\n/);
+                    const lineCount = lines.length;
+                    const maxLineLen = Math.max(0, ...lines.map((ln) => ln.length));
+                    const isLong = maxLineLen > maxChars;
                     const isActive = idx === activeCueIndex;
                     return (
                       <div
@@ -1946,7 +1988,9 @@ function ReviewStudioContent() {
                                 isLong ? "text-amber-600 dark:text-amber-400" : "text-zinc-400"
                               }`}
                             >
-                              {seg.text.length} {t.review.chars}
+                              {lineCount > 1
+                                ? `${lineCount} ${isVi ? "dòng" : "lines"} · ${seg.text.length} ${t.review.chars}`
+                                : `${seg.text.length} ${t.review.chars}`}
                               {isLong ? ` · ${t.review.overLimit}` : ""}
                             </span>
                             <button
@@ -1974,11 +2018,16 @@ function ReviewStudioContent() {
                           </div>
                         </div>
 
-                        <input
-                          type="text"
+                        <AutoResizeTextarea
                           value={seg.text}
-                          onFocus={() => seekToSegment(idx)}
-                          onChange={(e) => updateSegmentText(idx, e.target.value)}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            if (!isActive) seekToSegment(idx);
+                          }}
+                          onFocus={() => {
+                            if (!isActive) seekToSegment(idx);
+                          }}
+                          onChange={(nextVal) => updateSegmentText(idx, nextVal)}
                           className="input-field py-1.5 text-sm"
                         />
 

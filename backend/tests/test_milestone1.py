@@ -179,6 +179,38 @@ def test_subtitle_wrapping_and_ass_generation(tmp_path: Path) -> None:
     assert ",3," in content  # BorderStyle=3 for box_overlay
 
 
+def test_subtitle_preserves_manual_line_breaks(tmp_path: Path) -> None:
+    # 1. Exact 2-line and 3-line preservation (including CRLF from mobile/Windows)
+    assert wrap_subtitle_text("Dòng một\nDòng hai", target_language="vi") == r"Dòng một\NDòng hai"
+    assert (
+        wrap_subtitle_text("Dòng 1\r\nDòng 2\r\nDòng 3", target_language="vi")
+        == r"Dòng 1\NDòng 2\NDòng 3"
+    )
+
+    # 2. generate_ass_subtitles writes exact manual breaks + pos override tag
+    ass_path = generate_ass_subtitles(
+        segments=[
+            {"id": 1, "start": 0.5, "end": 3.0, "text": "Kiêm gia thương thương\nBạch lộ vi sương\nỞ bến nước kia"},
+        ],
+        output_ass_path=tmp_path / "manual_breaks.ass",
+        hardsub_mode="box_overlay",
+        target_language="vi",
+        style_overrides={"pos_x_pct": 50, "pos_y_pct": 82},
+    )
+    ass_text = ass_path.read_text(encoding="utf-8")
+    assert r"{\an5\pos(540,1574)}Kiêm gia thương thương\NBạch lộ vi sương\NỞ bến nước kia" in ass_text
+
+    # 3. Overflowing single manual line wraps while keeping the user's explicit line break
+    mixed = wrap_subtitle_text(
+        "Mở đầu ngắn\nĐây là một dòng phụ đề tiếng Việt rất dài vượt quá chiều rộng khung hình video nên phải xuống dòng",
+        target_language="vi",
+        max_chars=34,
+    )
+    parts = mixed.split(r"\N")
+    assert parts[0] == "Mở đầu ngắn"
+    assert len(parts) >= 3
+
+
 def test_ffmpeg_render_command_flags_and_modes(tmp_path: Path) -> None:
     inp = tmp_path / "in.mp4"
     ass = tmp_path / "sub.ass"

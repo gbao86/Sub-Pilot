@@ -167,12 +167,46 @@ def wrap_subtitle_text(
     max_chars: Optional[int] = None,
     max_lines: int = 2,
 ) -> str:
-    """Wrap subtitle text cleanly at word boundaries (max 2 lines, ASS `\\N` newline)."""
-    cleaned = " ".join(text.strip().split())
-    if not cleaned:
+    """Wrap subtitle text cleanly at word boundaries (ASS `\\N` newline).
+
+    If the user explicitly inserted manual line breaks (`\\n`), preserve them verbatim
+    (including 3+ lines). Only soft-wrap an individual manual line if it would overflow
+    past the video frame width.
+    """
+    normalized = text.replace("\r\n", "\n").replace("\r", "\n")
+    stripped = normalized.strip()
+    if not stripped:
         return ""
 
     limit = max_chars or DEFAULT_MAX_CHARS.get(target_language, 34)
+
+    if "\n" in stripped:
+        raw_lines = [re.sub(r"[ \t]+", " ", ln).strip() for ln in stripped.split("\n")]
+        # Trim leading/trailing empty lines while preserving intentional interior blank lines
+        while raw_lines and not raw_lines[0]:
+            raw_lines.pop(0)
+        while raw_lines and not raw_lines[-1]:
+            raw_lines.pop()
+
+        overflow_limit = max(limit + 6, round(limit * 1.15))
+        final_lines: list[str] = []
+        for ln in raw_lines:
+            if not ln:
+                final_lines.append("")
+                continue
+            if len(ln) <= overflow_limit:
+                final_lines.append(ln)
+            else:
+                wrapped_part = textwrap.wrap(
+                    ln,
+                    width=limit,
+                    break_long_words=False,
+                    break_on_hyphens=False,
+                )
+                final_lines.extend(wrapped_part if wrapped_part else [ln])
+        return r"\N".join(final_lines)
+
+    cleaned = " ".join(stripped.split())
     if len(cleaned) <= limit:
         return cleaned
 

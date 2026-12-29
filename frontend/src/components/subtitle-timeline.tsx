@@ -315,7 +315,7 @@ export function SubtitleTimeline({
                     onSeek(Math.max(0, seg.start + 0.02));
                   }}
                   style={{ left: `${left}px`, width: `${width}px` }}
-                  title={`#${seg.id} · ${fmtClock(seg.start, true)} → ${fmtClock(seg.end, true)} (${dur.toFixed(1)}s) — ${seg.text}`}
+                  title={`#${seg.id} · ${fmtClock(seg.start, true)} → ${fmtClock(seg.end, true)} (${dur.toFixed(1)}s) — ${seg.text.replace(/\s*\r?\n\s*/g, " / ")}`}
                   className={`group absolute top-2 bottom-2 flex items-center overflow-hidden rounded border text-left transition-shadow ${
                     isDraggingThis ? "z-20 cursor-grabbing shadow-md" : "z-10 cursor-grab"
                   } ${
@@ -339,7 +339,7 @@ export function SubtitleTimeline({
                   <div className="min-w-0 flex-1 px-2.5">
                     <div className="truncate text-[10px] font-semibold leading-tight">
                       <span className="font-mono opacity-65 mr-1">#{seg.id}</span>
-                      {seg.text || (isVi ? "(Trống)" : "(Empty)")}
+                      {seg.text ? seg.text.replace(/\s*\r?\n\s*/g, " · ") : isVi ? "(Trống)" : "(Empty)"}
                     </div>
                     <div className="truncate font-mono text-[9px] leading-tight text-zinc-500 dark:text-zinc-400">
                       {dur.toFixed(1)}s
