@@ -91,6 +91,13 @@ class Settings(BaseSettings):
     telegram_bot_token: Optional[str] = Field(default=None, alias="TELEGRAM_BOT_TOKEN")
     telegram_chat_id: Optional[str] = Field(default=None, alias="TELEGRAM_CHAT_ID")
 
+    # Commercial SaaS / Access Control / Support / VietQR
+    allow_public_registration: bool = Field(default=False, alias="ALLOW_PUBLIC_REGISTRATION")
+    zalo_phone: str = Field(default="0868092445", alias="ZALO_PHONE")
+    vietqr_bank_id: Optional[str] = Field(default=None, alias="VIETQR_BANK_ID")
+    vietqr_account_no: Optional[str] = Field(default=None, alias="VIETQR_ACCOUNT_NO")
+    vietqr_account_name: Optional[str] = Field(default=None, alias="VIETQR_ACCOUNT_NAME")
+
     @model_validator(mode="after")
     def _decrypt_encrypted_secrets(self) -> "Settings":
         """Transparently decrypt any `enc:v1:...` secret fields using ENCRYPTION_KEY."""

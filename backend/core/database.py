@@ -61,7 +61,7 @@ class Database:
     def list_users(self, limit: int = 200) -> list[dict[str, Any]]:
         res = (
             self.client.table("users")
-            .select("id,email,display_name,role,created_at")
+            .select("*")
             .order("created_at", desc=True)
             .limit(limit)
             .execute()
@@ -71,6 +71,25 @@ class Database:
     def create_user(self, data: dict[str, Any]) -> dict[str, Any]:
         res = self.client.table("users").insert(data).execute()
         return res.data[0]
+
+    def update_user(self, user_id: str, updates: dict[str, Any]) -> Optional[dict[str, Any]]:
+        res = self.client.table("users").update(updates).eq("id", user_id).execute()
+        rows = res.data or []
+        return rows[0] if rows else None
+
+    def delete_user(self, user_id: str) -> bool:
+        res = self.client.table("users").delete().eq("id", user_id).execute()
+        return bool(res.data)
+
+    def count_user_jobs_since(self, user_id: str, since_iso: str) -> int:
+        res = (
+            self.client.table("video_jobs")
+            .select("id")
+            .eq("user_id", user_id)
+            .gte("created_at", since_iso)
+            .execute()
+        )
+        return len(res.data or [])
 
     def claim_legacy_records(self, user_id: str) -> None:
         """Assign pre-auth rows (where user_id IS NULL) to the first registered admin user."""

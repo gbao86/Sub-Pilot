@@ -7,7 +7,8 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from backend.api.dispatcher import dispatch_job_stage
-from backend.core.auth import get_current_user
+from backend.core.auth import get_current_user, get_month_start_utc_iso
+from backend.core.config import get_settings
 from backend.core.database import Database, get_db
 from backend.core.storage import R2Storage, StorageError
 from backend.services.downloaders.manager import sanitize_url
@@ -88,6 +89,25 @@ def _get_owned_job(job_id: str, user_id: str, db: Database) -> dict[str, Any]:
     return job
 
 
+def _enforce_monthly_quota(current_user: dict[str, Any], db: Database, requested_count: int = 1) -> None:
+    """Enforce monthly video quota for non-admin commercial customer accounts."""
+    if current_user.get("role") == "admin":
+        return
+    limit = int(current_user.get("monthly_job_limit") or 0)
+    if limit <= 0:
+        return
+    used = db.count_user_jobs_since(current_user["id"], get_month_start_utc_iso())
+    if used + requested_count > limit:
+        zalo = get_settings().zalo_phone
+        raise HTTPException(
+            status_code=403,
+            detail=(
+                f"Bạn đã dùng hết hạn mức {used}/{limit} video tháng này. "
+                f"Vui lòng nâng cấp hoặc gia hạn qua Zalo {zalo}."
+            ),
+        )
+
+
 STALE_IN_PROGRESS_STATUSES = ("DOWNLOADING", "TRANSCRIBING", "TRANSLATING", "RENDERING")
 STALE_JOB_TIMEOUT_MINUTES = 12
 
@@ -155,6 +175,8 @@ def create_job(
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
+    _enforce_monthly_quota(current_user, db, 1)
+
     target_lang = _resolve_target_language(payload.target_language, payload.channel_id, db, current_user["id"])
     job_data: dict[str, Any] = {
         "user_id": current_user["id"],
@@ -182,14 +204,18 @@ def create_jobs_batch(
     target_lang = _resolve_target_language(payload.target_language, payload.channel_id, db, current_user["id"])
     created_jobs: list[dict[str, Any]] = []
     skipped: list[dict[str, str]] = []
+    valid_urls: list[str] = []
 
     for raw_url in payload.source_urls:
         try:
-            clean_url = sanitize_url(raw_url)
+            valid_urls.append(sanitize_url(raw_url))
         except ValueError as exc:
             skipped.append({"input": raw_url, "reason": str(exc)})
-            continue
 
+    if valid_urls:
+        _enforce_monthly_quota(current_user, db, len(valid_urls))
+
+    for clean_url in valid_urls:
         job_data: dict[str, Any] = {
             "user_id": current_user["id"],
             "source_url": clean_url,

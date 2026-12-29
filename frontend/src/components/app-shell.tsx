@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -12,11 +12,17 @@ import {
   LogOut,
   Moon,
   PlusCircle,
+  QrCode,
   Settings,
   Sun,
+  Users,
 } from "lucide-react";
 import { useApp } from "./providers";
 import { AuthGate } from "./auth-gate";
+import { LandingPage } from "./landing-page";
+import { ZaloFloat } from "./zalo-float";
+import { VietQRModal } from "./vietqr-modal";
+import { getPlanDisplayName } from "@/lib/plans";
 import type { JobStatus, ScheduleStatus } from "@/lib/types";
 
 const PUBLIC_PATHS = new Set(["/login", "/guide", "/terms", "/privacy"]);
@@ -50,6 +56,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const { locale, setLocale, theme, toggleTheme, t, backendOnline, user, authLoading, logout, confirm } = useApp();
   const isVi = locale === "vi";
+  const [renewOpen, setRenewOpen] = useState(false);
 
   const handleLogout = async () => {
     const ok = await confirm({
@@ -69,12 +76,41 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     { href: "/review", label: t.nav.review, icon: Film },
     { href: "/schedule", label: t.nav.schedule, icon: CalendarClock },
     { href: "/analytics", label: t.nav.analytics, icon: BarChart3 },
+    ...(user?.role === "admin"
+      ? [{ href: "/admin", label: isVi ? "Quản lý KH" : "Customers", icon: Users }]
+      : []),
     { href: "/settings", label: t.nav.settings, icon: Settings },
     { href: "/guide", label: t.nav.guide, icon: BookOpen },
   ];
 
+  // Commercial Landing Page for logged-out visitors hitting "/"
+  if (!authLoading && !user && pathname === "/") {
+    return (
+      <>
+        <LandingPage />
+        <ZaloFloat />
+      </>
+    );
+  }
+
   const isPublicPage = PUBLIC_PATHS.has(pathname);
   const mustShowAuth = !isPublicPage && !user;
+
+  const isAdmin = user?.role === "admin";
+  const quotaLimit = Number(user?.monthly_job_limit || 0);
+  const quotaUsed = Number(user?.jobs_used_this_month || 0);
+  const quotaPct =
+    !isAdmin && quotaLimit > 0 ? Math.min(100, Math.round((quotaUsed / quotaLimit) * 100)) : 0;
+  const expiryLabel = user?.expires_at
+    ? new Intl.DateTimeFormat("vi-VN", {
+        timeZone: "Asia/Ho_Chi_Minh",
+        day: "2-digit",
+        month: "2-digit",
+        year: "numeric",
+      }).format(new Date(user.expires_at))
+    : isVi
+    ? "Không giới hạn"
+    : "No expiry";
 
   return (
     <div className="min-h-screen flex flex-col md:flex-row bg-[var(--bg)] text-[var(--text)]">
@@ -116,23 +152,71 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         {/* Bottom Utility & Account */}
         <div className="border-t border-[var(--border)] p-3 space-y-3">
           {user ? (
-            <div className="flex items-center justify-between gap-2 px-1.5">
-              <div className="min-w-0">
-                <div className="truncate text-sm font-semibold text-[var(--text)]">
-                  {user.display_name}
+            <div className="space-y-2.5">
+              <div className="flex items-center justify-between gap-2 px-1.5">
+                <div className="min-w-0">
+                  <div className="truncate text-sm font-semibold text-[var(--text)]">
+                    {user.display_name}
+                  </div>
+                  <div className="truncate text-xs text-[var(--muted)]">
+                    {user.email}
+                  </div>
                 </div>
-                <div className="truncate text-xs text-[var(--muted)]">
-                  {user.email}
-                </div>
+                <button
+                  type="button"
+                  onClick={() => void handleLogout()}
+                  title={isVi ? "Đăng xuất" : "Sign out"}
+                  className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-[var(--muted)] transition-colors duration-150 hover:bg-black/[0.06] hover:text-rose-600 dark:hover:bg-white/[0.08] dark:hover:text-rose-400"
+                >
+                  <LogOut className="h-3.5 w-3.5" />
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={() => void handleLogout()}
-                title={isVi ? "Đăng xuất" : "Sign out"}
-                className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-[var(--muted)] transition-colors duration-150 hover:bg-black/[0.06] hover:text-rose-600 dark:hover:bg-white/[0.08] dark:hover:text-rose-400"
-              >
-                <LogOut className="h-3.5 w-3.5" />
-              </button>
+
+              {/* Plan + Expiry + Monthly Video Quota Meter */}
+              <div className="rounded-md border border-[var(--border)] bg-[var(--bg)] p-2.5 space-y-2">
+                <div className="flex items-center justify-between gap-1 text-[11px]">
+                  <span className="font-semibold text-[var(--text)] truncate">
+                    {getPlanDisplayName(user.plan, isVi)}
+                  </span>
+                  <span className="font-mono text-[10px] text-[var(--muted)] shrink-0">
+                    {isAdmin ? "∞" : `HSD ${expiryLabel}`}
+                  </span>
+                </div>
+
+                {!isAdmin && quotaLimit > 0 ? (
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between text-[10px] text-[var(--muted)]">
+                      <span>{isVi ? "Hạn mức tháng" : "Monthly quota"}</span>
+                      <span className="font-mono font-medium text-[var(--text)]">
+                        {quotaUsed}/{quotaLimit}
+                      </span>
+                    </div>
+                    <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--surface)]">
+                      <div
+                        className={`h-full rounded-full transition-all ${
+                          quotaPct >= 90 ? "bg-rose-500" : quotaPct >= 70 ? "bg-amber-500" : "bg-[#D94A27]"
+                        }`}
+                        style={{ width: `${quotaPct}%` }}
+                      />
+                    </div>
+                  </div>
+                ) : (
+                  <div className="text-[10px] text-[var(--muted)]">
+                    {isVi ? "Không giới hạn video / tháng" : "Unlimited videos / month"}
+                  </div>
+                )}
+
+                {!isAdmin && (
+                  <button
+                    type="button"
+                    onClick={() => setRenewOpen(true)}
+                    className="inline-flex w-full items-center justify-center gap-1.5 rounded border border-[var(--border)] bg-[var(--surface)] py-1 text-[11px] font-medium text-[var(--text)] transition-colors hover:border-[#D94A27] hover:text-[#D94A27]"
+                  >
+                    <QrCode className="h-3 w-3" />
+                    {isVi ? "Gia hạn / Nâng gói" : "Renew / Upgrade"}
+                  </button>
+                )}
+              </div>
             </div>
           ) : (
             <Link href="/login" className="btn-primary w-full text-xs py-2">
@@ -268,7 +352,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </div>
 
       {/* Mobile Bottom Navigation */}
-      <nav className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-6 border-t border-[var(--border)] bg-[var(--bg)]/95 backdrop-blur-sm md:hidden">
+      <nav
+        className={`fixed inset-x-0 bottom-0 z-40 grid border-t border-[var(--border)] bg-[var(--bg)]/95 backdrop-blur-sm md:hidden ${
+          navItems.length > 6 ? "grid-cols-7" : "grid-cols-6"
+        }`}
+      >
         {navItems.map((item) => {
           const active = pathname === item.href;
           const Icon = item.icon;
@@ -286,6 +374,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           );
         })}
       </nav>
+
+      <ZaloFloat />
+      <VietQRModal
+        open={renewOpen}
+        initialPlanId={user?.plan && user.plan !== "admin" ? user.plan : "monthly_30d"}
+        onClose={() => setRenewOpen(false)}
+      />
     </div>
   );
 }

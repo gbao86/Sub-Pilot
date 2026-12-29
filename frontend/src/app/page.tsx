@@ -48,7 +48,7 @@ function extractLinks(input: string): string[] {
 }
 
 function QuickAddContent() {
-  const { t, locale, backendOnline, confirm } = useApp();
+  const { t, locale, backendOnline, confirm, user, refreshUser } = useApp();
   const isVi = locale === "vi";
   const searchParams = useSearchParams();
 
@@ -160,6 +160,7 @@ function QuickAddContent() {
       setUrlInput("");
       setPollResetTick((n) => n + 1);
       setNotice(`+${detectedLinks.length} job(s) added to queue.`);
+      void refreshUser();
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : "Failed to create job");
     } finally {
@@ -282,6 +283,16 @@ function QuickAddContent() {
             <span className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700 dark:text-emerald-400">
               <CheckCircle2 className="h-3.5 w-3.5" />
               {t.quickAdd.detectedLinks.replace("{count}", String(detectedLinks.length))}
+            </span>
+          )}
+          {user && user.role !== "admin" && Number(user.monthly_job_limit || 0) > 0 && (
+            <span className="rounded-full border border-[var(--border)] bg-[var(--bg)] px-2.5 py-0.5 font-mono text-[11px] font-medium text-[var(--muted)]">
+              {isVi ? "Còn lại" : "Remaining"}:{" "}
+              <strong className="text-[var(--text)]">
+                {Math.max(0, Number(user.monthly_job_limit) - Number(user.jobs_used_this_month || 0))}/
+                {user.monthly_job_limit}
+              </strong>{" "}
+              video
             </span>
           )}
         </div>

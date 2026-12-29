@@ -1,6 +1,7 @@
 """Lightweight multi-user authentication: scrypt password hashing + HS256 JWT (zero extra deps)."""
 
 import base64
+from datetime import datetime, timedelta, timezone
 import hashlib
 import hmac
 import json
@@ -103,22 +104,68 @@ def decode_access_token(token: str) -> dict[str, Any]:
     return payload
 
 
+def get_month_start_utc_iso() -> str:
+    """Return UTC ISO timestamp for the 1st day 00:00:00 of the current month in Asia/Ho_Chi_Minh (UTC+7)."""
+    vn_tz = timezone(timedelta(hours=7))
+    now_vn = datetime.now(vn_tz)
+    month_start_vn = now_vn.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    return month_start_vn.astimezone(timezone.utc).isoformat()
+
+
+def is_user_expired(row: dict[str, Any]) -> bool:
+    """Check whether a non-admin user account has passed its expires_at timestamp."""
+    if str(row.get("role") or "user") == "admin":
+        return False
+    raw_exp = row.get("expires_at")
+    if not isinstance(raw_exp, str) or not raw_exp.strip():
+        return False
+    try:
+        dt = datetime.fromisoformat(raw_exp.replace("Z", "+00:00"))
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return dt.astimezone(timezone.utc) < datetime.now(timezone.utc)
+    except Exception:
+        return False
+
+
 def sanitize_user(row: dict[str, Any]) -> dict[str, Any]:
-    """Strip password_hash before returning user info to clients."""
+    """Strip password_hash and normalize SaaS plan/expiry/quota fields before returning to clients."""
+    role = str(row.get("role") or "user")
+    is_admin = role == "admin"
+    raw_limit = row.get("monthly_job_limit")
+    if raw_limit is None:
+        monthly_limit = 0 if is_admin else 100
+    else:
+        monthly_limit = max(0, int(raw_limit))
     return {
         "id": str(row["id"]),
         "email": str(row["email"]),
         "display_name": str(row.get("display_name") or row["email"].split("@")[0]),
-        "role": str(row.get("role") or "user"),
+        "role": role,
+        "is_active": True if row.get("is_active") is None else bool(row.get("is_active")),
+        "plan": str(row.get("plan") or ("admin" if is_admin else "pro")),
+        "expires_at": None if is_admin else row.get("expires_at"),
+        "monthly_job_limit": 0 if is_admin else monthly_limit,
+        "is_expired": is_user_expired(row),
         "created_at": row.get("created_at"),
     }
+
+
+def attach_user_quota(user_row: dict[str, Any], db: Database) -> dict[str, Any]:
+    """Enrich sanitized user profile with live monthly video usage."""
+    safe = sanitize_user(user_row)
+    used = db.count_user_jobs_since(safe["id"], get_month_start_utc_iso())
+    limit = int(safe.get("monthly_job_limit") or 0)
+    safe["jobs_used_this_month"] = used
+    safe["remaining_jobs"] = None if (safe["role"] == "admin" or limit <= 0) else max(0, limit - used)
+    return safe
 
 
 def get_current_user(
     authorization: Optional[str] = Header(default=None),
     db: Database = Depends(get_db),
 ) -> dict[str, Any]:
-    """FastAPI dependency enforcing Bearer JWT authentication."""
+    """FastAPI dependency enforcing Bearer JWT authentication + active/expiry checks."""
     if not authorization or not authorization.lower().startswith("bearer "):
         raise HTTPException(status_code=401, detail="Authentication required")
 
@@ -131,4 +178,23 @@ def get_current_user(
     user = db.get_user_by_id(str(payload["sub"]))
     if not user:
         raise HTTPException(status_code=401, detail="User account not found")
+    if user.get("is_active") is False:
+        zalo = get_settings().zalo_phone
+        raise HTTPException(
+            status_code=403,
+            detail=f"Tài khoản đã bị tạm khóa. Vui lòng liên hệ Zalo {zalo} để được hỗ trợ.",
+        )
+    if is_user_expired(user):
+        zalo = get_settings().zalo_phone
+        raise HTTPException(
+            status_code=403,
+            detail=f"Tài khoản đã hết hạn sử dụng. Vui lòng gia hạn qua Zalo {zalo}.",
+        )
     return sanitize_user(user)
+
+
+def require_admin(current_user: dict[str, Any] = Depends(get_current_user)) -> dict[str, Any]:
+    """FastAPI dependency restricting routes to admin accounts."""
+    if current_user.get("role") != "admin":
+        raise HTTPException(status_code=403, detail="Admin access required")
+    return current_user

@@ -124,7 +124,27 @@ export interface UserProfile {
   email: string;
   display_name: string;
   role: "admin" | "user";
+  is_active?: boolean;
+  plan?: string;
+  expires_at?: string | null;
+  monthly_job_limit?: number;
+  jobs_used_this_month?: number;
+  remaining_jobs?: number | null;
+  is_expired?: boolean;
   created_at?: string;
+}
+
+export interface PublicAppConfig {
+  allow_public_registration: boolean;
+  zalo_phone: string;
+  vietqr_bank_id: string;
+  vietqr_account_no: string;
+  vietqr_account_name: string;
+}
+
+export interface AdminUserCreateResponse {
+  user: UserProfile;
+  plain_password: string;
 }
 
 export interface AuthResponse {

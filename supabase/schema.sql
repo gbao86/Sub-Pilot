@@ -8,6 +8,10 @@ CREATE TABLE IF NOT EXISTS users (
     display_name TEXT NOT NULL,
     password_hash TEXT NOT NULL,
     role TEXT NOT NULL DEFAULT 'user' CHECK (role IN ('admin', 'user')),
+    is_active BOOLEAN NOT NULL DEFAULT TRUE,
+    plan TEXT NOT NULL DEFAULT 'pro',
+    expires_at TIMESTAMPTZ,
+    monthly_job_limit INT NOT NULL DEFAULT 100,
     created_at TIMESTAMPTZ DEFAULT NOW(),
     updated_at TIMESTAMPTZ DEFAULT NOW()
 );

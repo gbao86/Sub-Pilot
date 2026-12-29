@@ -5,6 +5,13 @@ Mọi thay đổi quan trọng của **Sub-Pilot** đều được ghi nhận đ
 ## [0.0.4] - 2026-12-28
 
 ### Tính năng mới
+- **Chuyển đổi sang mô hình SaaS thương mại (Gói B — `landing-page.tsx`, `vietqr-modal.tsx`, `zalo-float.tsx`, `backend/api/routes/admin.py`, `frontend/src/app/admin/page.tsx`)**
+  - **Trang giới thiệu thương mại (`/` khi chưa đăng nhập):** Đầy đủ Hero, 6 nhóm tính năng, FAQ, **bảng giá 4 gói** (`5.000đ/ngày`, `29.000đ/7 ngày`, `99.000đ/30 ngày`, `249.000đ/90 ngày`) và nút **Zalo nổi (`0868 092 445`)** ở mọi trang.
+  - **Thanh toán VietQR:** Modal quét mã QR tự tạo theo gói + nội dung CK tự động (`SUBPILOT <GÓI> <LIÊN HỆ>`), hỗ trợ copy nhanh STK/số tiền/nội dung và nút nhắn Zalo kích hoạt.
+  - **Khóa đăng ký công khai:** Chặn `POST /api/auth/register` sau khi đã có admin (trừ khi bật `ALLOW_PUBLIC_REGISTRATION=true`); ẩn tab đăng ký trên màn hình đăng nhập.
+  - **Trang Quản lý Khách hàng cho Admin (`/admin`):** Cấp tài khoản mới (tự sinh mật khẩu + nút copy tin nhắn gửi thẳng qua Zalo), gia hạn nhanh `+7d / +30d`, đặt lại mật khẩu, khóa/mở khóa, xóa tài khoản và theo dõi hạn mức.
+  - **Hạn mức video/tháng (`monthly_job_limit`) & tự đổi mật khẩu:** Chặn vượt hạn mức khi tạo job (đơn/hàng loạt), tự chặn tài khoản hết hạn/bị khóa, hiển thị thanh tiến độ hạn mức trên Sidebar + Thêm nhanh, và thêm form đổi mật khẩu trong **Cài đặt**.
+  - **Migration DB:** `supabase/migrations/20261229_commercial_saas.sql`.
 - **Thuyết minh AI miễn phí không giới hạn bằng Microsoft Edge Neural TTS (`backend/services/processor/tts.py`, `backend/api/routes/tts.py`, `frontend/src/app/review/page.tsx`)**
   - Sử dụng `edge-tts>=7.0.0` (`0đ`, không tốn quota Gemini) với danh sách **10 giọng Tiếng Việt** (`Nam Minh`, `Hoài My` + 8 giọng `MultilingualNeural`) và **14 giọng Tiếng Anh** (`US/UK` + `MultilingualNeural`), kèm 5 preset thuyết minh phim (*Thuyết minh phim, Kể chuyện, Sôi nổi, Chậm rãi, Tự nhiên*).
   - Tự động đồng bộ từng câu thoại theo mốc thời gian phụ đề (không đè thoại, tự tăng tốc nhẹ `atempo <= 1.35x` khi câu dài) và trộn âm thanh gốc kiểu Audio Ducking (`0%–50%`) trong FFmpeg.

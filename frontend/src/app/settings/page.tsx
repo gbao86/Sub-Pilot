@@ -6,6 +6,7 @@ import {
   ArrowUp,
   CheckCircle2,
   Globe,
+  KeyRound,
   Moon,
   Plus,
   Server,
@@ -56,6 +57,32 @@ export default function SettingsPage() {
   // API Endpoint setting
   const [apiUrl, setApiUrl] = useState("");
   const [healthMsg, setHealthMsg] = useState<string | null>(null);
+
+  // Change password form
+  const [curPassword, setCurPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [pwMsg, setPwMsg] = useState<string | null>(null);
+  const [pwSaving, setPwSaving] = useState(false);
+
+  const handleChangePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPwMsg(null);
+    if (newPassword.length < 6) {
+      setPwMsg(isVi ? "Mật khẩu mới phải có ít nhất 6 ký tự." : "New password must be at least 6 characters.");
+      return;
+    }
+    setPwSaving(true);
+    try {
+      await api.changePassword({ current_password: curPassword, new_password: newPassword });
+      setCurPassword("");
+      setNewPassword("");
+      setPwMsg(isVi ? "Đã đổi mật khẩu thành công!" : "Password updated successfully!");
+    } catch (err) {
+      setPwMsg(err instanceof Error ? err.message : "Failed to change password");
+    } finally {
+      setPwSaving(false);
+    }
+  };
 
   useEffect(() => {
     setApiUrl(getApiBaseUrl());
@@ -863,6 +890,53 @@ export default function SettingsPage() {
               <p className="text-xs font-medium text-[var(--muted)]">{healthMsg}</p>
             )}
           </div>
+
+          {/* Change Account Password */}
+          <form onSubmit={handleChangePassword} className="space-y-4 border-t border-[var(--border)] pt-6 lg:col-span-2">
+            <div className="flex items-center gap-2">
+              <KeyRound className="h-4 w-4 text-[var(--muted)]" />
+              <h2 className="text-base font-semibold text-[var(--text)]">
+                {isVi ? "Đổi mật khẩu tài khoản" : "Change Account Password"}
+              </h2>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 max-w-xl">
+              <input
+                type="password"
+                required
+                autoComplete="current-password"
+                value={curPassword}
+                onChange={(e) => setCurPassword(e.target.value)}
+                placeholder={isVi ? "Mật khẩu hiện tại" : "Current password"}
+                className="input-field text-sm"
+              />
+              <input
+                type="password"
+                required
+                minLength={6}
+                autoComplete="new-password"
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                placeholder={isVi ? "Mật khẩu mới (≥ 6 ký tự)" : "New password (≥ 6 chars)"}
+                className="input-field text-sm"
+              />
+            </div>
+
+            <button type="submit" disabled={pwSaving} className="btn-secondary">
+              <KeyRound className="h-4 w-4" />
+              {pwSaving
+                ? isVi
+                  ? "Đang lưu..."
+                  : "Saving..."
+                : isVi
+                ? "Cập nhật mật khẩu"
+                : "Update Password"}
+            </button>
+
+            {pwMsg && (
+              <p className="text-xs font-medium text-[var(--muted)]">{pwMsg}</p>
+            )}
+          </form>
         </div>
       )}
     </div>

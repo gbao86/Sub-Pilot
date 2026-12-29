@@ -1,11 +1,13 @@
 import type {
   AdminAnalyticsResponse,
+  AdminUserCreateResponse,
   AuthResponse,
   Channel,
   DownloaderProvider,
   FontOption,
   HardsubMode,
   PlatformType,
+  PublicAppConfig,
   PublishMode,
   ScheduledPost,
   SourcePlatform,
@@ -120,12 +122,53 @@ export const api = {
     return res.blob();
   },
 
-  // Auth
+  // Auth & Public Config
+  getPublicConfig: () => apiFetch<PublicAppConfig>("/api/auth/public-config"),
   register: (payload: { email: string; password: string; display_name?: string }) =>
     apiFetch<AuthResponse>("/api/auth/register", { method: "POST", body: JSON.stringify(payload) }),
   login: (payload: { email: string; password: string }) =>
     apiFetch<AuthResponse>("/api/auth/login", { method: "POST", body: JSON.stringify(payload) }),
   me: () => apiFetch<UserProfile>("/api/auth/me"),
+  changePassword: (payload: { current_password: string; new_password: string }) =>
+    apiFetch<{ status: string }>("/api/auth/change-password", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  // Admin Customer Management
+  adminListUsers: () => apiFetch<UserProfile[]>("/api/admin/users"),
+  adminCreateUser: (payload: {
+    email: string;
+    display_name?: string;
+    password?: string;
+    plan: string;
+    duration_days: number;
+    monthly_job_limit: number;
+    role?: "user" | "admin";
+  }) =>
+    apiFetch<AdminUserCreateResponse>("/api/admin/users", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  adminUpdateUser: (
+    userId: string,
+    payload: {
+      display_name?: string;
+      is_active?: boolean;
+      plan?: string;
+      monthly_job_limit?: number;
+      expires_at?: string;
+      clear_expiry?: boolean;
+      extend_days?: number;
+      new_password?: string;
+    }
+  ) =>
+    apiFetch<UserProfile>(`/api/admin/users/${userId}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
+  adminDeleteUser: (userId: string) =>
+    apiFetch<void>(`/api/admin/users/${userId}`, { method: "DELETE" }),
 
   // Analytics
   getMyAnalytics: () => apiFetch<UserAnalyticsResponse>("/api/analytics/me"),

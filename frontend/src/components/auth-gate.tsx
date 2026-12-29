@@ -3,55 +3,42 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { BookOpen, Lock } from "lucide-react";
+import { ArrowLeft, BookOpen, Lock, MessageCircle, QrCode } from "lucide-react";
 import { api } from "@/lib/api";
 import { useApp } from "./providers";
+import { DEFAULT_ZALO_PHONE, formatZaloDisplay, getZaloUrl } from "@/lib/plans";
+import { VietQRModal } from "./vietqr-modal";
 
 export function AuthGate({ redirectTo }: { redirectTo?: string }) {
   const router = useRouter();
-  const { locale, setSession } = useApp();
+  const { locale, setSession, publicConfig } = useApp();
   const isVi = locale === "vi";
+  const zaloPhone = publicConfig?.zalo_phone || DEFAULT_ZALO_PHONE;
 
-  const [mode, setMode] = useState<"login" | "register">("login");
   const [email, setEmail] = useState("");
-  const [displayName, setDisplayName] = useState("");
   const [password, setPassword] = useState("");
-  const [confirmPassword, setConfirmPassword] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [qrOpen, setQrOpen] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
-
-    if (mode === "register") {
-      if (password.length < 6) {
-        setError(isVi ? "Mật khẩu phải có ít nhất 6 ký tự." : "Password must be at least 6 characters.");
-        return;
-      }
-      if (password !== confirmPassword) {
-        setError(isVi ? "Mật khẩu nhập lại không khớp." : "Passwords do not match.");
-        return;
-      }
-    }
-
     setSubmitting(true);
     try {
-      const res =
-        mode === "register"
-          ? await api.register({
-              email: email.trim(),
-              password,
-              display_name: displayName.trim() || undefined,
-            })
-          : await api.login({ email: email.trim(), password });
-
+      const res = await api.login({ email: email.trim(), password });
       setSession(res.access_token, res.user);
       if (redirectTo) {
         router.push(redirectTo);
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : isVi ? "Đăng nhập thất bại." : "Authentication failed.");
+      setError(
+        err instanceof Error
+          ? err.message
+          : isVi
+          ? "Đăng nhập thất bại."
+          : "Authentication failed."
+      );
     } finally {
       setSubmitting(false);
     }
@@ -61,70 +48,24 @@ export function AuthGate({ redirectTo }: { redirectTo?: string }) {
     <div className="mx-auto flex min-h-[72vh] max-w-sm flex-col justify-center py-6">
       <div className="space-y-6">
         <div className="space-y-1.5">
-          <h1 className="text-2xl font-semibold tracking-[-0.025em] text-[var(--text)]">
-            {mode === "login"
-              ? isVi
-                ? "Đăng nhập"
-                : "Sign in"
-              : isVi
-                ? "Tạo tài khoản"
-                : "Create account"}
+          <Link
+            href="/"
+            className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--muted)] hover:text-[var(--text)] transition-colors"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" />
+            {isVi ? "Về trang giới thiệu" : "Back to home"}
+          </Link>
+          <h1 className="text-2xl font-semibold tracking-[-0.025em] text-[var(--text)] pt-1">
+            {isVi ? "Đăng nhập Sub-Pilot" : "Sign in to Sub-Pilot"}
           </h1>
           <p className="text-sm text-[var(--muted)]">
             {isVi
-              ? "Dữ liệu video, kênh và lịch đăng được tách biệt riêng cho từng tài khoản."
-              : "Videos, channels, and schedules stay private to your account."}
+              ? "Hệ thống chỉ mở cho tài khoản đã kích hoạt. Nhập thông tin do Admin cấp để truy cập."
+              : "Access is restricted to activated accounts. Enter the credentials issued by your admin."}
           </p>
         </div>
 
-        {/* Clean underline mode switch */}
-        <div className="flex gap-6 border-b border-[var(--border)]">
-          <button
-            type="button"
-            onClick={() => {
-              setMode("login");
-              setError(null);
-            }}
-            className={`border-b-2 pb-2.5 text-sm font-medium transition-colors duration-150 ${
-              mode === "login"
-                ? "border-[#121212] text-[var(--text)] dark:border-[#F3F3F1]"
-                : "border-transparent text-[var(--muted)] hover:text-[var(--text)]"
-            }`}
-          >
-            {isVi ? "Đăng nhập" : "Sign in"}
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setMode("register");
-              setError(null);
-            }}
-            className={`border-b-2 pb-2.5 text-sm font-medium transition-colors duration-150 ${
-              mode === "register"
-                ? "border-[#121212] text-[var(--text)] dark:border-[#F3F3F1]"
-                : "border-transparent text-[var(--muted)] hover:text-[var(--text)]"
-            }`}
-          >
-            {isVi ? "Đăng ký mới" : "Create account"}
-          </button>
-        </div>
-
         <form onSubmit={handleSubmit} className="space-y-4">
-          {mode === "register" && (
-            <div>
-              <label className="mb-1.5 block text-sm font-medium text-[var(--text)]">
-                {isVi ? "Tên hiển thị" : "Display name"}
-              </label>
-              <input
-                type="text"
-                value={displayName}
-                onChange={(e) => setDisplayName(e.target.value)}
-                placeholder={isVi ? "VD: Gia Bảo" : "e.g. Alex"}
-                className="input-field"
-              />
-            </div>
-          )}
-
           <div>
             <label className="mb-1.5 block text-sm font-medium text-[var(--text)]">
               Email
@@ -148,31 +89,13 @@ export function AuthGate({ redirectTo }: { redirectTo?: string }) {
               type="password"
               required
               minLength={6}
-              autoComplete={mode === "login" ? "current-password" : "new-password"}
+              autoComplete="current-password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="••••••••"
               className="input-field"
             />
           </div>
-
-          {mode === "register" && (
-            <div>
-              <label className="mb-1.5 block text-sm font-medium text-[var(--text)]">
-                {isVi ? "Nhập lại mật khẩu" : "Confirm password"}
-              </label>
-              <input
-                type="password"
-                required
-                minLength={6}
-                autoComplete="new-password"
-                value={confirmPassword}
-                onChange={(e) => setConfirmPassword(e.target.value)}
-                placeholder="••••••••"
-                className="input-field"
-              />
-            </div>
-          )}
 
           {error && (
             <p className="rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/30 dark:text-rose-300">
@@ -185,16 +108,50 @@ export function AuthGate({ redirectTo }: { redirectTo?: string }) {
             {submitting
               ? isVi
                 ? "Đang xử lý..."
-                : "Please wait..."
-              : mode === "login"
-                ? isVi
-                  ? "Đăng nhập"
-                  : "Sign in"
-                : isVi
-                  ? "Tạo tài khoản"
-                  : "Create account"}
+                : "Signing in..."
+              : isVi
+              ? "Đăng nhập"
+              : "Sign in"}
           </button>
         </form>
+
+        {/* Commercial Purchase / Zalo Support Box */}
+        <div className="rounded-lg border border-[var(--border)] bg-[var(--surface)] p-4 space-y-3">
+          <p className="text-xs leading-relaxed text-[var(--muted)]">
+            {isVi ? (
+              <>
+                <strong className="font-semibold text-[var(--text)]">Chưa có tài khoản?</strong>{" "}
+                Mua gói chỉ từ <strong className="text-[var(--text)]">5.000đ/ngày</strong> qua VietQR
+                hoặc liên hệ Zalo để được kích hoạt ngay.
+              </>
+            ) : (
+              <>
+                <strong className="font-semibold text-[var(--text)]">Need an account?</strong>{" "}
+                Plans start at <strong className="text-[var(--text)]">5,000đ/day</strong> via VietQR
+                or contact Zalo for instant activation.
+              </>
+            )}
+          </p>
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() => setQrOpen(true)}
+              className="btn-accent py-1.5 text-xs"
+            >
+              <QrCode className="h-3.5 w-3.5" />
+              VietQR
+            </button>
+            <a
+              href={getZaloUrl(zaloPhone)}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center justify-center gap-1.5 rounded-md bg-[#0068FF] px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#0055D4]"
+            >
+              <MessageCircle className="h-3.5 w-3.5" />
+              {formatZaloDisplay(zaloPhone)}
+            </a>
+          </div>
+        </div>
 
         <div className="border-t border-[var(--border)] pt-4 flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--muted)]">
           <div className="flex items-center gap-2.5">
@@ -215,6 +172,8 @@ export function AuthGate({ redirectTo }: { redirectTo?: string }) {
           </Link>
         </div>
       </div>
+
+      <VietQRModal open={qrOpen} initialPlanId="monthly_30d" onClose={() => setQrOpen(false)} />
     </div>
   );
 }

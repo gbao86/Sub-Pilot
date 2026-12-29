@@ -3,7 +3,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import viMessages from "../../messages/vi.json";
 import enMessages from "../../messages/en.json";
-import type { Locale, UserProfile } from "@/lib/types";
+import type { Locale, PublicAppConfig, UserProfile } from "@/lib/types";
 import { api, getAuthToken, setAuthToken } from "@/lib/api";
 import { ConfirmDialog } from "./confirm-dialog";
 
@@ -34,7 +34,9 @@ interface AppContextValue {
   checkBackendHealth: () => Promise<boolean>;
   user: UserProfile | null;
   authLoading: boolean;
+  publicConfig: PublicAppConfig | null;
   setSession: (token: string, user: UserProfile) => void;
+  refreshUser: () => Promise<void>;
   logout: () => void;
   confirm: (options: ConfirmOptions) => Promise<boolean>;
 }
@@ -47,6 +49,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
   const [backendOnline, setBackendOnline] = useState<boolean | null>(null);
   const [user, setUser] = useState<UserProfile | null>(null);
   const [authLoading, setAuthLoading] = useState<boolean>(true);
+  const [publicConfig, setPublicConfig] = useState<PublicAppConfig | null>(null);
 
   const [confirmState, setConfirmState] = useState<ConfirmOptions | null>(null);
   const confirmResolverRef = useRef<((ok: boolean) => void) | null>(null);
@@ -85,6 +88,16 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
     setAuthLoading(false);
   }, []);
 
+  const refreshUser = useCallback(async () => {
+    if (!getAuthToken()) return;
+    try {
+      const profile = await api.me();
+      setUser(profile);
+    } catch {
+      // ignore transient refresh failure
+    }
+  }, []);
+
   const logout = useCallback(() => {
     setAuthToken(null);
     setUser(null);
@@ -102,6 +115,10 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
     document.documentElement.classList.toggle("dark", resolvedTheme === "dark");
 
     void checkBackendHealth();
+    api
+      .getPublicConfig()
+      .then((cfg) => setPublicConfig(cfg))
+      .catch(() => {});
 
     const token = getAuthToken();
     if (token) {
@@ -150,11 +167,13 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
       checkBackendHealth,
       user,
       authLoading,
+      publicConfig,
       setSession,
+      refreshUser,
       logout,
       confirm,
     }),
-    [locale, theme, backendOnline, checkBackendHealth, user, authLoading, setSession, logout, confirm]
+    [locale, theme, backendOnline, checkBackendHealth, user, authLoading, publicConfig, setSession, refreshUser, logout, confirm]
   );
 
   const isVi = locale === "vi";

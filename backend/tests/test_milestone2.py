@@ -56,6 +56,18 @@ class InMemoryDatabase:
         self.users[uid] = row
         return row
 
+    def update_user(self, user_id: str, updates: dict[str, Any]) -> Optional[dict[str, Any]]:
+        if user_id not in self.users:
+            return None
+        self.users[user_id].update(updates)
+        return self.users[user_id]
+
+    def delete_user(self, user_id: str) -> bool:
+        return self.users.pop(user_id, None) is not None
+
+    def count_user_jobs_since(self, user_id: str, since_iso: str) -> int:
+        return sum(1 for j in self.jobs.values() if j.get("user_id") == user_id)
+
     def claim_legacy_records(self, user_id: str) -> None:
         for store in (self.channels, self.jobs, self.schedules):
             for row in store.values():
@@ -228,6 +240,8 @@ def test_fastapi_milestone2_end_to_end_routes(monkeypatch: pytest.MonkeyPatch) -
     monkeypatch.setattr("backend.core.config.get_settings", lambda: isolated_settings)
     monkeypatch.setattr("backend.core.crypto.get_settings", lambda: isolated_settings)
     monkeypatch.setattr("backend.core.auth.get_settings", lambda: isolated_settings)
+    monkeypatch.setattr("backend.api.routes.auth.get_settings", lambda: isolated_settings)
+    monkeypatch.setattr("backend.api.routes.jobs.get_settings", lambda: isolated_settings)
     app.dependency_overrides[get_db] = lambda: fake_db
     set_job_dispatcher(lambda job_id, stage: dispatched.append((job_id, stage)))
 
@@ -333,15 +347,44 @@ def test_fastapi_milestone2_end_to_end_routes(monkeypatch: pytest.MonkeyPatch) -
         assert reorder_resp.status_code == 200
         assert reorder_resp.json()[0]["name"] == "tikwm"
 
-        # 7. Multi-user strict isolation: User 2 cannot see or touch User 1's data
-        reg2 = client.post(
-            "/api/auth/register",
-            json={"email": "guest@example.com", "password": "password456", "display_name": "Guest"},
-        )
-        assert reg2.status_code == 201
-        assert reg2.json()["user"]["role"] == "user"
-        h2 = {"Authorization": f"Bearer {reg2.json()['access_token']}"}
+        # 7. Commercial SaaS: public registration is locked after admin exists
+        pub_cfg = client.get("/api/auth/public-config")
+        assert pub_cfg.status_code == 200
+        assert pub_cfg.json()["allow_public_registration"] is False
+        assert pub_cfg.json()["zalo_phone"] == "0868092445"
 
+        blocked_reg = client.post(
+            "/api/auth/register",
+            json={"email": "hacker@example.com", "password": "password456", "display_name": "Hacker"},
+        )
+        assert blocked_reg.status_code == 403
+
+        # Admin issues Customer account (User 2) with quota=1 video/month
+        adm_create = client.post(
+            "/api/admin/users",
+            headers=h1,
+            json={
+                "email": "guest@example.com",
+                "display_name": "Guest",
+                "plan": "trial_1d",
+                "duration_days": 1,
+                "monthly_job_limit": 1,
+            },
+        )
+        assert adm_create.status_code == 201
+        u2_id = adm_create.json()["user"]["id"]
+        u2_pw = adm_create.json()["plain_password"]
+        assert len(u2_pw) >= 6
+
+        login2 = client.post("/api/auth/login", json={"email": "guest@example.com", "password": u2_pw})
+        assert login2.status_code == 200
+        assert login2.json()["user"]["role"] == "user"
+        h2 = {"Authorization": f"Bearer {login2.json()['access_token']}"}
+
+        # Non-admin blocked from /api/admin/users
+        assert client.get("/api/admin/users", headers=h2).status_code == 403
+
+        # Strict isolation: User 2 cannot see or touch User 1's data
         assert client.get("/api/jobs", headers=h2).json() == []
         assert client.get("/api/channels", headers=h2).json() == []
         assert client.get("/api/schedule", headers=h2).json() == []
@@ -353,6 +396,51 @@ def test_fastapi_milestone2_end_to_end_routes(monkeypatch: pytest.MonkeyPatch) -
             json={"items": [{"id": "p1", "priority": 1}]},
         ).status_code == 403
 
+        # Monthly quota enforcement: User 2 can create 1 job; 2nd is rejected with 403
+        u2_job1 = client.post(
+            "/api/jobs",
+            headers=h2,
+            json={"source_url": "https://v.douyin.com/guest1/"},
+        )
+        assert u2_job1.status_code == 201
+        u2_job2 = client.post(
+            "/api/jobs",
+            headers=h2,
+            json={"source_url": "https://v.douyin.com/guest2/"},
+        )
+        assert u2_job2.status_code == 403
+
+        # User 2 changes own password
+        assert (
+            client.post(
+                "/api/auth/change-password",
+                headers=h2,
+                json={"current_password": u2_pw, "new_password": "newpassword123"},
+            ).status_code
+            == 200
+        )
+
+        # Lock account -> login & API immediately return 403
+        assert client.patch(f"/api/admin/users/{u2_id}", headers=h1, json={"is_active": False}).status_code == 200
+        assert client.get("/api/jobs", headers=h2).status_code == 403
+        assert (
+            client.post("/api/auth/login", json={"email": "guest@example.com", "password": "newpassword123"}).status_code
+            == 403
+        )
+
+        # Extend +30 days automatically re-enables account; expired date blocks access
+        assert (
+            client.patch(
+                f"/api/admin/users/{u2_id}",
+                headers=h1,
+                json={"expires_at": "2020-01-01T00:00:00+00:00", "is_active": True},
+            ).status_code
+            == 200
+        )
+        assert client.get("/api/jobs", headers=h2).status_code == 403
+        assert client.patch(f"/api/admin/users/{u2_id}", headers=h1, json={"extend_days": 30}).status_code == 200
+        assert client.get("/api/jobs", headers=h2).status_code == 200
+
         # 8. Analytics: user sees only own stats & gets 403 on admin analytics; admin gets system-wide stats
         me_u1 = client.get("/api/analytics/me", headers=h1)
         assert me_u1.status_code == 200
@@ -361,14 +449,14 @@ def test_fastapi_milestone2_end_to_end_routes(monkeypatch: pytest.MonkeyPatch) -
 
         me_u2 = client.get("/api/analytics/me", headers=h2)
         assert me_u2.status_code == 200
-        assert me_u2.json()["summary"]["total_jobs"] == 0
+        assert me_u2.json()["summary"]["total_jobs"] == 1
         assert me_u2.json()["summary"]["total_channels"] == 0
 
         assert client.get("/api/analytics/admin", headers=h2).status_code == 403
         admin_stats = client.get("/api/analytics/admin", headers=h1)
         assert admin_stats.status_code == 200
         assert admin_stats.json()["overview"]["total_users"] == 2
-        assert admin_stats.json()["overview"]["total_jobs"] == 1
+        assert admin_stats.json()["overview"]["total_jobs"] == 2
 
         # 9. Edge-TTS voices catalog & live audio preview endpoint
         voices_resp = client.get("/api/tts/voices?lang=vi")
