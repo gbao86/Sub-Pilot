@@ -211,6 +211,108 @@ def test_subtitle_preserves_manual_line_breaks(tmp_path: Path) -> None:
     assert len(parts) >= 3
 
 
+def test_transform_segments_for_video_edits() -> None:
+    from backend.services.processor.subtitle import transform_segments_for_video_edits
+
+    segs = [
+        {"id": 1, "start": 0.0, "end": 1.5, "text": "Bị cắt đầu"},
+        {"id": 2, "start": 1.0, "end": 4.0, "text": "Bị cắt một phần"},
+        {"id": 3, "start": 4.5, "end": 6.5, "text": "Giữa video"},
+        {"id": 4, "start": 8.0, "end": 10.0, "text": "Bị cắt cuối"},
+    ]
+    out = transform_segments_for_video_edits(
+        segs,
+        {"trim_start": 2.0, "trim_end": 7.0, "speed": 2.0},
+    )
+    assert len(out) == 2
+    assert out[0]["text"] == "Bị cắt một phần"
+    assert out[0]["start"] == 0.0
+    assert out[0]["end"] == 1.0  # (4.0 - 2.0) / 2.0
+    assert out[1]["text"] == "Giữa video"
+    assert out[1]["start"] == 1.25  # (4.5 - 2.0) / 2.0
+    assert out[1]["end"] == 2.25  # (6.5 - 2.0) / 2.0
+
+
+def test_ass_custom_colors_uppercase_and_text_overlays(tmp_path: Path) -> None:
+    ass_path = generate_ass_subtitles(
+        segments=[{"id": 1, "start": 0.5, "end": 2.5, "text": "xin chào"}],
+        output_ass_path=tmp_path / "styled_overlays.ass",
+        hardsub_mode="clean",
+        target_language="vi",
+        style_overrides={
+            "text_color": "#FFD400",
+            "outline_color": "#112233",
+            "outline_width": 4.5,
+            "italic": True,
+            "uppercase": True,
+            "text_overlays": [
+                {
+                    "id": "ov1",
+                    "text": "Review Phim Hay\nTập 1",
+                    "pos_x_pct": 50,
+                    "pos_y_pct": 10,
+                    "font_size": 42,
+                    "color": "#FFFFFF",
+                    "bg_color": "#D94A27",
+                    "bg_opacity": 85,
+                    "bold": True,
+                    "start": 0,
+                    "end": 5,
+                }
+            ],
+        },
+        play_res_x=1080,
+        play_res_y=1920,
+    )
+    content = ass_path.read_text(encoding="utf-8")
+    assert "XIN CHÀO" in content
+    assert "&H0000D4FF" in content  # ASS BGR for #FFD400
+    assert "&H00332211" in content  # ASS BGR for #112233
+    assert "Style: Overlay_0," in content
+    assert "Dialogue: 1," in content
+    assert r"{\an5\pos(540,192)}Review Phim Hay\NTập 1" in content
+
+
+def test_ffmpeg_render_command_with_capcut_video_edits(tmp_path: Path) -> None:
+    inp = tmp_path / "in.mp4"
+    ass = tmp_path / "sub.ass"
+    out = tmp_path / "final.mp4"
+
+    cmd = build_ffmpeg_render_command(
+        input_video=inp,
+        ass_path=ass,
+        output_video=out,
+        hardsub_mode="box_overlay",
+        probe=VideoProbeInfo(width=1920, height=1080, fps=30.0, audio_codec="aac"),
+        video_edits={
+            "trim_start": 1.5,
+            "trim_end": 12.0,
+            "speed": 1.25,
+            "flip_h": True,
+            "rotate": 90,
+            "zoom": 1.15,
+            "brightness": 0.08,
+            "contrast": 1.12,
+            "saturation": 1.2,
+            "output_aspect": "9:16",
+            "aspect_fit": "blur_bg",
+            "video_volume": 80,
+        },
+    )
+    assert "-filter_complex" in cmd
+    fc = cmd[cmd.index("-filter_complex") + 1]
+    assert "trim=start=1.500:end=12.000" in fc
+    assert "setpts=(PTS-STARTPTS)/1.2500" in fc
+    assert "atrim=start=1.500:end=12.000" in fc
+    assert "atempo=1.2500" in fc
+    assert "hflip" in fc
+    assert "transpose=1" in fc
+    assert "eq=brightness=0.080:contrast=1.120:saturation=1.200" in fc
+    assert "boxblur=24:4" in fc
+    assert "volume=0.80" in fc
+    assert "-c:a" in cmd and cmd[cmd.index("-c:a") + 1] == "aac"
+
+
 def test_ffmpeg_render_command_flags_and_modes(tmp_path: Path) -> None:
     inp = tmp_path / "in.mp4"
     ass = tmp_path / "sub.ass"

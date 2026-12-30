@@ -234,6 +234,70 @@ def wrap_subtitle_text(
     return r"\N".join([" ".join(words[:best_split]), " ".join(words[best_split:])])
 
 
+def _parse_hex_color(
+    hex_str: Optional[str],
+    default: tuple[int, int, int] = (255, 255, 255),
+) -> tuple[int, int, int]:
+    """Parse '#RRGGBB' or '#RGB' hex color string safely into (r, g, b)."""
+    if not hex_str or not isinstance(hex_str, str):
+        return default
+    raw = hex_str.strip().lstrip("#")
+    if len(raw) == 3 and re.fullmatch(r"[0-9a-fA-F]{3}", raw):
+        return (int(raw[0] * 2, 16), int(raw[1] * 2, 16), int(raw[2] * 2, 16))
+    if len(raw) == 6 and re.fullmatch(r"[0-9a-fA-F]{6}", raw):
+        return (int(raw[0:2], 16), int(raw[2:4], 16), int(raw[4:6], 16))
+    return default
+
+
+def transform_segments_for_video_edits(
+    segments: list[dict[str, Any]],
+    video_edits: Optional[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """Map subtitle/overlay timestamps onto the trimmed and speed-adjusted output timeline."""
+    if not segments:
+        return []
+    edits = video_edits if isinstance(video_edits, dict) else {}
+    trim_start = max(0.0, float(edits.get("trim_start") or 0.0))
+    raw_trim_end = edits.get("trim_end")
+    trim_end: Optional[float] = None
+    if raw_trim_end is not None:
+        try:
+            te_val = float(raw_trim_end)
+            if te_val > trim_start:
+                trim_end = te_val
+        except (TypeError, ValueError):
+            trim_end = None
+    try:
+        speed = max(0.5, min(2.0, float(edits.get("speed") or 1.0)))
+    except (TypeError, ValueError):
+        speed = 1.0
+
+    transformed: list[dict[str, Any]] = []
+    for seg in segments:
+        try:
+            start = max(0.0, float(seg.get("start") or 0.0))
+            end = float(seg.get("end") or (start + 1.0))
+        except (TypeError, ValueError):
+            continue
+        if end <= trim_start:
+            continue
+        if trim_end is not None and start >= trim_end:
+            continue
+        clamped_start = max(start, trim_start)
+        clamped_end = min(end, trim_end) if trim_end is not None else end
+        if clamped_end <= clamped_start:
+            continue
+        new_start = (clamped_start - trim_start) / speed
+        new_end = (clamped_end - trim_start) / speed
+        if new_end < new_start + 0.15:
+            new_end = new_start + 0.15
+        item = dict(seg)
+        item["start"] = round(new_start, 3)
+        item["end"] = round(new_end, 3)
+        transformed.append(item)
+    return transformed
+
+
 def generate_ass_subtitles(
     segments: list[dict[str, Any]],
     output_ass_path: Path,
@@ -243,16 +307,17 @@ def generate_ass_subtitles(
     style_overrides: Optional[dict[str, Any]] = None,
     play_res_x: int = 1080,
     play_res_y: int = 1920,
+    video_duration_sec: Optional[float] = None,
 ) -> Path:
-    """Generate a 1080x1920 Safe-Zone .ass subtitle file from translated segments.
+    """Generate a Safe-Zone .ass subtitle file from translated segments and optional text overlays.
 
     Safe Zone defaults:
       - PlayResX=1080, PlayResY=1920
       - Alignment=2 (bottom-center), MarginV=320, MarginL=80, MarginR=80
     Hardsub modes:
-      - box_overlay: BorderStyle=3 with 60% opacity black background box
+      - box_overlay: BorderStyle=3 with configurable opacity & color background box
       - blur: BorderStyle=1 crisp outline (paired with FFmpeg boxblur band in editor.py)
-      - clean: BorderStyle=1 thick 3px black outline + drop shadow
+      - clean: BorderStyle=1 configurable outline + drop shadow
     """
     output_ass_path = Path(output_ass_path)
     output_ass_path.parent.mkdir(parents=True, exist_ok=True)
@@ -264,6 +329,12 @@ def generate_ass_subtitles(
     font_name = str(preset.get("font_name", "Be Vietnam Pro"))
     font_size = int(preset.get("font_size", 58))
     bold = bool(preset.get("bold", True))
+    italic = bool(preset.get("italic", False))
+    uppercase = bool(preset.get("uppercase", False))
+    text_rgb = _parse_hex_color(preset.get("text_color"), (255, 255, 255))
+    outline_rgb = _parse_hex_color(preset.get("outline_color"), (0, 0, 0))
+    box_rgb = _parse_hex_color(preset.get("box_color"), (0, 0, 0))
+    raw_outline_w = preset.get("outline_width")
     margin_v = int(preset.get("margin_v", 320))
     margin_l = int(preset.get("margin_l", 80))
     margin_r = int(preset.get("margin_r", 80))
@@ -307,8 +378,9 @@ def generate_ass_subtitles(
         fontname=font_name,
         fontsize=ass_font_size,
         bold=bold,
-        primarycolor=pysubs2.Color(255, 255, 255, 0),  # Opaque white
-        secondarycolor=pysubs2.Color(255, 255, 255, 0),
+        italic=italic,
+        primarycolor=pysubs2.Color(text_rgb[0], text_rgb[1], text_rgb[2], 0),
+        secondarycolor=pysubs2.Color(text_rgb[0], text_rgb[1], text_rgb[2], 0),
         alignment=pysubs2.Alignment(alignment),
         marginv=margin_v,
         marginl=margin_l,
@@ -321,23 +393,25 @@ def generate_ass_subtitles(
         ass_alpha = round((100 - clamped_opacity) / 100 * 255)
         padding_px = float(box_padding) if box_padding is not None else 8.0
         style.borderstyle = 3
-        style.outlinecolor = pysubs2.Color(0, 0, 0, ass_alpha)
-        style.backcolor = pysubs2.Color(0, 0, 0, ass_alpha)
+        style.outlinecolor = pysubs2.Color(box_rgb[0], box_rgb[1], box_rgb[2], ass_alpha)
+        style.backcolor = pysubs2.Color(box_rgb[0], box_rgb[1], box_rgb[2], ass_alpha)
         style.outline = max(2.0, min(24.0, padding_px))
         style.shadow = 0.0
     elif hardsub_mode == "blur":
         # Crisp outline over FFmpeg-blurred lower band
+        blur_ow = 2.5 if raw_outline_w is None else max(0.0, min(10.0, float(raw_outline_w)))
         style.borderstyle = 1
-        style.outlinecolor = pysubs2.Color(0, 0, 0, 0)
+        style.outlinecolor = pysubs2.Color(outline_rgb[0], outline_rgb[1], outline_rgb[2], 0)
         style.backcolor = pysubs2.Color(0, 0, 0, 128)
-        style.outline = 2.5
+        style.outline = blur_ow
         style.shadow = 1.5
     else:  # clean
-        # BorderStyle=1 thick 3px black outline + drop shadow
+        # BorderStyle=1 configurable outline + drop shadow
+        clean_ow = 3.0 if raw_outline_w is None else max(0.0, min(10.0, float(raw_outline_w)))
         style.borderstyle = 1
-        style.outlinecolor = pysubs2.Color(0, 0, 0, 0)
+        style.outlinecolor = pysubs2.Color(outline_rgb[0], outline_rgb[1], outline_rgb[2], 0)
         style.backcolor = pysubs2.Color(0, 0, 0, 128)
-        style.outline = 3.0
+        style.outline = clean_ow
         style.shadow = 2.0
 
     subs.styles["Default"] = style
@@ -352,11 +426,14 @@ def generate_ass_subtitles(
         text = str(seg.get("text") or "").strip()
         if not text:
             continue
+        if uppercase:
+            text = text.upper()
         start_ms = max(0, round(float(seg["start"]) * 1000))
         end_ms = max(start_ms + 100, round(float(seg["end"]) * 1000))
         wrapped = wrap_subtitle_text(text, target_language=target_language, max_chars=max_chars)
         subs.events.append(
             pysubs2.SSAEvent(
+                layer=0,
                 start=start_ms,
                 end=end_ms,
                 text=f"{pos_tag}{wrapped}",
@@ -364,9 +441,73 @@ def generate_ass_subtitles(
             )
         )
 
+    # Render optional CapCut-style pinned text overlays (titles, watermarks, CTAs)
+    text_overlays = preset.get("text_overlays")
+    if isinstance(text_overlays, list):
+        for idx, ov in enumerate(text_overlays):
+            if not isinstance(ov, dict):
+                continue
+            raw_ov_text = str(ov.get("text") or "").replace("\r\n", "\n").replace("\r", "\n").strip()
+            if not raw_ov_text:
+                continue
+            ov_lines = [re.sub(r"[ \t]+", " ", ln).strip() for ln in raw_ov_text.split("\n")]
+            ov_text = r"\N".join(ov_lines)
+
+            ov_font_size = max(12, round(max(14, int(ov.get("font_size") or 40)) * scale_ratio))
+            ov_rgb = _parse_hex_color(ov.get("color"), (255, 255, 255))
+            ov_bg_rgb = _parse_hex_color(ov.get("bg_color"), (0, 0, 0))
+            ov_bg_opacity = max(0, min(100, int(ov.get("bg_opacity") or 0)))
+            ov_bold = bool(ov.get("bold", True))
+            ov_style_name = f"Overlay_{idx}"
+
+            ov_style = pysubs2.SSAStyle(
+                fontname=font_name,
+                fontsize=ov_font_size,
+                bold=ov_bold,
+                primarycolor=pysubs2.Color(ov_rgb[0], ov_rgb[1], ov_rgb[2], 0),
+                secondarycolor=pysubs2.Color(ov_rgb[0], ov_rgb[1], ov_rgb[2], 0),
+                alignment=pysubs2.Alignment(5),
+                marginv=20,
+                marginl=20,
+                marginr=20,
+            )
+            if ov_bg_opacity > 0:
+                ov_alpha = round((100 - ov_bg_opacity) / 100 * 255)
+                ov_style.borderstyle = 3
+                ov_style.outlinecolor = pysubs2.Color(ov_bg_rgb[0], ov_bg_rgb[1], ov_bg_rgb[2], ov_alpha)
+                ov_style.backcolor = pysubs2.Color(ov_bg_rgb[0], ov_bg_rgb[1], ov_bg_rgb[2], ov_alpha)
+                ov_style.outline = 8.0
+                ov_style.shadow = 0.0
+            else:
+                ov_style.borderstyle = 1
+                ov_style.outlinecolor = pysubs2.Color(0, 0, 0, 0)
+                ov_style.backcolor = pysubs2.Color(0, 0, 0, 128)
+                ov_style.outline = 3.0
+                ov_style.shadow = 1.5
+            subs.styles[ov_style_name] = ov_style
+
+            ox = round(max(0.0, min(100.0, float(ov.get("pos_x_pct") if ov.get("pos_x_pct") is not None else 50.0))) / 100.0 * play_res_x)
+            oy = round(max(0.0, min(100.0, float(ov.get("pos_y_pct") if ov.get("pos_y_pct") is not None else 12.0))) / 100.0 * play_res_y)
+            ov_start = max(0.0, float(ov.get("start") or 0.0))
+            raw_ov_end = ov.get("end")
+            if raw_ov_end is None or float(raw_ov_end or 0.0) <= 0.0:
+                ov_end = max(video_duration_sec or 3600.0, ov_start + 1.0)
+            else:
+                ov_end = max(ov_start + 0.15, float(raw_ov_end))
+
+            subs.events.append(
+                pysubs2.SSAEvent(
+                    layer=1,
+                    start=round(ov_start * 1000),
+                    end=round(ov_end * 1000),
+                    text=f"{{\\an5\\pos({ox},{oy})}}{ov_text}",
+                    style=ov_style_name,
+                )
+            )
+
     subs.save(str(output_ass_path), encoding="utf-8")
     logger.info(
-        "Generated ASS subtitle (%d cues, mode=%s, lang=%s): %s",
+        "Generated ASS subtitle (%d events, mode=%s, lang=%s): %s",
         len(subs.events),
         hardsub_mode,
         target_language,

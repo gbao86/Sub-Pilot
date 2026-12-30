@@ -14,11 +14,18 @@ from backend.core.database import Database, get_db
 from backend.core.storage import R2Storage
 from backend.services.downloaders.manager import DownloaderManager
 from backend.services.processor.audio import extract_audio
-from backend.services.processor.editor import HardsubMode, probe_video, render_final_video
+from backend.services.processor.editor import (
+    HardsubMode,
+    compute_output_dimensions,
+    has_active_video_edits,
+    probe_video,
+    render_final_video,
+)
 from backend.services.processor.subtitle import (
     compute_ass_play_res,
     generate_ass_subtitles,
     load_style_preset,
+    transform_segments_for_video_edits,
 )
 from backend.services.processor.transcriber import GroqTranscriber
 from backend.services.processor.translator import TargetLanguage, TranslatorManager
@@ -392,34 +399,71 @@ def _stage_render_final(
         final_path = work_dir / "final.mp4"
         segments = job.get("vi_segments_json") or []
 
-        if segments:
-            merged_style = dict(style_preset or {})
-            if isinstance(job.get("subtitle_style"), dict):
-                merged_style.update(job["subtitle_style"])
+        merged_style = dict(style_preset or {})
+        if isinstance(job.get("subtitle_style"), dict):
+            merged_style.update(job["subtitle_style"])
 
-            # Match ASS PlayRes to actual video aspect ratio (16:9, 2.35:1, 9:16, etc.)
-            play_res_x, play_res_y = 1080, 1920
+        video_edits = (
+            merged_style.get("video_edits")
+            if isinstance(merged_style.get("video_edits"), dict)
+            else None
+        )
+        raw_overlays = (
+            merged_style.get("text_overlays")
+            if isinstance(merged_style.get("text_overlays"), list)
+            else []
+        )
+        active_edits = has_active_video_edits(video_edits)
+
+        if segments or raw_overlays or active_edits:
+            raw_w, raw_h = 1080, 1920
             try:
                 info = probe_video(raw_path)
-                play_res_x, play_res_y = compute_ass_play_res(info.width, info.height)
+                raw_w, raw_h = info.width, info.height
             except Exception:
                 pass
 
-            ass_path = generate_ass_subtitles(
-                segments=segments,
-                output_ass_path=work_dir / "sub.ass",
-                hardsub_mode=hardsub_mode,
-                target_language=target_language,
-                style_overrides=merged_style or None,
-                play_res_x=play_res_x,
-                play_res_y=play_res_y,
-            )
-            # Optional free Edge-TTS AI Voiceover / Movie Narration
+            out_w, out_h = compute_output_dimensions(raw_w, raw_h, video_edits)
+            play_res_x, play_res_y = compute_ass_play_res(out_w, out_h)
+
+            render_segments = transform_segments_for_video_edits(segments, video_edits) if segments else []
+
+            # Transform timed overlays onto trimmed/speed-adjusted timeline; keep "full video" overlays (end<=0)
+            render_overlays: list[dict[str, Any]] = []
+            for ov in raw_overlays:
+                if not isinstance(ov, dict) or not str(ov.get("text") or "").strip():
+                    continue
+                ov_end = float(ov.get("end") or 0.0)
+                if ov_end <= 0.0:
+                    ov_copy = dict(ov)
+                    ov_copy["start"] = 0.0
+                    ov_copy["end"] = 0.0
+                    render_overlays.append(ov_copy)
+                else:
+                    mapped = transform_segments_for_video_edits([ov], video_edits)
+                    if mapped:
+                        render_overlays.append(mapped[0])
+
+            ass_path: Optional[Path] = None
+            if render_segments or render_overlays:
+                ass_style_overrides = dict(merged_style)
+                ass_style_overrides["text_overlays"] = render_overlays
+                ass_path = generate_ass_subtitles(
+                    segments=render_segments,
+                    output_ass_path=work_dir / "sub.ass",
+                    hardsub_mode=hardsub_mode,
+                    target_language=target_language,
+                    style_overrides=ass_style_overrides,
+                    play_res_x=play_res_x,
+                    play_res_y=play_res_y,
+                )
+
+            # Optional free Edge-TTS AI Voiceover / Movie Narration (aligned to trimmed/speed-adjusted cues)
             vo_path: Optional[Path] = None
             orig_audio_vol = 0.18
             vo_vol = 1.0
             voiceover_cfg = merged_style.get("voiceover")
-            if isinstance(voiceover_cfg, dict) and voiceover_cfg.get("enabled"):
+            if render_segments and isinstance(voiceover_cfg, dict) and voiceover_cfg.get("enabled"):
                 from backend.services.processor.tts import (
                     default_voice_for_language,
                     synthesize_segments_voiceover,
@@ -431,7 +475,7 @@ def _stage_render_final(
                 orig_audio_vol = max(0.0, min(1.0, float(voiceover_cfg.get("original_volume", 18)) / 100.0))
                 vo_vol = max(0.2, min(2.0, float(voiceover_cfg.get("voice_volume", 100)) / 100.0))
                 vo_path = synthesize_segments_voiceover(
-                    segments=segments,
+                    segments=render_segments,
                     output_wav_path=work_dir / "voiceover.wav",
                     voice=vo_voice,
                     target_language=target_language,
@@ -450,6 +494,7 @@ def _stage_render_final(
                 voiceover_path=vo_path,
                 original_audio_volume=orig_audio_vol,
                 voiceover_volume=vo_vol,
+                video_edits=video_edits,
             )
         else:
             shutil.copy2(raw_path, final_path)

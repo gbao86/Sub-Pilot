@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Minus, Plus, Scissors, Trash2 } from "lucide-react";
-import type { SubtitleSegment } from "@/lib/types";
+import type { SubtitleSegment, TextOverlayItem } from "@/lib/types";
 
 interface SubtitleTimelineProps {
   segments: SubtitleSegment[];
@@ -16,10 +16,17 @@ interface SubtitleTimelineProps {
   onAddAtPlayhead: () => void;
   onSplitActive: () => void;
   onDeleteActive: () => void;
+  trimStart?: number;
+  trimEnd?: number | null;
+  onUpdateTrim?: (start: number, end: number | null) => void;
+  textOverlays?: TextOverlayItem[];
+  activeOverlayId?: string | null;
+  onSelectOverlay?: (id: string | null) => void;
 }
 
 type DragState =
   | { kind: "scrub" }
+  | { kind: "trim-video-left" | "trim-video-right" }
   | {
       kind: "move" | "trim-left" | "trim-right";
       idx: number;
@@ -52,6 +59,12 @@ export function SubtitleTimeline({
   onAddAtPlayhead,
   onSplitActive,
   onDeleteActive,
+  trimStart = 0,
+  trimEnd = null,
+  onUpdateTrim,
+  textOverlays = [],
+  activeOverlayId = null,
+  onSelectOverlay,
 }: SubtitleTimelineProps) {
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const trackRef = useRef<HTMLDivElement | null>(null);
@@ -118,6 +131,26 @@ export function SubtitleTimeline({
         return;
       }
 
+      if (state.kind === "trim-video-left" || state.kind === "trim-video-right") {
+        if (!onUpdateTrim) return;
+        const videoLen = Math.max(1, duration || totalDuration);
+        if (state.kind === "trim-video-left") {
+          const effEnd = trimEnd !== null && trimEnd > 0 ? trimEnd : videoLen;
+          const nextStart = Math.max(0, Math.min(effEnd - 0.5, timeFromClientX(e.clientX)));
+          const rounded = Number(nextStart.toFixed(2));
+          onUpdateTrim(rounded, trimEnd);
+          onSeek(rounded);
+        } else {
+          const nextEnd = Math.max(trimStart + 0.5, Math.min(videoLen, timeFromClientX(e.clientX)));
+          const rounded = Number(nextEnd.toFixed(2));
+          onUpdateTrim(trimStart, rounded >= videoLen - 0.05 ? null : rounded);
+          onSeek(rounded);
+        }
+        return;
+      }
+
+      if (!("originX" in state)) return;
+
       const dxSec = (e.clientX - state.originX) / pxPerSec;
       const minDur = 0.2;
 
@@ -163,7 +196,25 @@ export function SubtitleTimeline({
       window.removeEventListener("pointerup", handleUp);
       window.removeEventListener("pointercancel", handleUp);
     };
-  }, [pxPerSec, totalDuration, onSeek, onUpdateCueTime]);
+  }, [pxPerSec, totalDuration, duration, trimStart, trimEnd, onSeek, onUpdateCueTime, onUpdateTrim]);
+
+  const videoLen = Math.max(duration || 0, lastSegEnd, 1);
+  const effTrimStart = Math.max(0, Math.min(trimStart, videoLen));
+  const effTrimEnd =
+    trimEnd !== null && trimEnd > effTrimStart ? Math.min(trimEnd, videoLen) : videoLen;
+  const hasVideoTrim =
+    effTrimStart > 0.01 || (trimEnd !== null && trimEnd > 0 && trimEnd < videoLen - 0.05);
+  const showOverlayLane = textOverlays.length > 0;
+  const trackHeight = 24 + (onUpdateTrim ? 26 : 0) + 52 + (showOverlayLane ? 24 : 0);
+
+  const startTrimVideoDrag = (
+    kind: "trim-video-left" | "trim-video-right",
+    e: React.PointerEvent<HTMLDivElement>
+  ) => {
+    e.preventDefault();
+    e.stopPropagation();
+    dragRef.current = { kind };
+  };
 
   const startScrub = (e: React.PointerEvent<HTMLDivElement>) => {
     e.preventDefault();
@@ -271,7 +322,7 @@ export function SubtitleTimeline({
         <div
           ref={trackRef}
           className="relative"
-          style={{ width: `${trackWidth}px`, height: "76px" }}
+          style={{ width: `${trackWidth}px`, height: `${trackHeight}px` }}
         >
           {/* Interactive Time Ruler */}
           <div
@@ -293,10 +344,75 @@ export function SubtitleTimeline({
             ))}
           </div>
 
+          {/* Video Trim Track */}
+          {onUpdateTrim && (
+            <div
+              onPointerDown={startScrub}
+              className="absolute inset-x-0 top-6 h-[26px] border-b border-zinc-200/70 bg-zinc-200/40 dark:border-zinc-800 dark:bg-zinc-950/60"
+            >
+              {/* Active kept video span */}
+              <div
+                style={{
+                  left: `${effTrimStart * pxPerSec}px`,
+                  width: `${Math.max(12, (effTrimEnd - effTrimStart) * pxPerSec)}px`,
+                }}
+                className={`absolute top-1 bottom-1 rounded border ${
+                  hasVideoTrim
+                    ? "border-amber-500/80 bg-amber-500/20 dark:border-amber-400/70 dark:bg-amber-500/20"
+                    : "border-zinc-400/50 bg-zinc-300/35 dark:border-zinc-700 dark:bg-zinc-800/70"
+                }`}
+              >
+                <div className="truncate px-2.5 text-[9px] font-medium leading-[16px] text-zinc-700 dark:text-zinc-300">
+                  {hasVideoTrim
+                    ? `${isVi ? "Video giữ lại" : "Kept video"}: ${fmtClock(effTrimStart, true)} → ${fmtClock(effTrimEnd, true)}`
+                    : isVi
+                    ? "Track video (kéo 2 mép để cắt đầu/cuối)"
+                    : "Video track (drag edges to trim)"}
+                </div>
+
+                {/* Left video trim handle */}
+                <div
+                  onPointerDown={(e) => startTrimVideoDrag("trim-video-left", e)}
+                  title={isVi ? "Kéo để cắt phần đầu video" : "Drag to trim video start"}
+                  className="absolute inset-y-0 left-0 z-20 flex w-2.5 cursor-ew-resize items-center justify-center rounded-l bg-amber-500/90 hover:bg-amber-500"
+                >
+                  <span className="h-2.5 w-0.5 rounded-full bg-white" />
+                </div>
+
+                {/* Right video trim handle */}
+                <div
+                  onPointerDown={(e) => startTrimVideoDrag("trim-video-right", e)}
+                  title={isVi ? "Kéo để cắt phần cuối video" : "Drag to trim video end"}
+                  className="absolute inset-y-0 right-0 z-20 flex w-2.5 cursor-ew-resize items-center justify-center rounded-r bg-amber-500/90 hover:bg-amber-500"
+                >
+                  <span className="h-2.5 w-0.5 rounded-full bg-white" />
+                </div>
+              </div>
+
+              {/* Dimmed cut overlays */}
+              {effTrimStart > 0.01 && (
+                <div
+                  className="pointer-events-none absolute top-0 bottom-0 left-0 bg-black/25 dark:bg-black/50"
+                  style={{ width: `${effTrimStart * pxPerSec}px` }}
+                />
+              )}
+              {trimEnd !== null && trimEnd > 0 && effTrimEnd < videoLen && (
+                <div
+                  className="pointer-events-none absolute top-0 bottom-0 bg-black/25 dark:bg-black/50"
+                  style={{
+                    left: `${effTrimEnd * pxPerSec}px`,
+                    width: `${Math.max(0, (videoLen - effTrimEnd) * pxPerSec)}px`,
+                  }}
+                />
+              )}
+            </div>
+          )}
+
           {/* Subtitle Clips Lane */}
           <div
             onPointerDown={startScrub}
-            className="absolute inset-x-0 top-6 bottom-0 bg-zinc-50/40 dark:bg-[#0B0C0E]/60"
+            style={{ top: `${onUpdateTrim ? 50 : 24}px`, height: "52px" }}
+            className="absolute inset-x-0 bg-zinc-50/40 dark:bg-[#0B0C0E]/60"
           >
             {segments.map((seg, idx) => {
               const left = seg.start * pxPerSec;
@@ -304,6 +420,8 @@ export function SubtitleTimeline({
               const isActive = idx === activeCueIndex;
               const isDraggingThis = idx === draggingIdx;
               const dur = Math.max(0, seg.end - seg.start);
+              const outsideTrim =
+                hasVideoTrim && (seg.end <= effTrimStart || seg.start >= effTrimEnd);
 
               return (
                 <div
@@ -318,6 +436,8 @@ export function SubtitleTimeline({
                   title={`#${seg.id} · ${fmtClock(seg.start, true)} → ${fmtClock(seg.end, true)} (${dur.toFixed(1)}s) — ${seg.text.replace(/\s*\r?\n\s*/g, " / ")}`}
                   className={`group absolute top-2 bottom-2 flex items-center overflow-hidden rounded border text-left transition-shadow ${
                     isDraggingThis ? "z-20 cursor-grabbing shadow-md" : "z-10 cursor-grab"
+                  } ${
+                    outsideTrim ? "opacity-45 border-dashed" : ""
                   } ${
                     isActive
                       ? "border-[#D94A27] bg-[#D94A27]/15 text-zinc-900 ring-1 ring-[#D94A27]/40 dark:border-[#F06441] dark:bg-[#F06441]/20 dark:text-zinc-50"
@@ -360,6 +480,42 @@ export function SubtitleTimeline({
               );
             })}
           </div>
+
+          {/* Text Overlays Track */}
+          {showOverlayLane && (
+            <div
+              onPointerDown={startScrub}
+              style={{ top: `${onUpdateTrim ? 102 : 76}px`, height: "24px" }}
+              className="absolute inset-x-0 border-t border-zinc-200/70 bg-indigo-50/30 dark:border-zinc-800 dark:bg-indigo-950/15"
+            >
+              {textOverlays.map((ov) => {
+                const start = Math.max(0, ov.start || 0);
+                const end = ov.end && ov.end > start ? ov.end : videoLen;
+                const left = start * pxPerSec;
+                const width = Math.max(24, (end - start) * pxPerSec);
+                const selected = ov.id === activeOverlayId;
+                return (
+                  <button
+                    key={ov.id}
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onSelectOverlay?.(ov.id);
+                    }}
+                    style={{ left: `${left}px`, width: `${width}px` }}
+                    title={ov.text}
+                    className={`absolute top-1 bottom-1 truncate rounded border px-1.5 text-left text-[9px] font-medium transition ${
+                      selected
+                        ? "border-indigo-500 bg-indigo-500/25 text-indigo-900 dark:text-indigo-100"
+                        : "border-indigo-300/80 bg-indigo-100/70 text-indigo-800 hover:bg-indigo-200/70 dark:border-indigo-800 dark:bg-indigo-900/40 dark:text-indigo-200"
+                    }`}
+                  >
+                    T · {ov.text.replace(/\s*\r?\n\s*/g, " ")}
+                  </button>
+                );
+              })}
+            </div>
+          )}
 
           {/* Playhead Needle */}
           <div

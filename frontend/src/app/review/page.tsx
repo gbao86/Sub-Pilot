@@ -6,16 +6,22 @@ import {
   AlignCenterHorizontal,
   Check,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   Clapperboard,
   Download,
   Eye,
   EyeOff,
+  Film,
   Loader2,
   Minus,
   Monitor,
   Move,
+  Pause,
   Play,
   Plus,
+  Redo2,
+  Replace,
   RotateCcw,
   Save,
   Smartphone,
@@ -23,11 +29,14 @@ import {
   Square,
   Trash2,
   Type,
+  Undo2,
   Volume2,
 } from "lucide-react";
 import { useApp } from "@/components/providers";
 import { StatusBadge } from "@/components/app-shell";
 import { SubtitleTimeline } from "@/components/subtitle-timeline";
+import { ReviewVideoControls } from "@/components/review-video-controls";
+import { ReviewOverlayControls } from "@/components/review-overlay-controls";
 import { api, getApiBaseUrl } from "@/lib/api";
 import { isJobActive, useAdaptivePoll } from "@/lib/use-adaptive-poll";
 import type {
@@ -35,13 +44,151 @@ import type {
   HardsubMode,
   SubtitleSegment,
   SubtitleStyle,
+  TextOverlayItem,
   TTSPresetOption,
   TTSVoiceOption,
+  VideoEditConfig,
   VideoJob,
 } from "@/lib/types";
 
 type AspectMode = "auto" | "9:16" | "16:9";
+type StudioTab = "subtitle" | "video" | "overlay" | "voiceover";
 type CachedCueAudio = { url: string; duration: number };
+
+const DEFAULT_VIDEO_EDITS: VideoEditConfig = {
+  trim_start: 0,
+  trim_end: null,
+  speed: 1,
+  flip_h: false,
+  rotate: 0,
+  zoom: 1,
+  brightness: 0,
+  contrast: 1,
+  saturation: 1,
+  color_preset: "normal",
+  output_aspect: "original",
+  aspect_fit: "blur_bg",
+  video_volume: 100,
+};
+
+const SUB_TEXT_SWATCHES = ["#FFFFFF", "#FFD400", "#00F5D4", "#FF6B6B", "#A7F3D0"];
+const SUB_OUTLINE_SWATCHES = ["#000000", "#1E293B", "#7F1D1D", "#1E3A8A"];
+
+const SUB_STYLE_PRESETS: Array<{
+  id: string;
+  labelVi: string;
+  labelEn: string;
+  mode: HardsubMode;
+  textColor: string;
+  outlineColor: string;
+  outlineWidth: number;
+  boxColor: string;
+  boxOpacity: number;
+  bold: boolean;
+  italic: boolean;
+  uppercase: boolean;
+}> = [
+  {
+    id: "classic_box",
+    labelVi: "Hộp đen cổ điển",
+    labelEn: "Classic Box",
+    mode: "box_overlay",
+    textColor: "#FFFFFF",
+    outlineColor: "#000000",
+    outlineWidth: 3,
+    boxColor: "#000000",
+    boxOpacity: 70,
+    bold: true,
+    italic: false,
+    uppercase: false,
+  },
+  {
+    id: "tiktok_yellow",
+    labelVi: "TikTok Vàng",
+    labelEn: "TikTok Gold",
+    mode: "clean",
+    textColor: "#FFD400",
+    outlineColor: "#000000",
+    outlineWidth: 4,
+    boxColor: "#000000",
+    boxOpacity: 70,
+    bold: true,
+    italic: false,
+    uppercase: true,
+  },
+  {
+    id: "cinema_white",
+    labelVi: "Phim trắng nét",
+    labelEn: "Cinema Crisp",
+    mode: "clean",
+    textColor: "#FFFFFF",
+    outlineColor: "#000000",
+    outlineWidth: 3,
+    boxColor: "#000000",
+    boxOpacity: 70,
+    bold: true,
+    italic: false,
+    uppercase: false,
+  },
+  {
+    id: "blur_clean",
+    labelVi: "Mờ chữ gốc",
+    labelEn: "Blur Cover",
+    mode: "blur",
+    textColor: "#FFFFFF",
+    outlineColor: "#000000",
+    outlineWidth: 3,
+    boxColor: "#000000",
+    boxOpacity: 60,
+    bold: true,
+    italic: false,
+    uppercase: false,
+  },
+  {
+    id: "cyan_pop",
+    labelVi: "Neon nổi bật",
+    labelEn: "Neon Pop",
+    mode: "box_overlay",
+    textColor: "#00F5D4",
+    outlineColor: "#000000",
+    outlineWidth: 3,
+    boxColor: "#0F172A",
+    boxOpacity: 85,
+    bold: true,
+    italic: false,
+    uppercase: true,
+  },
+];
+
+function buildOutlineShadow(widthPx: number, color: string): string {
+  const w = Math.max(0.5, Math.min(6, widthPx));
+  return [
+    `${w}px 0 0 ${color}`,
+    `-${w}px 0 0 ${color}`,
+    `0 ${w}px 0 ${color}`,
+    `0 -${w}px 0 ${color}`,
+    `${(w * 0.7).toFixed(1)}px ${(w * 0.7).toFixed(1)}px 0 ${color}`,
+    `-${(w * 0.7).toFixed(1)}px ${(w * 0.7).toFixed(1)}px 0 ${color}`,
+    `${(w * 0.7).toFixed(1)}px -${(w * 0.7).toFixed(1)}px 0 ${color}`,
+    `-${(w * 0.7).toFixed(1)}px -${(w * 0.7).toFixed(1)}px 0 ${color}`,
+    `0 2px 4px rgba(0,0,0,0.85)`,
+  ].join(", ");
+}
+
+function hexToRgba(hex: string, alpha01: number): string {
+  const raw = (hex || "#000000").replace("#", "").trim();
+  const full = raw.length === 3 ? raw.split("").map((c) => c + c).join("") : raw.padEnd(6, "0").slice(0, 6);
+  const r = parseInt(full.slice(0, 2), 16) || 0;
+  const g = parseInt(full.slice(2, 4), 16) || 0;
+  const b = parseInt(full.slice(4, 6), 16) || 0;
+  return `rgba(${r}, ${g}, ${b}, ${Math.max(0, Math.min(1, alpha01)).toFixed(2)})`;
+}
+
+type HistorySnapshot = {
+  segments: SubtitleSegment[];
+  videoEdits: VideoEditConfig;
+  textOverlays: TextOverlayItem[];
+};
 
 const CENTER_SNAP_THRESHOLD_PCT = 2.2;
 
@@ -196,6 +343,7 @@ function ReviewStudioContent() {
   const requestedJobId = searchParams.get("jobId");
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const blurCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const frameRef = useRef<HTMLDivElement | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
 
@@ -219,6 +367,30 @@ function ReviewStudioContent() {
   const [boxWidthPct, setBoxWidthPct] = useState<number>(86);
   const [boxPadding, setBoxPadding] = useState<number>(10);
   const [lineHeight, setLineHeight] = useState<number>(1.4);
+  const [textColor, setTextColor] = useState<string>("#FFFFFF");
+  const [outlineColor, setOutlineColor] = useState<string>("#000000");
+  const [outlineWidth, setOutlineWidth] = useState<number>(3);
+  const [boxColor, setBoxColor] = useState<string>("#000000");
+  const [isBold, setIsBold] = useState<boolean>(true);
+  const [isItalic, setIsItalic] = useState<boolean>(false);
+  const [isUppercase, setIsUppercase] = useState<boolean>(false);
+
+  // CapCut-style Video Edits, Text Overlays, Studio Tabs & Undo/Redo
+  const [videoEdits, setVideoEdits] = useState<VideoEditConfig>(DEFAULT_VIDEO_EDITS);
+  const [textOverlays, setTextOverlays] = useState<TextOverlayItem[]>([]);
+  const [activeOverlayId, setActiveOverlayId] = useState<string | null>(null);
+  const [draggingOverlayId, setDraggingOverlayId] = useState<string | null>(null);
+  const [studioTab, setStudioTab] = useState<StudioTab>("subtitle");
+  const [showFindReplace, setShowFindReplace] = useState<boolean>(false);
+  const [findQuery, setFindQuery] = useState<string>("");
+  const [replaceQuery, setReplaceQuery] = useState<string>("");
+
+  const [historyPast, setHistoryPast] = useState<HistorySnapshot[]>([]);
+  const [historyFuture, setHistoryFuture] = useState<HistorySnapshot[]>([]);
+  const skipHistoryRef = useRef<boolean>(false);
+  const lastSnapJsonRef = useRef<string>("");
+  const historyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
   const [isDragging, setIsDragging] = useState<boolean>(false);
   const [isSnappedCenterX, setIsSnappedCenterX] = useState<boolean>(false);
   const [resizingSide, setResizingSide] = useState<"left" | "right" | null>(null);
@@ -397,6 +569,34 @@ function ReviewStudioContent() {
     setBoxWidthPct(typeof st.box_width_pct === "number" ? st.box_width_pct : 86);
     setBoxPadding(typeof st.box_padding === "number" ? st.box_padding : 10);
     setLineHeight(typeof st.line_height === "number" ? st.line_height : 1.4);
+    setTextColor(typeof st.text_color === "string" && st.text_color ? st.text_color : "#FFFFFF");
+    setOutlineColor(typeof st.outline_color === "string" && st.outline_color ? st.outline_color : "#000000");
+    setOutlineWidth(typeof st.outline_width === "number" ? st.outline_width : 3);
+    setBoxColor(typeof st.box_color === "string" && st.box_color ? st.box_color : "#000000");
+    setIsBold(typeof st.bold === "boolean" ? st.bold : true);
+    setIsItalic(typeof st.italic === "boolean" ? st.italic : false);
+    setIsUppercase(typeof st.uppercase === "boolean" ? st.uppercase : false);
+
+    const ve = st.video_edits;
+    const loadedEdits: VideoEditConfig = {
+      ...DEFAULT_VIDEO_EDITS,
+      ...(ve && typeof ve === "object" ? ve : {}),
+    };
+    setVideoEdits(loadedEdits);
+    const loadedOverlays = Array.isArray(st.text_overlays) ? st.text_overlays : [];
+    setTextOverlays(loadedOverlays);
+    setActiveOverlayId(null);
+
+    // Reset Undo/Redo history for the newly loaded job
+    setHistoryPast([]);
+    setHistoryFuture([]);
+    const initSegs = selectedJob.vi_segments_json ? [...selectedJob.vi_segments_json] : [];
+    lastSnapJsonRef.current = JSON.stringify({
+      segments: initSegs,
+      videoEdits: loadedEdits,
+      textOverlays: loadedOverlays,
+    });
+    skipHistoryRef.current = true;
 
     const vo = st.voiceover;
     const defaultVoice =
@@ -453,35 +653,83 @@ function ReviewStudioContent() {
     }
   }, [liveCueIndex, isPlaying, currentTime]);
 
+  const outputAspect = videoEdits.output_aspect ?? "original";
+  const aspectFit = videoEdits.aspect_fit ?? "blur_bg";
+  const trimStart = Number(videoEdits.trim_start ?? 0);
+  const trimEnd = videoEdits.trim_end ?? null;
+  const videoSpeed = Number(videoEdits.speed ?? 1);
+  const videoRotate = Number(videoEdits.rotate ?? 0);
+  const videoZoom = Number(videoEdits.zoom ?? 1);
+  const videoFlipH = Boolean(videoEdits.flip_h);
+  const videoBrightness = Number(videoEdits.brightness ?? 0);
+  const videoContrast = Number(videoEdits.contrast ?? 1);
+  const videoSaturation = Number(videoEdits.saturation ?? 1);
+  const videoVolumePct = Number(videoEdits.video_volume ?? 100);
+
   const effectiveLandscape =
-    aspectMode === "16:9" ? true : aspectMode === "9:16" ? false : detectedLandscape;
+    outputAspect === "16:9"
+      ? true
+      : outputAspect === "9:16" || outputAspect === "1:1"
+      ? false
+      : aspectMode === "16:9"
+      ? true
+      : aspectMode === "9:16"
+      ? false
+      : videoRotate === 90 || videoRotate === 270
+      ? !detectedLandscape
+      : detectedLandscape;
+
+  const isForcedOutputAspect = outputAspect !== "original";
 
   // Exact painted video rectangle inside frameRef (excludes object-contain letterbox/pillarbox bars)
   const stageRect = useMemo(() => {
     const cw = frameSize.width;
     const ch = frameSize.height;
+    if (isForcedOutputAspect) {
+      return { left: 0, top: 0, width: cw, height: ch };
+    }
     if (!videoMeta || cw <= 0 || ch <= 0) {
       return { left: 0, top: 0, width: cw, height: ch };
     }
-    const videoRatio = videoMeta.width / videoMeta.height;
+    const rawRatio =
+      videoRotate === 90 || videoRotate === 270
+        ? videoMeta.height / videoMeta.width
+        : videoMeta.width / videoMeta.height;
     const containerRatio = cw / ch;
-    if (Math.abs(containerRatio - videoRatio) < 0.005) {
+    if (Math.abs(containerRatio - rawRatio) < 0.005) {
       return { left: 0, top: 0, width: cw, height: ch };
     }
-    if (videoRatio > containerRatio) {
-      const renderedH = cw / videoRatio;
+    if (rawRatio > containerRatio) {
+      const renderedH = cw / rawRatio;
       return { left: 0, top: (ch - renderedH) / 2, width: cw, height: renderedH };
     }
-    const renderedW = ch * videoRatio;
+    const renderedW = ch * rawRatio;
     return { left: (cw - renderedW) / 2, top: 0, width: renderedW, height: ch };
-  }, [frameSize.width, frameSize.height, videoMeta]);
+  }, [frameSize.width, frameSize.height, videoMeta, isForcedOutputAspect, videoRotate]);
 
-  const videoIsLandscape = videoMeta ? videoMeta.width > videoMeta.height : effectiveLandscape;
-  const playResY = videoIsLandscape ? 1080 : 1920;
+  const videoIsLandscape =
+    outputAspect === "16:9"
+      ? true
+      : outputAspect === "9:16" || outputAspect === "1:1"
+      ? false
+      : videoMeta
+      ? (videoRotate === 90 || videoRotate === 270 ? videoMeta.height > videoMeta.width : videoMeta.width > videoMeta.height)
+      : effectiveLandscape;
+  const playResY = outputAspect === "1:1" ? 1080 : videoIsLandscape ? 1080 : 1920;
   const stageHeight = stageRect.height > 0 ? stageRect.height : 480;
   const previewFontPx = Math.max(8, (fontSize / playResY) * stageHeight);
   const previewPaddingY = Math.max(2, Math.round((boxPadding / playResY) * stageHeight));
   const previewPaddingX = Math.max(4, Math.round(((boxPadding * 1.4) / playResY) * stageHeight));
+
+  const previewOutlinePx = Math.max(0.5, (outlineWidth / playResY) * stageHeight);
+  const videoCssFilter = `brightness(${(1 + videoBrightness).toFixed(2)}) contrast(${videoContrast.toFixed(2)}) saturate(${videoSaturation.toFixed(2)})`;
+  const videoCssTransform = [
+    videoZoom > 1.005 ? `scale(${videoZoom.toFixed(3)})` : "",
+    videoRotate !== 0 ? `rotate(${videoRotate}deg)` : "",
+    videoFlipH ? "scaleX(-1)" : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
 
   const activeVideoUrl =
     videoSource === "final"
@@ -490,10 +738,13 @@ function ReviewStudioContent() {
 
   const showingBurnedFinal = videoSource === "final" && Boolean(selectedJob?.final_video_url);
 
-  const activeSubtitleText =
-    activeCueIndex >= 0 && activeCueIndex < segments.length
-      ? segments[activeCueIndex].text
-      : segments[0]?.text || "";
+  const activeSubtitleText = useMemo(() => {
+    const raw =
+      activeCueIndex >= 0 && activeCueIndex < segments.length
+        ? segments[activeCueIndex].text
+        : segments[0]?.text || "";
+    return isUppercase ? raw.toUpperCase() : raw;
+  }, [activeCueIndex, segments, isUppercase]);
 
   const maxChars = selectedJob?.target_language === "en" ? 40 : 34;
 
@@ -506,6 +757,13 @@ function ReviewStudioContent() {
     box_width_pct: Math.round(boxWidthPct),
     box_padding: boxPadding,
     line_height: Number(lineHeight.toFixed(2)),
+    text_color: textColor,
+    outline_color: outlineColor,
+    outline_width: outlineWidth,
+    box_color: boxColor,
+    bold: isBold,
+    italic: isItalic,
+    uppercase: isUppercase,
     voiceover: {
       enabled: voEnabled,
       voice: voVoice,
@@ -515,7 +773,216 @@ function ReviewStudioContent() {
       original_volume: voOriginalVol,
       voice_volume: voVoiceVol,
     },
+    video_edits: videoEdits,
+    text_overlays: textOverlays,
   });
+
+  // Live speed & original audio volume sync on <video>
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return;
+    if (!showingBurnedFinal) {
+      video.playbackRate = Math.max(0.5, Math.min(2.0, videoSpeed));
+      if (!voSyncActive) {
+        video.muted = videoVolumePct <= 0;
+        video.volume = Math.max(0, Math.min(1, videoVolumePct / 100));
+      }
+    } else {
+      video.playbackRate = 1.0;
+    }
+  }, [videoSpeed, videoVolumePct, voSyncActive, showingBurnedFinal, activeVideoUrl]);
+
+  // Blurred background canvas sync for CapCut "Nền mờ" aspect ratio mode
+  useEffect(() => {
+    if (showingBurnedFinal || outputAspect === "original" || aspectFit !== "blur_bg") return;
+    let rafId = 0;
+    const draw = () => {
+      const video = videoRef.current;
+      const canvas = blurCanvasRef.current;
+      if (video && canvas && video.readyState >= 2) {
+        const ctx = canvas.getContext("2d");
+        if (ctx) {
+          try {
+            ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+          } catch {
+            // cross-origin canvas taint safe ignore
+          }
+        }
+      }
+      if (isPlaying) {
+        rafId = requestAnimationFrame(draw);
+      }
+    };
+    draw();
+    return () => {
+      if (rafId) cancelAnimationFrame(rafId);
+    };
+  }, [showingBurnedFinal, outputAspect, aspectFit, isPlaying, currentTime, activeVideoUrl]);
+
+  // Debounced Undo/Redo history snapshots
+  useEffect(() => {
+    if (!selectedJob) return;
+    if (skipHistoryRef.current) {
+      skipHistoryRef.current = false;
+      return;
+    }
+    const serialized = JSON.stringify({ segments, videoEdits, textOverlays });
+    if (serialized === lastSnapJsonRef.current) return;
+    if (historyTimerRef.current) clearTimeout(historyTimerRef.current);
+    historyTimerRef.current = setTimeout(() => {
+      const prevRaw = lastSnapJsonRef.current;
+      if (prevRaw) {
+        try {
+          const prevSnap = JSON.parse(prevRaw) as HistorySnapshot;
+          setHistoryPast((p) => [...p.slice(-29), prevSnap]);
+          setHistoryFuture([]);
+        } catch {
+          // ignore
+        }
+      }
+      lastSnapJsonRef.current = serialized;
+    }, 350);
+    return () => {
+      if (historyTimerRef.current) clearTimeout(historyTimerRef.current);
+    };
+  }, [segments, videoEdits, textOverlays, selectedJob]);
+
+  const handleUndo = () => {
+    if (!historyPast.length) return;
+    const prev = historyPast[historyPast.length - 1];
+    const current: HistorySnapshot = { segments, videoEdits, textOverlays };
+    skipHistoryRef.current = true;
+    lastSnapJsonRef.current = JSON.stringify(prev);
+    setHistoryPast((p) => p.slice(0, -1));
+    setHistoryFuture((f) => [current, ...f.slice(0, 29)]);
+    setSegments(prev.segments);
+    setVideoEdits(prev.videoEdits);
+    setTextOverlays(prev.textOverlays);
+  };
+
+  const handleRedo = () => {
+    if (!historyFuture.length) return;
+    const next = historyFuture[0];
+    const current: HistorySnapshot = { segments, videoEdits, textOverlays };
+    skipHistoryRef.current = true;
+    lastSnapJsonRef.current = JSON.stringify(next);
+    setHistoryFuture((f) => f.slice(1));
+    setHistoryPast((p) => [...p.slice(-29), current]);
+    setSegments(next.segments);
+    setVideoEdits(next.videoEdits);
+    setTextOverlays(next.textOverlays);
+  };
+
+  const handleUpdateVideoEdits = (patch: Partial<VideoEditConfig>) => {
+    setVideoEdits((prev) => ({ ...prev, ...patch }));
+  };
+
+  const handleAddOverlay = (preset: "title" | "watermark" | "cta") => {
+    const id = `ov_${Date.now()}`;
+    let item: TextOverlayItem;
+    if (preset === "title") {
+      item = {
+        id,
+        text: isVi ? "REVIEW PHIM HAY · TẬP 1" : "MOVIE RECAP · EP 1",
+        pos_x_pct: 50,
+        pos_y_pct: 12,
+        font_size: 42,
+        color: "#FFFFFF",
+        bg_color: "#D94A27",
+        bg_opacity: 85,
+        bold: true,
+        start: 0,
+        end: 0,
+      };
+    } else if (preset === "watermark") {
+      item = {
+        id,
+        text: "@SubPilot",
+        pos_x_pct: 82,
+        pos_y_pct: 8,
+        font_size: 28,
+        color: "#FFFFFF",
+        bg_color: "#000000",
+        bg_opacity: 0,
+        bold: true,
+        start: 0,
+        end: 0,
+      };
+    } else {
+      item = {
+        id,
+        text: isVi ? "Follow để xem tập tiếp theo!" : "Follow for Part 2!",
+        pos_x_pct: 50,
+        pos_y_pct: 20,
+        font_size: 34,
+        color: "#FFD400",
+        bg_color: "#000000",
+        bg_opacity: 70,
+        bold: true,
+        start: Number(Math.max(0, currentTime).toFixed(2)),
+        end: Number(Math.min(videoDuration > 0 ? videoDuration : currentTime + 4, currentTime + 4).toFixed(2)),
+      };
+    }
+    setTextOverlays((prev) => [...prev, item]);
+    setActiveOverlayId(id);
+    setStudioTab("overlay");
+  };
+
+  const handleUpdateOverlay = (id: string, patch: Partial<TextOverlayItem>) => {
+    setTextOverlays((prev) => prev.map((o) => (o.id === id ? { ...o, ...patch } : o)));
+  };
+
+  const handleDuplicateOverlay = (id: string) => {
+    const src = textOverlays.find((o) => o.id === id);
+    if (!src) return;
+    const copy: TextOverlayItem = {
+      ...src,
+      id: `ov_${Date.now()}`,
+      pos_y_pct: Math.min(90, src.pos_y_pct + 8),
+    };
+    setTextOverlays((prev) => [...prev, copy]);
+    setActiveOverlayId(copy.id);
+  };
+
+  const handleDeleteOverlay = (id: string) => {
+    setTextOverlays((prev) => prev.filter((o) => o.id !== id));
+    if (activeOverlayId === id) setActiveOverlayId(null);
+  };
+
+  const handleShiftAllSegments = (deltaSec: number) => {
+    setSegments((prev) =>
+      reindexSegments(
+        prev.map((seg) => ({
+          ...seg,
+          start: Math.max(0, Number((seg.start + deltaSec).toFixed(2))),
+          end: Math.max(0.2, Number((seg.end + deltaSec).toFixed(2))),
+        }))
+      )
+    );
+  };
+
+  const handleReplaceAllInSubtitles = () => {
+    if (!findQuery) return;
+    const escaped = findQuery.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const regex = new RegExp(escaped, "gi");
+    let count = 0;
+    setSegments((prev) =>
+      prev.map((seg) => {
+        if (!regex.test(seg.text)) return seg;
+        regex.lastIndex = 0;
+        const nextText = seg.text.replace(regex, () => {
+          count += 1;
+          return replaceQuery;
+        });
+        return { ...seg, text: nextText };
+      })
+    );
+    showToast(
+      isVi
+        ? `Đã thay thế ${count} vị trí "${findQuery}".`
+        : `Replaced ${count} occurrence(s) of "${findQuery}".`
+    );
+  };
 
   const filteredTtsVoices = useMemo(() => {
     const lang = selectedJob?.target_language || "vi";
@@ -894,6 +1361,88 @@ function ReviewStudioContent() {
     setIsSnappedCenterX(false);
   };
 
+  // Drag-and-drop handlers for pinned Text Overlays (titles, watermarks, CTAs)
+  const updateTextOverlayPosition = (id: string, clientX: number, clientY: number) => {
+    const targetEl = stageRef.current || frameRef.current;
+    if (!targetEl) return;
+    const rect = targetEl.getBoundingClientRect();
+    const rawXPct = ((clientX - rect.left) / rect.width) * 100;
+    const rawYPct = ((clientY - rect.top) / rect.height) * 100;
+    const xPct = Math.max(5, Math.min(95, rawXPct));
+    const yPct = Math.max(5, Math.min(95, rawYPct));
+    if (Math.abs(xPct - 50) <= CENTER_SNAP_THRESHOLD_PCT) {
+      handleUpdateOverlay(id, { pos_x_pct: 50, pos_y_pct: Number(yPct.toFixed(1)) });
+      setIsSnappedCenterX(true);
+    } else {
+      handleUpdateOverlay(id, { pos_x_pct: Number(xPct.toFixed(1)), pos_y_pct: Number(yPct.toFixed(1)) });
+      setIsSnappedCenterX(false);
+    }
+  };
+
+  const handleTextOverlayPointerDown = (id: string, e: React.PointerEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    setActiveOverlayId(id);
+    setDraggingOverlayId(id);
+    setStudioTab("overlay");
+    updateTextOverlayPosition(id, e.clientX, e.clientY);
+  };
+
+  const handleTextOverlayPointerMove = (id: string, e: React.PointerEvent<HTMLDivElement>) => {
+    if (draggingOverlayId !== id) return;
+    e.preventDefault();
+    updateTextOverlayPosition(id, e.clientX, e.clientY);
+  };
+
+  const handleTextOverlayPointerUp = (id: string, e: React.PointerEvent<HTMLDivElement>) => {
+    if (draggingOverlayId !== id) return;
+    e.currentTarget.releasePointerCapture(e.pointerId);
+    setDraggingOverlayId(null);
+    setIsSnappedCenterX(false);
+  };
+
+  // CapCut-grade global keyboard shortcuts (ignored when typing inside inputs/textareas)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target?.isContentEditable) {
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") {
+        e.preventDefault();
+        if (e.shiftKey) handleRedo();
+        else handleUndo();
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "y") {
+        e.preventDefault();
+        handleRedo();
+        return;
+      }
+      if (e.code === "Space") {
+        e.preventDefault();
+        const v = videoRef.current;
+        if (v) {
+          if (v.paused) void v.play().catch(() => {});
+          else v.pause();
+        }
+      } else if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        handleSeekTime(currentTime - (e.shiftKey ? 1 : 0.1));
+      } else if (e.key === "ArrowRight") {
+        e.preventDefault();
+        handleSeekTime(currentTime + (e.shiftKey ? 1 : 0.1));
+      } else if (e.key.toLowerCase() === "s" && !e.ctrlKey && !e.metaKey) {
+        e.preventDefault();
+        handleSplitActiveCue();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  });
+
   const updateSegmentText = (idx: number, text: string) => {
     setSegments((prev) => prev.map((seg, i) => (i === idx ? { ...seg, text } : seg)));
   };
@@ -1270,12 +1819,29 @@ function ReviewStudioContent() {
               <div
                 ref={frameRef}
                 style={
-                  aspectMode === "auto" && videoMeta
-                    ? { aspectRatio: `${videoMeta.width} / ${videoMeta.height}` }
+                  outputAspect === "1:1"
+                    ? { aspectRatio: "1 / 1" }
+                    : outputAspect === "9:16"
+                    ? { aspectRatio: "9 / 16" }
+                    : outputAspect === "16:9"
+                    ? { aspectRatio: "16 / 9" }
+                    : aspectMode === "auto" && videoMeta
+                    ? {
+                        aspectRatio:
+                          videoRotate === 90 || videoRotate === 270
+                            ? `${videoMeta.height} / ${videoMeta.width}`
+                            : `${videoMeta.width} / ${videoMeta.height}`,
+                      }
                     : undefined
                 }
                 className={`relative mx-auto select-none overflow-hidden rounded-xl border border-zinc-200 bg-black shadow-card dark:border-zinc-700 ${
-                  aspectMode === "auto" && videoMeta
+                  outputAspect === "1:1"
+                    ? "w-full max-w-[380px]"
+                    : outputAspect === "9:16"
+                    ? "w-full max-w-[300px]"
+                    : outputAspect === "16:9"
+                    ? "w-full"
+                    : aspectMode === "auto" && videoMeta
                     ? effectiveLandscape
                       ? "w-full"
                       : "w-full max-w-[300px]"
@@ -1284,6 +1850,17 @@ function ReviewStudioContent() {
                     : "aspect-[9/16] w-full max-w-[300px]"
                 }`}
               >
+                {/* Blurred background canvas (matches FFmpeg blur_bg framing) */}
+                {!showingBurnedFinal && outputAspect !== "original" && aspectFit === "blur_bg" && (
+                  <canvas
+                    ref={blurCanvasRef}
+                    width={160}
+                    height={160}
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0 h-full w-full scale-110 object-cover blur-2xl brightness-90"
+                  />
+                )}
+
                 {activeVideoUrl ? (
                   <video
                     ref={videoRef}
@@ -1291,6 +1868,14 @@ function ReviewStudioContent() {
                     src={activeVideoUrl}
                     controls
                     playsInline
+                    style={
+                      !showingBurnedFinal
+                        ? {
+                            filter: videoCssFilter,
+                            transform: videoCssTransform || undefined,
+                          }
+                        : undefined
+                    }
                     onLoadedMetadata={(e) => {
                       const v = e.currentTarget;
                       if (v.videoWidth > 0 && v.videoHeight > 0) {
@@ -1300,8 +1885,23 @@ function ReviewStudioContent() {
                       if (Number.isFinite(v.duration) && v.duration > 0) {
                         setVideoDuration(v.duration);
                       }
+                      if (!showingBurnedFinal) {
+                        v.playbackRate = Math.max(0.5, Math.min(2.0, videoSpeed));
+                      }
                     }}
-                    onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)}
+                    onTimeUpdate={(e) => {
+                      const tNow = e.currentTarget.currentTime;
+                      setCurrentTime(tNow);
+                      if (
+                        !showingBurnedFinal &&
+                        trimEnd !== null &&
+                        trimEnd > trimStart &&
+                        tNow >= trimEnd &&
+                        !e.currentTarget.paused
+                      ) {
+                        e.currentTarget.pause();
+                      }
+                    }}
                     onSeeked={(e) => {
                       const tNow = e.currentTarget.currentTime;
                       setCurrentTime(tNow);
@@ -1318,7 +1918,14 @@ function ReviewStudioContent() {
                         }
                       }
                     }}
-                    onPlay={() => {
+                    onPlay={(e) => {
+                      const v = e.currentTarget;
+                      if (!showingBurnedFinal && (trimStart > 0.01 || (trimEnd !== null && trimEnd > trimStart))) {
+                        const maxPlayEnd = trimEnd !== null && trimEnd > trimStart ? trimEnd : videoDuration || Infinity;
+                        if (v.currentTime < trimStart - 0.05 || v.currentTime >= maxPlayEnd - 0.05) {
+                          v.currentTime = trimStart;
+                        }
+                      }
                       setIsPlaying(true);
                       if (voSyncActiveRef.current && !showingBurnedFinal) {
                         const a = voCueAudioRef.current;
@@ -1333,7 +1940,13 @@ function ReviewStudioContent() {
                       setIsPlaying(false);
                       voCueAudioRef.current?.pause();
                     }}
-                    className="h-full w-full object-contain bg-black"
+                    className={`relative z-[1] h-full w-full transition-[filter] duration-100 ${
+                      !showingBurnedFinal && outputAspect !== "original" && aspectFit === "crop"
+                        ? "object-cover"
+                        : !showingBurnedFinal && outputAspect !== "original" && aspectFit === "blur_bg"
+                        ? "object-contain bg-transparent"
+                        : "object-contain bg-black"
+                    }`}
                   />
                 ) : (
                   <div className="flex h-full w-full flex-col items-center justify-center p-6 text-center text-zinc-400">
@@ -1349,7 +1962,7 @@ function ReviewStudioContent() {
                 {/* Painted Video Stage: overlays strictly match actual rendered video frame */}
                 <div
                   ref={stageRef}
-                  className="pointer-events-none absolute overflow-hidden"
+                  className="pointer-events-none absolute z-10 overflow-hidden"
                   style={
                     stageRect.width > 0
                       ? {
@@ -1370,22 +1983,65 @@ function ReviewStudioContent() {
                   )}
 
                   {/* CapCut-style Vertical Center Snap Crosshair Guide (auto-hides outside snap zone) */}
-                  {isDragging && isSnappedCenterX && (
+                  {(isDragging || draggingOverlayId !== null) && isSnappedCenterX && (
                     <div className="pointer-events-none absolute inset-0 z-10">
                       <div className="absolute inset-y-0 left-1/2 w-px -translate-x-1/2 bg-[#38BDF8] shadow-[0_0_6px_rgba(56,189,248,0.95)]" />
                       <div
                         className="absolute inset-x-0 h-px -translate-y-1/2 border-t border-dashed border-[#38BDF8]/75"
-                        style={{ top: `${posY}%` }}
-                      />
-                      <div
-                        className="absolute left-1/2 h-2 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#38BDF8] shadow-[0_0_6px_rgba(56,189,248,0.95)]"
-                        style={{ top: `${posY}%` }}
+                        style={{
+                          top: `${
+                            draggingOverlayId
+                              ? textOverlays.find((o) => o.id === draggingOverlayId)?.pos_y_pct ?? 50
+                              : posY
+                          }%`,
+                        }}
                       />
                       <span className="absolute left-1/2 top-2 -translate-x-1/2 rounded bg-black/75 px-1.5 py-0.5 font-mono text-[10px] font-medium text-[#38BDF8] shadow">
                         Center X · 50%
                       </span>
                     </div>
                   )}
+
+                  {/* Draggable Pinned Text Overlays (titles, watermarks, CTAs) */}
+                  {!showingBurnedFinal &&
+                    textOverlays.map((ov) => {
+                      const ovStart = ov.start || 0;
+                      const ovEnd = ov.end && ov.end > 0 ? ov.end : Infinity;
+                      const visible = currentTime >= ovStart - 0.02 && currentTime <= ovEnd + 0.02;
+                      if (!visible && activeOverlayId !== ov.id) return null;
+                      const ovFontPx = Math.max(8, (ov.font_size / playResY) * stageHeight);
+                      const isSel = activeOverlayId === ov.id;
+                      return (
+                        <div
+                          key={ov.id}
+                          onPointerDown={(e) => handleTextOverlayPointerDown(ov.id, e)}
+                          onPointerMove={(e) => handleTextOverlayPointerMove(ov.id, e)}
+                          onPointerUp={(e) => handleTextOverlayPointerUp(ov.id, e)}
+                          onPointerCancel={(e) => handleTextOverlayPointerUp(ov.id, e)}
+                          style={{
+                            left: `${ov.pos_x_pct}%`,
+                            top: `${ov.pos_y_pct}%`,
+                            transform: "translate(-50%, -50%)",
+                            touchAction: "none",
+                            fontFamily: `"${fontName}", sans-serif`,
+                            fontSize: `${ovFontPx.toFixed(1)}px`,
+                            color: ov.color,
+                            fontWeight: ov.bold ? 700 : 400,
+                            backgroundColor:
+                              ov.bg_opacity > 0 ? hexToRgba(ov.bg_color, ov.bg_opacity / 100) : "transparent",
+                            padding: ov.bg_opacity > 0 ? "3px 8px" : "1px 3px",
+                            textShadow: ov.bg_opacity === 0 ? buildOutlineShadow(1.5, "#000000") : "none",
+                          }}
+                          className={`pointer-events-auto absolute z-20 max-w-[92%] whitespace-pre-wrap break-words rounded text-center leading-tight cursor-grab active:cursor-grabbing ${
+                            isSel
+                              ? "ring-2 ring-indigo-400 ring-offset-1 ring-offset-black/30"
+                              : "hover:ring-1 hover:ring-white/60"
+                          }`}
+                        >
+                          {ov.text}
+                        </div>
+                      );
+                    })}
 
                   {/* Draggable & Resizable Real-Time Subtitle Box */}
                   {shouldRenderOverlay && (
@@ -1433,18 +2089,19 @@ function ReviewStudioContent() {
                           fontSize: `${previewFontPx.toFixed(1)}px`,
                           lineHeight: lineHeight,
                           padding: `${previewPaddingY}px ${previewPaddingX}px`,
+                          color: textColor,
+                          fontWeight: isBold ? 700 : 400,
+                          fontStyle: isItalic ? "italic" : "normal",
                           backgroundColor:
                             hardsubMode === "box_overlay"
-                              ? `rgba(0, 0, 0, ${boxOpacity / 100})`
+                              ? hexToRgba(boxColor, boxOpacity / 100)
                               : "transparent",
+                          textShadow:
+                            hardsubMode === "box_overlay"
+                              ? "none"
+                              : buildOutlineShadow(previewOutlinePx, outlineColor),
                         }}
-                        className={`w-full whitespace-pre-wrap break-words rounded text-center font-bold text-white ${
-                          hardsubMode === "clean"
-                            ? "[text-shadow:0_2px_4px_rgba(0,0,0,0.98),0_0_3px_rgba(0,0,0,1)]"
-                            : hardsubMode === "blur"
-                            ? "[text-shadow:0_1px_3px_rgba(0,0,0,0.95)]"
-                            : ""
-                        }`}
+                        className="w-full whitespace-pre-wrap break-words rounded text-center"
                       >
                         {activeSubtitleText}
                       </div>
@@ -1460,7 +2117,90 @@ function ReviewStudioContent() {
                 </div>
               </div>
 
-              {/* CapCut-style Draggable Subtitle Timeline */}
+              {/* Compact CapCut Transport Bar (Undo/Redo, Frame Step, Play/Pause, Speed) */}
+              <div className="flex flex-wrap items-center justify-between gap-1.5 rounded-lg border border-zinc-200/80 bg-zinc-50/80 px-2.5 py-1.5 dark:border-zinc-800 dark:bg-[#0F1115]">
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    disabled={historyPast.length === 0}
+                    onClick={handleUndo}
+                    title={isVi ? "Hoàn tác (Ctrl+Z)" : "Undo (Ctrl+Z)"}
+                    className="inline-flex h-6 w-6 items-center justify-center rounded border border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-100 disabled:opacity-35 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200"
+                  >
+                    <Undo2 className="h-3 w-3" />
+                  </button>
+                  <button
+                    type="button"
+                    disabled={historyFuture.length === 0}
+                    onClick={handleRedo}
+                    title={isVi ? "Làm lại (Ctrl+Y)" : "Redo (Ctrl+Y)"}
+                    className="inline-flex h-6 w-6 items-center justify-center rounded border border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-100 disabled:opacity-35 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200"
+                  >
+                    <Redo2 className="h-3 w-3" />
+                  </button>
+                </div>
+
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => handleSeekTime(currentTime - 1)}
+                    className="rounded border border-zinc-200 bg-white px-1.5 py-0.5 font-mono text-[10px] text-zinc-600 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300"
+                    title={isVi ? "Lùi 1s (Shift+←)" : "Back 1s"}
+                  >
+                    -1s
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleSeekTime(currentTime - 0.1)}
+                    className="inline-flex h-6 w-6 items-center justify-center rounded border border-zinc-200 bg-white text-zinc-600 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300"
+                    title={isVi ? "Lùi 0.1s (←)" : "Step back 0.1s"}
+                  >
+                    <ChevronLeft className="h-3.5 w-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const v = videoRef.current;
+                      if (!v) return;
+                      if (v.paused) void v.play().catch(() => {});
+                      else v.pause();
+                    }}
+                    title={isVi ? "Phát / Tạm dừng (Space)" : "Play / Pause (Space)"}
+                    className="inline-flex h-6 w-8 items-center justify-center rounded bg-[#121212] text-white hover:bg-zinc-800 dark:bg-[#F3F3F1] dark:text-[#0B0C0E]"
+                  >
+                    {isPlaying ? <Pause className="h-3 w-3" /> : <Play className="h-3 w-3 translate-x-0.5" />}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleSeekTime(currentTime + 0.1)}
+                    className="inline-flex h-6 w-6 items-center justify-center rounded border border-zinc-200 bg-white text-zinc-600 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300"
+                    title={isVi ? "Tiến 0.1s (→)" : "Step forward 0.1s"}
+                  >
+                    <ChevronRight className="h-3.5 w-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleSeekTime(currentTime + 1)}
+                    className="rounded border border-zinc-200 bg-white px-1.5 py-0.5 font-mono text-[10px] text-zinc-600 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300"
+                    title={isVi ? "Tiến 1s (Shift+→)" : "Forward 1s"}
+                  >
+                    +1s
+                  </button>
+                </div>
+
+                <div className="flex items-center gap-1.5 font-mono text-[10px] text-zinc-500 dark:text-zinc-400">
+                  {Math.abs(videoSpeed - 1) > 0.01 && (
+                    <span className="rounded bg-indigo-50 px-1.5 py-0.5 font-semibold text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">
+                      {videoSpeed.toFixed(2).replace(/\.?0+$/, "")}x
+                    </span>
+                  )}
+                  <span className="hidden sm:inline" title="Space: Play/Pause · ←/→: ±0.1s · S: Split · Ctrl+Z: Undo">
+                    Space · ←/→ · S
+                  </span>
+                </div>
+              </div>
+
+              {/* CapCut-style Multi-track Timeline (Video Trim + Subtitles + Text Overlays) */}
               <SubtitleTimeline
                 segments={segments}
                 activeCueIndex={activeCueIndex}
@@ -1473,44 +2213,242 @@ function ReviewStudioContent() {
                 onAddAtPlayhead={() => handleAddCueAt()}
                 onSplitActive={handleSplitActiveCue}
                 onDeleteActive={() => handleDeleteCue(activeCueIndex)}
+                trimStart={trimStart}
+                trimEnd={trimEnd}
+                onUpdateTrim={(s, e) => handleUpdateVideoEdits({ trim_start: s, trim_end: e })}
+                textOverlays={textOverlays}
+                activeOverlayId={activeOverlayId}
+                onSelectOverlay={(id) => {
+                  setActiveOverlayId(id);
+                  if (id) setStudioTab("overlay");
+                }}
               />
 
-              {/* Drag Hint + Position Controls */}
-              <div className="rounded-lg border border-zinc-200/80 bg-zinc-50/70 p-3 space-y-3 dark:border-zinc-800 dark:bg-[#0F1115]">
-                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                  <span className="inline-flex items-center gap-1.5 font-medium text-zinc-700 dark:text-zinc-300">
-                    <Move className="h-3.5 w-3.5 text-indigo-600 dark:text-indigo-400" />
-                    X: <span className="font-mono">{posX.toFixed(0)}%</span> · Y:{" "}
-                    <span className="font-mono">{posY.toFixed(0)}%</span>
-                  </span>
-                  <div className="flex items-center gap-1.5">
+              {/* 4-Tab CapCut Inspector */}
+              <div className="grid grid-cols-4 gap-1 rounded-md border border-[var(--border)] bg-[var(--surface)] p-0.5 text-[11px] font-medium">
+                {(
+                  [
+                    { id: "subtitle", labelVi: "Phụ đề", labelEn: "Style", icon: Type },
+                    { id: "video", labelVi: "Video", labelEn: "Video", icon: Film },
+                    { id: "overlay", labelVi: "Chữ nổi", labelEn: "Text", icon: Sparkles },
+                    { id: "voiceover", labelVi: "Giọng đọc", labelEn: "Voice", icon: Volume2 },
+                  ] as const
+                ).map((tab) => {
+                  const Icon = tab.icon;
+                  const active = studioTab === tab.id;
+                  return (
                     <button
+                      key={tab.id}
                       type="button"
-                      onClick={() => setPosX(50)}
-                      className="inline-flex items-center gap-1 rounded border border-zinc-200 bg-white px-2 py-0.5 text-[11px] text-zinc-600 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300"
+                      onClick={() => setStudioTab(tab.id)}
+                      className={`inline-flex items-center justify-center gap-1 rounded px-1.5 py-1.5 transition-colors ${
+                        active
+                          ? "bg-[#121212] text-white dark:bg-[#F3F3F1] dark:text-[#0B0C0E]"
+                          : "text-[var(--muted)] hover:text-[var(--text)]"
+                      }`}
                     >
-                      <AlignCenterHorizontal className="h-3 w-3" />
-                      Center X
+                      <Icon className="h-3 w-3 shrink-0" />
+                      <span className="truncate">{isVi ? tab.labelVi : tab.labelEn}</span>
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setPosX(50);
-                        setPosY(effectiveLandscape ? 86 : 82);
-                        setFontName("Be Vietnam Pro");
-                        setFontSize(48);
-                        setBoxOpacity(70);
-                        setBoxWidthPct(86);
-                        setBoxPadding(10);
-                        setLineHeight(1.4);
-                      }}
-                      className="inline-flex items-center gap-1 rounded border border-zinc-200 bg-white px-2 py-0.5 text-[11px] text-zinc-600 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300"
-                    >
-                      <RotateCcw className="h-3 w-3" />
-                      Reset
-                    </button>
+                  );
+                })}
+              </div>
+
+              {/* TAB: Subtitle Style & Presets */}
+              {studioTab === "subtitle" && (
+                <>
+                  {/* Quick CapCut Subtitle Style Presets */}
+                  <div className="flex flex-wrap gap-1">
+                    {SUB_STYLE_PRESETS.map((preset) => (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        onClick={() => {
+                          setHardsubMode(preset.mode);
+                          setTextColor(preset.textColor);
+                          setOutlineColor(preset.outlineColor);
+                          setOutlineWidth(preset.outlineWidth);
+                          setBoxColor(preset.boxColor);
+                          setBoxOpacity(preset.boxOpacity);
+                          setIsBold(preset.bold);
+                          setIsItalic(preset.italic);
+                          setIsUppercase(preset.uppercase);
+                        }}
+                        className="rounded-md border border-zinc-200 bg-white px-2 py-1 text-[10px] font-medium text-zinc-700 hover:border-[#D94A27] hover:text-[#D94A27] dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200"
+                      >
+                        {isVi ? preset.labelVi : preset.labelEn}
+                      </button>
+                    ))}
                   </div>
-                </div>
+
+                  {/* Drag Hint + Position Controls */}
+                  <div className="rounded-lg border border-zinc-200/80 bg-zinc-50/70 p-3 space-y-3 dark:border-zinc-800 dark:bg-[#0F1115]">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <span className="inline-flex items-center gap-1.5 font-medium text-zinc-700 dark:text-zinc-300">
+                        <Move className="h-3.5 w-3.5 text-indigo-600 dark:text-indigo-400" />
+                        X: <span className="font-mono">{posX.toFixed(0)}%</span> · Y:{" "}
+                        <span className="font-mono">{posY.toFixed(0)}%</span>
+                      </span>
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => setIsBold((v) => !v)}
+                          title={isVi ? "In đậm" : "Bold"}
+                          className={`rounded border px-1.5 py-0.5 text-[11px] font-bold ${
+                            isBold
+                              ? "border-[#121212] bg-[#121212] text-white dark:border-[#F3F3F1] dark:bg-[#F3F3F1] dark:text-[#0B0C0E]"
+                              : "border-zinc-200 bg-white text-zinc-600 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300"
+                          }`}
+                        >
+                          B
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setIsItalic((v) => !v)}
+                          title={isVi ? "In nghiêng" : "Italic"}
+                          className={`rounded border px-1.5 py-0.5 text-[11px] italic font-serif ${
+                            isItalic
+                              ? "border-[#121212] bg-[#121212] text-white dark:border-[#F3F3F1] dark:bg-[#F3F3F1] dark:text-[#0B0C0E]"
+                              : "border-zinc-200 bg-white text-zinc-600 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300"
+                          }`}
+                        >
+                          I
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setIsUppercase((v) => !v)}
+                          title={isVi ? "IN HOA toàn bộ" : "Uppercase"}
+                          className={`rounded border px-1.5 py-0.5 text-[10px] font-semibold ${
+                            isUppercase
+                              ? "border-[#121212] bg-[#121212] text-white dark:border-[#F3F3F1] dark:bg-[#F3F3F1] dark:text-[#0B0C0E]"
+                              : "border-zinc-200 bg-white text-zinc-600 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300"
+                          }`}
+                        >
+                          AA
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setPosX(50)}
+                          className="inline-flex items-center gap-1 rounded border border-zinc-200 bg-white px-2 py-0.5 text-[11px] text-zinc-600 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300"
+                        >
+                          <AlignCenterHorizontal className="h-3 w-3" />
+                          X=50%
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setPosX(50);
+                            setPosY(effectiveLandscape ? 86 : 82);
+                            setFontName("Be Vietnam Pro");
+                            setFontSize(48);
+                            setBoxOpacity(70);
+                            setBoxWidthPct(86);
+                            setBoxPadding(10);
+                            setLineHeight(1.4);
+                            setTextColor("#FFFFFF");
+                            setOutlineColor("#000000");
+                            setOutlineWidth(3);
+                            setBoxColor("#000000");
+                            setIsBold(true);
+                            setIsItalic(false);
+                            setIsUppercase(false);
+                          }}
+                          className="inline-flex items-center gap-1 rounded border border-zinc-200 bg-white px-1.5 py-0.5 text-[11px] text-zinc-600 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300"
+                        >
+                          <RotateCcw className="h-3 w-3" />
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Text & Outline / Box Colors */}
+                    <div className="grid grid-cols-2 gap-2.5 text-[11px]">
+                      <div className="space-y-1">
+                        <span className="text-zinc-600 dark:text-zinc-400">
+                          {isVi ? "Màu chữ" : "Text Color"}
+                        </span>
+                        <div className="flex items-center gap-1">
+                          {SUB_TEXT_SWATCHES.map((hex) => (
+                            <button
+                              key={hex}
+                              type="button"
+                              onClick={() => setTextColor(hex)}
+                              style={{ backgroundColor: hex }}
+                              className={`h-5 w-5 rounded border ${
+                                textColor.toUpperCase() === hex ? "ring-2 ring-[#D94A27] border-white" : "border-zinc-300"
+                              }`}
+                            />
+                          ))}
+                          <input
+                            type="color"
+                            value={textColor}
+                            onChange={(e) => setTextColor(e.target.value)}
+                            className="h-5 w-6 cursor-pointer rounded border border-zinc-300 bg-transparent p-0"
+                          />
+                        </div>
+                      </div>
+
+                      <div className="space-y-1">
+                        <span className="text-zinc-600 dark:text-zinc-400">
+                          {hardsubMode === "box_overlay"
+                            ? isVi
+                              ? "Màu hộp nền"
+                              : "Box Color"
+                            : isVi
+                            ? "Màu viền chữ"
+                            : "Outline Color"}
+                        </span>
+                        <div className="flex items-center gap-1">
+                          {SUB_OUTLINE_SWATCHES.map((hex) => {
+                            const currentHex = hardsubMode === "box_overlay" ? boxColor : outlineColor;
+                            return (
+                              <button
+                                key={hex}
+                                type="button"
+                                onClick={() =>
+                                  hardsubMode === "box_overlay" ? setBoxColor(hex) : setOutlineColor(hex)
+                                }
+                                style={{ backgroundColor: hex }}
+                                className={`h-5 w-5 rounded border ${
+                                  currentHex.toUpperCase() === hex ? "ring-2 ring-[#D94A27] border-white" : "border-zinc-300"
+                                }`}
+                              />
+                            );
+                          })}
+                          <input
+                            type="color"
+                            value={hardsubMode === "box_overlay" ? boxColor : outlineColor}
+                            onChange={(e) =>
+                              hardsubMode === "box_overlay"
+                                ? setBoxColor(e.target.value)
+                                : setOutlineColor(e.target.value)
+                            }
+                            className="h-5 w-6 cursor-pointer rounded border border-zinc-300 bg-transparent p-0"
+                          />
+                        </div>
+                      </div>
+                    </div>
+
+                    {hardsubMode !== "box_overlay" && (
+                      <div className="space-y-1">
+                        <div className="flex items-center justify-between text-xs">
+                          <span className="text-zinc-600 dark:text-zinc-400">
+                            {isVi ? "Độ dày viền chữ" : "Outline Width"}
+                          </span>
+                          <span className="font-mono text-xs font-medium text-zinc-700 dark:text-zinc-300">
+                            {outlineWidth.toFixed(1)}px
+                          </span>
+                        </div>
+                        <input
+                          type="range"
+                          min={0}
+                          max={6}
+                          step={0.5}
+                          value={outlineWidth}
+                          onChange={(e) => setOutlineWidth(Number(e.target.value))}
+                          className="w-full accent-[#D94A27]"
+                        />
+                      </div>
+                    )}
 
                 {/* Font Family Selector (loaded dynamically from presets/fonts/) */}
                 <div className="space-y-1">
@@ -1664,7 +2602,7 @@ function ReviewStudioContent() {
                 )}
               </div>
 
-              {/* Hardsub Mode Selector */}
+              {/* Hardsub Mode Selector (shown inside Style tab) */}
               <div className="grid grid-cols-3 rounded-md border border-[var(--border)] bg-[var(--surface)] p-0.5 gap-0.5">
                 {(["box_overlay", "blur", "clean"] as HardsubMode[]).map((m) => (
                   <button
@@ -1681,8 +2619,39 @@ function ReviewStudioContent() {
                   </button>
                 ))}
               </div>
+              </>
+              )}
 
-              {/* Free Edge Neural TTS Voiceover / Movie Narration */}
+              {/* TAB: CapCut Video Editing (Trim, Speed, Flip, Rotate, Zoom, Aspect, Color, Volume) */}
+              {studioTab === "video" && (
+                <ReviewVideoControls
+                  edits={videoEdits}
+                  duration={videoDuration}
+                  currentTime={currentTime}
+                  isVi={isVi}
+                  onChange={handleUpdateVideoEdits}
+                  onResetAll={() => setVideoEdits(DEFAULT_VIDEO_EDITS)}
+                />
+              )}
+
+              {/* TAB: Pinned Text Overlays (Titles, Watermarks, CTAs) */}
+              {studioTab === "overlay" && (
+                <ReviewOverlayControls
+                  overlays={textOverlays}
+                  activeOverlayId={activeOverlayId}
+                  currentTime={currentTime}
+                  duration={videoDuration}
+                  isVi={isVi}
+                  onSelectOverlay={setActiveOverlayId}
+                  onAddOverlay={handleAddOverlay}
+                  onUpdateOverlay={handleUpdateOverlay}
+                  onDuplicateOverlay={handleDuplicateOverlay}
+                  onDeleteOverlay={handleDeleteOverlay}
+                />
+              )}
+
+              {/* TAB: Free Edge Neural TTS Voiceover / Movie Narration */}
+              {studioTab === "voiceover" && (
               <div className="rounded-lg border border-zinc-200/80 bg-zinc-50/70 p-3 space-y-3 dark:border-zinc-800 dark:bg-[#0F1115]">
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2 min-w-0">
@@ -1903,6 +2872,7 @@ function ReviewStudioContent() {
                   </div>
                 )}
               </div>
+              )}
             </div>
           </div>
 
@@ -1923,11 +2893,67 @@ function ReviewStudioContent() {
                     <Plus className="h-3 w-3" />
                     {isVi ? "Thêm câu" : "Add cue"}
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowFindReplace((v) => !v)}
+                    title={isVi ? "Tìm & thay thế trong phụ đề" : "Find & Replace"}
+                    className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-medium transition-colors ${
+                      showFindReplace
+                        ? "border-[#D94A27] bg-[#D94A27]/10 text-[#D94A27]"
+                        : "border-[var(--border)] bg-[var(--surface)] text-[var(--muted)] hover:text-[var(--text)]"
+                    }`}
+                  >
+                    <Replace className="h-3 w-3" />
+                    {isVi ? "Tìm/Thay" : "Replace"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleShiftAllSegments(-0.2)}
+                    title={isVi ? "Dịch toàn bộ phụ đề sớm hơn 0.2s" : "Shift all cues -0.2s"}
+                    className="rounded border border-[var(--border)] bg-[var(--surface)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--muted)] hover:text-[var(--text)]"
+                  >
+                    All -0.2s
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleShiftAllSegments(0.2)}
+                    title={isVi ? "Dịch toàn bộ phụ đề trễ hơn 0.2s" : "Shift all cues +0.2s"}
+                    className="rounded border border-[var(--border)] bg-[var(--surface)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--muted)] hover:text-[var(--text)]"
+                  >
+                    All +0.2s
+                  </button>
                 </div>
                 <span className="font-mono text-xs text-zinc-500">
                   {selectedJob.target_language.toUpperCase()} · max {maxChars} {t.review.chars}/line
                 </span>
               </div>
+
+              {showFindReplace && (
+                <div className="flex flex-wrap items-center gap-2 rounded-md border border-zinc-200/80 bg-zinc-50 p-2 dark:border-zinc-800 dark:bg-zinc-900/60">
+                  <input
+                    type="text"
+                    value={findQuery}
+                    onChange={(e) => setFindQuery(e.target.value)}
+                    placeholder={isVi ? "Từ cần tìm..." : "Find..."}
+                    className="input-field py-1 text-xs flex-1 min-w-[110px]"
+                  />
+                  <input
+                    type="text"
+                    value={replaceQuery}
+                    onChange={(e) => setReplaceQuery(e.target.value)}
+                    placeholder={isVi ? "Thay bằng..." : "Replace with..."}
+                    className="input-field py-1 text-xs flex-1 min-w-[110px]"
+                  />
+                  <button
+                    type="button"
+                    disabled={!findQuery}
+                    onClick={handleReplaceAllInSubtitles}
+                    className="btn-secondary py-1 text-xs shrink-0 disabled:opacity-40"
+                  >
+                    {isVi ? "Thay tất cả" : "Replace all"}
+                  </button>
+                </div>
+              )}
 
               {segments.length === 0 ? (
                 <div className="rounded-md border border-dashed border-[var(--border)] p-8 text-center space-y-3">

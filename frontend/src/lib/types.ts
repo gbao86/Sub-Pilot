@@ -57,6 +57,39 @@ export interface TTSPresetOption {
   pitch_hz: number;
 }
 
+export type OutputAspectRatio = "original" | "9:16" | "16:9" | "1:1";
+export type AspectFitMode = "blur_bg" | "crop" | "black";
+
+export interface VideoEditConfig {
+  trim_start?: number;
+  trim_end?: number | null;
+  speed?: number;
+  flip_h?: boolean;
+  rotate?: 0 | 90 | 180 | 270;
+  zoom?: number;
+  brightness?: number;
+  contrast?: number;
+  saturation?: number;
+  color_preset?: string;
+  output_aspect?: OutputAspectRatio;
+  aspect_fit?: AspectFitMode;
+  video_volume?: number;
+}
+
+export interface TextOverlayItem {
+  id: string;
+  text: string;
+  pos_x_pct: number;
+  pos_y_pct: number;
+  font_size: number;
+  color: string;
+  bg_color: string;
+  bg_opacity: number;
+  bold: boolean;
+  start: number;
+  end: number; // 0 = show for entire video
+}
+
 export interface SubtitleStyle {
   font_name?: string;
   font_size?: number;
@@ -66,7 +99,16 @@ export interface SubtitleStyle {
   box_width_pct?: number;
   box_padding?: number;
   line_height?: number;
+  text_color?: string;
+  outline_color?: string;
+  outline_width?: number;
+  box_color?: string;
+  bold?: boolean;
+  italic?: boolean;
+  uppercase?: boolean;
   voiceover?: VoiceoverConfig;
+  video_edits?: VideoEditConfig;
+  text_overlays?: TextOverlayItem[];
 }
 
 export interface FontOption {
