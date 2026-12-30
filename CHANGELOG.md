@@ -5,6 +5,11 @@ Mọi thay đổi quan trọng của **Sub-Pilot** đều được ghi nhận đ
 ## [0.0.6] - 2026-12-30
 
 ### Tính năng mới
+- **Thanh toán VietQR tự động 100% (SePay Webhook + Gmail SMTP tự gửi tài khoản — `backend/api/routes/payments.py`, `backend/services/email_service.py`, `frontend/src/components/vietqr-modal.tsx`, `frontend/src/app/buy/page.tsx`)**
+  - **Trang mua tự động (`/buy`) & Modal VietQR 3 bước:** Khách chọn gói (`1 ngày / 7 ngày / 30 ngày / 90 ngày`), nhập email nhận tài khoản → hệ thống sinh mã đơn duy nhất (`SPXXXXXX`) + mã VietQR động khóa sẵn số tiền & nội dung CK → tự kiểm tra trạng thái thanh toán mỗi 5 giây (có đếm ngược hết hạn 30 phút).
+  - **Xác thực tiền vào tự động qua SePay Webhook (`POST /api/payments/sepay-webhook`):** Bảo vệ bằng `Authorization: Apikey <SEPAY_WEBHOOK_SECRET>` (constant-time), chống xử lý trùng giao dịch (`bank_tx_id`), kiểm tra đúng số tiền gói cước. Tự động **tạo tài khoản mới kèm mật khẩu ngẫu nhiên** hoặc **gia hạn cộng ngày + giữ mật khẩu cũ** nếu email đã tồn tại.
+  - **Tự gửi Email HTML qua Gmail SMTP App Password:** Gửi ngay tài khoản/mật khẩu tự sinh (hoặc xác nhận gia hạn), gói cước, hạn sử dụng, hạn mức video và nút đăng nhập thẳng về email khách mua; đồng thời nhắn Telegram báo đơn cho Admin.
+  - **API & Migration DB:** `POST /api/payments/orders`, `GET /api/payments/orders/{order_code}` (không bao giờ lộ mật khẩu), `POST /api/payments/sepay-webhook`, `GET /api/payments/admin/orders`, và migration `supabase/migrations/20261230_payment_orders.sql`.
 - **Mở rộng thư viện 19 font chữ kiểu CapCut hỗ trợ đầy đủ tiếng Việt & tiếng Anh (`backend/services/processor/presets/fonts/`, `frontend/src/app/review/page.tsx`)**
   - Bổ sung **17 bộ Google Fonts (OFL)** đã kiểm tra 100% bảng mã ký tự `A-Z/a-z/0-9` và đủ dấu tiếng Việt (`ă â đ ê ô ơ ư...`) vào `presets/fonts/` (cùng `Be Vietnam Pro` & `Montserrat` = **19 font**):
     - *Đậm / Giật tít TikTok & CapCut:* `Anton`, `Oswald`, `Barlow Condensed`, `Paytone One`, `Bungee`

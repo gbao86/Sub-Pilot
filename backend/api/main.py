@@ -6,7 +6,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, HTMLResponse
 
-from backend.api.routes import admin, analytics, auth, channels, fonts, jobs, providers, schedule, tts
+from backend.api.routes import admin, analytics, auth, channels, fonts, jobs, payments, providers, schedule, tts
 from backend.core.storage import LOCAL_STORAGE_ROOT
 
 app = FastAPI(
@@ -24,6 +24,7 @@ app.add_middleware(
 
 app.include_router(auth.router, prefix="/api")
 app.include_router(admin.router, prefix="/api")
+app.include_router(payments.router, prefix="/api")
 app.include_router(analytics.router, prefix="/api")
 app.include_router(jobs.router, prefix="/api")
 app.include_router(channels.router, prefix="/api")

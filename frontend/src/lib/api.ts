@@ -6,6 +6,8 @@ import type {
   DownloaderProvider,
   FontOption,
   HardsubMode,
+  PaymentOrderResponse,
+  PaymentOrderStatusResponse,
   PlatformType,
   PublicAppConfig,
   PublishMode,
@@ -124,6 +126,13 @@ export const api = {
 
   // Auth & Public Config
   getPublicConfig: () => apiFetch<PublicAppConfig>("/api/auth/public-config"),
+  createPaymentOrder: (payload: { email: string; plan_id: string; display_name?: string }) =>
+    apiFetch<PaymentOrderResponse>("/api/payments/orders", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  getPaymentOrderStatus: (orderCode: string) =>
+    apiFetch<PaymentOrderStatusResponse>(`/api/payments/orders/${encodeURIComponent(orderCode)}`),
   register: (payload: { email: string; password: string; display_name?: string }) =>
     apiFetch<AuthResponse>("/api/auth/register", { method: "POST", body: JSON.stringify(payload) }),
   login: (payload: { email: string; password: string }) =>

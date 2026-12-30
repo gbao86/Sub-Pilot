@@ -98,6 +98,15 @@ class Settings(BaseSettings):
     vietqr_account_no: Optional[str] = Field(default=None, alias="VIETQR_ACCOUNT_NO")
     vietqr_account_name: Optional[str] = Field(default=None, alias="VIETQR_ACCOUNT_NAME")
 
+    # Automated Checkout (SePay Webhook + Gmail SMTP App Password)
+    sepay_webhook_secret: Optional[str] = Field(default=None, alias="SEPAY_WEBHOOK_SECRET")
+    smtp_host: str = Field(default="smtp.gmail.com", alias="SMTP_HOST")
+    smtp_port: int = Field(default=587, alias="SMTP_PORT")
+    smtp_user: Optional[str] = Field(default=None, alias="SMTP_USER")
+    smtp_password: Optional[str] = Field(default=None, alias="SMTP_PASSWORD")
+    smtp_from_name: str = Field(default="Sub-Pilot", alias="SMTP_FROM_NAME")
+    app_public_url: str = Field(default="https://sub-pilot-delta.vercel.app", alias="APP_PUBLIC_URL")
+
     @model_validator(mode="after")
     def _decrypt_encrypted_secrets(self) -> "Settings":
         """Transparently decrypt any `enc:v1:...` secret fields using ENCRYPTION_KEY."""
@@ -116,6 +125,8 @@ class Settings(BaseSettings):
             "github_models_token",
             "tiktok_client_secret",
             "telegram_bot_token",
+            "sepay_webhook_secret",
+            "smtp_password",
         )
         for field_name in secret_fields:
             val = getattr(self, field_name, None)

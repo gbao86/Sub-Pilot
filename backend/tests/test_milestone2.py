@@ -22,6 +22,7 @@ class InMemoryDatabase:
         self.channels: dict[str, dict[str, Any]] = {}
         self.jobs: dict[str, dict[str, Any]] = {}
         self.schedules: dict[str, dict[str, Any]] = {}
+        self.payment_orders: dict[str, dict[str, Any]] = {}
         self.providers: dict[str, dict[str, Any]] = {
             "p1": {"id": "p1", "name": "zsangtao", "priority": 1, "is_active": True, "cooldown_seconds": 6},
             "p2": {"id": "p2", "name": "tikwm", "priority": 2, "is_active": True, "cooldown_seconds": 1},
@@ -73,6 +74,29 @@ class InMemoryDatabase:
             for row in store.values():
                 if row.get("user_id") is None:
                     row["user_id"] = user_id
+
+    def create_payment_order(self, data: dict[str, Any]) -> dict[str, Any]:
+        oid = str(uuid.uuid4())
+        row = {"id": oid, **data}
+        self.payment_orders[oid] = row
+        return row
+
+    def get_payment_order_by_code(self, order_code: str) -> Optional[dict[str, Any]]:
+        target = order_code.strip().upper()
+        return next((o for o in self.payment_orders.values() if o.get("order_code") == target), None)
+
+    def get_payment_order_by_bank_tx(self, bank_tx_id: str) -> Optional[dict[str, Any]]:
+        target = str(bank_tx_id)
+        return next((o for o in self.payment_orders.values() if str(o.get("bank_tx_id") or "") == target), None)
+
+    def update_payment_order(self, order_id: str, updates: dict[str, Any]) -> Optional[dict[str, Any]]:
+        if order_id not in self.payment_orders:
+            return None
+        self.payment_orders[order_id].update(updates)
+        return self.payment_orders[order_id]
+
+    def list_payment_orders(self, limit: int = 100) -> list[dict[str, Any]]:
+        return list(self.payment_orders.values())[:limit]
 
     def list_channels(
         self, active_only: bool = False, user_id: Optional[str] = None
@@ -534,4 +558,124 @@ def test_env_secret_encryption_and_settings_auto_decrypt(
     dec_count = decrypt_env_file(env_file)
     assert dec_count == 1
     assert "GROQ_API_KEY=gsk_abc" in env_file.read_text(encoding="utf-8")
+
+
+def test_sepay_auto_checkout_new_user_and_renewal(monkeypatch: pytest.MonkeyPatch) -> None:
+    import backend.api.routes.auth as auth_route
+    import backend.api.routes.payments as pay_route
+    from backend.core.config import Settings
+
+    fake_db = InMemoryDatabase()
+    fake_settings = Settings(
+        _env_file=None,
+        SEPAY_WEBHOOK_SECRET="sepay-test-secret-123",
+        VIETQR_BANK_ID="VCB",
+        VIETQR_ACCOUNT_NO="1020591535",
+        VIETQR_ACCOUNT_NAME="TRINH GIA BAO",
+        SMTP_USER="tiktokthu10@gmail.com",
+        SMTP_PASSWORD="app-password",
+    )
+    sent_emails: list[dict[str, Any]] = []
+
+    def fake_send_email(**kwargs: Any) -> tuple[bool, Optional[str]]:
+        sent_emails.append(kwargs)
+        return True, None
+
+    monkeypatch.setattr(pay_route, "get_settings", lambda: fake_settings)
+    monkeypatch.setattr(auth_route, "get_settings", lambda: fake_settings)
+    monkeypatch.setattr(pay_route, "send_account_credentials_email", fake_send_email)
+    monkeypatch.setattr(pay_route, "_notify_admin_telegram", lambda msg: None)
+    app.dependency_overrides[get_db] = lambda: fake_db
+
+    try:
+        client = TestClient(app)
+
+        # 1. Public order creation
+        r_order = client.post(
+            "/api/payments/orders",
+            json={"email": "buyer@example.com", "plan_id": "monthly_30d", "display_name": "Minh Anh"},
+        )
+        assert r_order.status_code == 201, r_order.text
+        order = r_order.json()
+        code = order["order_code"]
+        assert code.startswith("SP") and len(code) == 8
+        assert order["amount_vnd"] == 99000
+        assert "img.vietqr.io/image/VCB-1020591535" in order["qr_url"]
+        assert order["auto_verify_enabled"] is True
+
+        # 2. Public polling never leaks passwords
+        r_poll = client.get(f"/api/payments/orders/{code}")
+        assert r_poll.status_code == 200
+        assert r_poll.json()["status"] == "PENDING"
+        assert "password" not in str(r_poll.json()).lower()
+
+        # 3. Webhook rejects invalid API key
+        r_bad = client.post(
+            "/api/payments/sepay-webhook",
+            headers={"Authorization": "Apikey wrong-secret"},
+            json={"id": 1001, "transferType": "in", "transferAmount": 99000, "content": f"CK {code}"},
+        )
+        assert r_bad.status_code == 401
+
+        # 4. Valid SePay webhook provisions new user & sends credentials email
+        r_wh = client.post(
+            "/api/payments/sepay-webhook",
+            headers={"Authorization": "Apikey sepay-test-secret-123"},
+            json={
+                "id": 1001,
+                "transferType": "in",
+                "transferAmount": 99000,
+                "content": f"MBVCB.123456 {code} thanh toan",
+            },
+        )
+        assert r_wh.status_code == 200, r_wh.text
+        assert r_wh.json()["success"] is True
+        assert r_wh.json()["is_renewal"] is False
+        assert r_wh.json()["email_sent"] is True
+        assert len(sent_emails) == 1
+        emailed_pw = sent_emails[0]["plain_password"]
+        assert emailed_pw and len(emailed_pw) == 10
+
+        # 5. Duplicate webhook is idempotent
+        r_dup = client.post(
+            "/api/payments/sepay-webhook",
+            headers={"Authorization": "Apikey sepay-test-secret-123"},
+            json={"id": 1001, "transferType": "in", "transferAmount": 99000, "content": code},
+        )
+        assert r_dup.status_code == 200
+        assert r_dup.json().get("ignored") == "duplicate_tx"
+        assert len(sent_emails) == 1
+
+        # 6. Buyer can immediately log in with the auto-generated emailed password
+        r_login = client.post(
+            "/api/auth/login",
+            json={"email": "buyer@example.com", "password": emailed_pw},
+        )
+        assert r_login.status_code == 200, r_login.text
+        assert r_login.json()["user"]["plan"] == "monthly_30d"
+
+        # 7. Second order triggers automatic renewal (keeps existing password)
+        r_order2 = client.post(
+            "/api/payments/orders",
+            json={"email": "buyer@example.com", "plan_id": "weekly_7d"},
+        )
+        code2 = r_order2.json()["order_code"]
+        assert r_order2.json()["is_renewal"] is True
+
+        r_wh2 = client.post(
+            "/api/payments/sepay-webhook",
+            headers={"Authorization": "Apikey sepay-test-secret-123"},
+            json={"id": 1002, "transferType": "in", "transferAmount": 29000, "content": code2},
+        )
+        assert r_wh2.status_code == 200
+        assert r_wh2.json()["is_renewal"] is True
+        assert sent_emails[1]["plain_password"] is None
+        assert sent_emails[1]["is_renewal"] is True
+
+        # Status endpoint now shows PAID + email_sent
+        r_final = client.get(f"/api/payments/orders/{code2}")
+        assert r_final.json()["status"] == "PAID"
+        assert r_final.json()["email_sent"] is True
+    finally:
+        app.dependency_overrides.clear()
 

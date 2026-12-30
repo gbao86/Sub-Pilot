@@ -25,7 +25,7 @@ import { VietQRModal } from "./vietqr-modal";
 import { getPlanDisplayName } from "@/lib/plans";
 import type { JobStatus, ScheduleStatus } from "@/lib/types";
 
-const PUBLIC_PATHS = new Set(["/login", "/guide", "/terms", "/privacy"]);
+const PUBLIC_PATHS = new Set(["/login", "/buy", "/guide", "/terms", "/privacy"]);
 
 export function StatusBadge({ status }: { status: JobStatus | ScheduleStatus }) {
   const { t } = useApp();

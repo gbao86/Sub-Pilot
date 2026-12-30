@@ -238,6 +238,49 @@ class Database:
         res = self.client.table("scheduled_posts").delete().eq("id", post_id).execute()
         return bool(res.data)
 
+    # --- Payment Orders (Automated VietQR / SePay Checkout) ---
+
+    def create_payment_order(self, data: dict[str, Any]) -> dict[str, Any]:
+        res = self.client.table("payment_orders").insert(data).execute()
+        return res.data[0]
+
+    def get_payment_order_by_code(self, order_code: str) -> Optional[dict[str, Any]]:
+        res = (
+            self.client.table("payment_orders")
+            .select("*")
+            .eq("order_code", order_code.strip().upper())
+            .limit(1)
+            .execute()
+        )
+        rows = res.data or []
+        return rows[0] if rows else None
+
+    def get_payment_order_by_bank_tx(self, bank_tx_id: str) -> Optional[dict[str, Any]]:
+        res = (
+            self.client.table("payment_orders")
+            .select("*")
+            .eq("bank_tx_id", str(bank_tx_id))
+            .limit(1)
+            .execute()
+        )
+        rows = res.data or []
+        return rows[0] if rows else None
+
+    def update_payment_order(self, order_id: str, updates: dict[str, Any]) -> Optional[dict[str, Any]]:
+        res = self.client.table("payment_orders").update(updates).eq("id", order_id).execute()
+        rows = res.data or []
+        return rows[0] if rows else None
+
+    def list_payment_orders(self, limit: int = 100) -> list[dict[str, Any]]:
+        res = (
+            self.client.table("payment_orders")
+            .select("*")
+            .order("created_at", desc=True)
+            .limit(limit)
+            .execute()
+        )
+        return list(res.data or [])
+
 
 @lru_cache(maxsize=1)
 def get_db() -> Database:

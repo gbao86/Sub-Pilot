@@ -189,6 +189,39 @@ export interface AdminUserCreateResponse {
   plain_password: string;
 }
 
+export interface PaymentOrderResponse {
+  id?: string;
+  order_code: string;
+  email: string;
+  plan_id: string;
+  plan_name: string;
+  amount_vnd: number;
+  duration_days: number;
+  monthly_job_limit: number;
+  status: "PENDING" | "PAID" | "EXPIRED";
+  is_renewal: boolean;
+  bank_id: string;
+  account_no: string;
+  account_name: string;
+  qr_url: string;
+  memo: string;
+  expires_at: string;
+  auto_verify_enabled: boolean;
+  email_enabled: boolean;
+}
+
+export interface PaymentOrderStatusResponse {
+  order_code: string;
+  status: "PENDING" | "PAID" | "EXPIRED";
+  plan_id: string;
+  plan_name: string;
+  amount_vnd: number;
+  is_renewal: boolean;
+  email_sent: boolean;
+  paid_at?: string | null;
+  expires_at?: string | null;
+}
+
 export interface AuthResponse {
   access_token: string;
   token_type: string;
