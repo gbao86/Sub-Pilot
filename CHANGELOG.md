@@ -2,7 +2,7 @@
 
 Mọi thay đổi quan trọng của **Sub-Pilot** đều được ghi nhận đầy đủ tại đây.
 
-## [0.0.5] - 2026-12-29
+## [0.0.6] - 2026-12-30
 
 ### Tính năng mới
 - **Nâng cấp Review Studio thành trình dựng video kiểu CapCut đồng bộ 100% khi render (`review/page.tsx`, `review-video-controls.tsx`, `review-overlay-controls.tsx`, `subtitle-timeline.tsx`, `backend/services/processor/editor.py`, `backend/services/processor/subtitle.py`, `backend/services/pipeline.py`)**
@@ -13,6 +13,14 @@ Mọi thay đổi quan trọng của **Sub-Pilot** đều được ghi nhận đ
 - **Timeline phụ đề kéo thả & chỉnh sửa mốc thời gian kiểu CapCut (`frontend/src/components/subtitle-timeline.tsx`, `frontend/src/app/review/page.tsx`)**
   - **Timeline phụ đề tương tác ngay dưới khung video:** Kéo thân câu để dời vị trí (tự chặn chồng lấn `0.02s`), kéo 2 mép trái/phải để chỉnh `start`/`end` (tối thiểu `0.2s`) kèm tự tua video theo mép đang kéo, bấm/kéo thước thời gian để tua, zoom `16–160px/s`, tự cuộn theo vạch đỏ, cùng thanh công cụ `+ Thêm sub`, `Tách` tại vạch đỏ và `Xoá`.
   - **Thêm / sửa / xoá & chỉnh mốc thời gian trực tiếp trong danh sách `Phụ đề`:** Bổ sung nút `+ Thêm câu`, trạng thái trống có nút `+ Thêm phụ đề đầu tiên`, ô nhập tay `MM:SS.cc` cho `start`/`end` từng câu, nút chèn sau (`+`) & xoá câu, và thanh chỉnh nhanh trên câu đang chọn (`Đặt đầu =`, `Đặt cuối =`, `-0.1s`, `+0.1s`).
+
+### Cải tiến
+- **Hỗ trợ phụ đề nhiều dòng (bấm Enter / xuống dòng trên điện thoại) & giữ nguyên khi render (`review/page.tsx`, `subtitle-timeline.tsx`, `backend/services/processor/subtitle.py`):** Chuyển ô nhập phụ đề từ `<input>` sang `<textarea>` tự giãn chiều cao (`enterKeyHint="enter"`), hiển thị đúng dòng bằng `whitespace-pre-wrap` trên video preview, không tự tua video khi chạm chỉnh trong câu đang chọn, và giữ nguyên chính xác các ngắt dòng `\n` (kể cả 3+ dòng) thành `\N` trong file `.ass` khi FFmpeg render.
+- **Đồng bộ phiên bản `v0.0.6`:** Cập nhật badge & phiên bản trên `README.md`, `frontend/package.json`, `backend/api/main.py`, `/terms` và `/privacy`.
+
+## [0.0.5] - 2026-12-29
+
+### Tính năng mới
 - **Chuyển đổi sang mô hình SaaS thương mại (Gói B — `landing-page.tsx`, `vietqr-modal.tsx`, `zalo-float.tsx`, `backend/api/routes/admin.py`, `frontend/src/app/admin/page.tsx`)**
   - **Trang giới thiệu thương mại (`/` khi chưa đăng nhập):** Đầy đủ Hero, 6 nhóm tính năng, FAQ, **bảng giá 4 gói** (`5.000đ/ngày`, `29.000đ/7 ngày`, `99.000đ/30 ngày`, `249.000đ/90 ngày`) và nút **Zalo nổi (`sđt`)** ở mọi trang.
   - **Thanh toán VietQR:** Modal quét mã QR tự tạo theo gói + nội dung CK tự động (`SUBPILOT <GÓI> <LIÊN HỆ>`), hỗ trợ copy nhanh STK/số tiền/nội dung và nút nhắn Zalo kích hoạt.
@@ -22,7 +30,6 @@ Mọi thay đổi quan trọng của **Sub-Pilot** đều được ghi nhận đ
   - **Migration DB:** `supabase/migrations/20261229_commercial_saas.sql`.
 
 ### Cải tiến
-- **Hỗ trợ phụ đề nhiều dòng (bấm Enter / xuống dòng trên điện thoại) & giữ nguyên khi render (`review/page.tsx`, `subtitle-timeline.tsx`, `backend/services/processor/subtitle.py`):** Chuyển ô nhập phụ đề từ `<input>` sang `<textarea>` tự giãn chiều cao (`enterKeyHint="enter"`), hiển thị đúng dòng bằng `whitespace-pre-wrap` trên video preview, không tự tua video khi chạm chỉnh trong câu đang chọn, và giữ nguyên chính xác các ngắt dòng `\n` (kể cả 3+ dòng) thành `\N` trong file `.ass` khi FFmpeg render.
 - **Cập nhật song ngữ `VI | EN` cho `/terms` và `/privacy`:** Viết lại toàn bộ Điều khoản sử dụng & Chính sách bảo mật theo đúng mô hình SaaS thương mại `v0.0.5` (tự đổi ngôn ngữ theo giao diện, kèm thông tin liên hệ Zalo `0868 092 445` & email).
 - **Kiểm thử SaaS (`backend/tests/test_milestone2.py`):** Mở rộng bộ test kiểm tra khóa đăng ký công khai, `GET /api/auth/public-config`, `POST/PATCH /api/admin/users`, chặn vượt `monthly_job_limit`, chặn tài khoản bị khóa/hết hạn và `POST /api/auth/change-password`.
 - **Đồng bộ phiên bản `v0.0.5`:** Cập nhật badge & phiên bản trên `README.md`, `frontend/package.json`, `backend/api/main.py`, `/terms` và `/privacy`.
