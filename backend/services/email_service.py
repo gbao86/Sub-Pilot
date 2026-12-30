@@ -49,7 +49,7 @@ def send_account_credentials_email(
     smtp_user = (cfg.smtp_user or "").strip()
     smtp_password = (cfg.smtp_password or "").strip()
     smtp_host = (cfg.smtp_host or "smtp.gmail.com").strip()
-    smtp_port = int(cfg.smtp_port or 587)
+    smtp_port = cfg.smtp_port or 587
     from_name = (cfg.smtp_from_name or "Sub-Pilot").strip()
     app_url = (cfg.app_public_url or "https://sub-pilot-delta.vercel.app").rstrip("/")
     login_url = f"{app_url}/login"
@@ -185,8 +185,8 @@ def send_account_credentials_email(
 </html>"""
 
     msg = MIMEMultipart("alternative")
-    msg["Subject"] = Header(subject, "utf-8")
-    msg["From"] = formataddr((str(Header(from_name, "utf-8")), smtp_user))
+    msg["Subject"] = Header(subject, "utf-8").encode()
+    msg["From"] = formataddr((Header(from_name, "utf-8").encode(), smtp_user))
     msg["To"] = to_email
     msg.attach(MIMEText(text_body, "plain", "utf-8"))
     msg.attach(MIMEText(html_body, "html", "utf-8"))
