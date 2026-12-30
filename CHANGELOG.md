@@ -5,6 +5,14 @@ Mọi thay đổi quan trọng của **Sub-Pilot** đều được ghi nhận đ
 ## [0.0.6] - 2026-12-30
 
 ### Tính năng mới
+- **Mở rộng thư viện 19 font chữ kiểu CapCut hỗ trợ đầy đủ tiếng Việt & tiếng Anh (`backend/services/processor/presets/fonts/`, `frontend/src/app/review/page.tsx`)**
+  - Bổ sung **17 bộ Google Fonts (OFL)** đã kiểm tra 100% bảng mã ký tự `A-Z/a-z/0-9` và đủ dấu tiếng Việt (`ă â đ ê ô ơ ư...`) vào `presets/fonts/` (cùng `Be Vietnam Pro` & `Montserrat` = **19 font**):
+    - *Đậm / Giật tít TikTok & CapCut:* `Anton`, `Oswald`, `Barlow Condensed`, `Paytone One`, `Bungee`
+    - *Hiện đại / Review phim:* `Lexend`, `Plus Jakarta Sans`, `Nunito`, `Quicksand`, `Roboto Condensed`
+    - *Điện ảnh / Cổ trang (Serif):* `Playfair Display`, `Merriweather`, `Lora`
+    - *Viết tay / Vlog / Dễ thương:* `Dancing Script`, `Pacifico`, `Patrick Hand`, `Mali`
+  - Mở rộng dải `font-weight: 100 900` trong `@font-face` động để các font 1 nét (`Anton`, `Bungee`, `Pacifico`, `Paytone One`, `Patrick Hand`) và chữ thường hiển thị chính xác; hiển thị xem trước trực tiếp kiểu chữ ngay trong dropdown chọn font kèm tổng số lượng font.
+  - Đồng bộ toàn bộ 19 font vào container Modal qua `fc-cache -f -v` để bản xem trước & bản render FFmpeg/libass khớp 1:1.
 - **Nâng cấp Review Studio thành trình dựng video kiểu CapCut đồng bộ 100% khi render (`review/page.tsx`, `review-video-controls.tsx`, `review-overlay-controls.tsx`, `subtitle-timeline.tsx`, `backend/services/processor/editor.py`, `backend/services/processor/subtitle.py`, `backend/services/pipeline.py`)**
   - **Cắt ghép & chỉnh sửa video trực tiếp (WYSIWYG với FFmpeg):** Cắt đầu/cuối video (kéo mép trực tiếp trên track video của timeline hoặc bấm `Đặt đầu cắt`/`Đặt cuối cắt`), tốc độ phát (`0.5x–2x`), lật ngang (mirror), xoay `90°/180°/270°`, phóng to giữa (`100%–160%`), đổi tỷ lệ xuất (`Gốc`, `9:16`, `16:9`, `1:1`) với 3 chế độ khung (`Nền mờ CapCut`, `Cắt đầy`, `Viền đen`), 5 bộ lọc màu + thanh sáng/tương phản/bão hòa, và chỉnh âm lượng gốc (`0%–200%` / tắt tiếng).
   - **Lớp chữ nổi kéo thả (Text Overlays):** Thêm nhanh `Tiêu đề phim`, `Watermark`, `Kêu gọi CTA`, kéo thả trực tiếp trên màn hình video có hút tâm `X=50%`, chỉnh cỡ chữ/màu chữ/nền pill/thời gian hiển thị (toàn video hoặc theo đoạn). Xuất trực tiếp vào layer riêng của `.ass` khi render.

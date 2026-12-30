@@ -523,7 +523,7 @@ function ReviewStudioContent() {
     const css = availableFonts
       .map(
         (f) =>
-          `@font-face { font-family: "${f.family}"; src: url("${base}${f.preview_url}"); font-weight: 700; font-display: swap; }`
+          `@font-face { font-family: "${f.family}"; src: url("${base}${f.preview_url}"); font-weight: 100 900; font-display: swap; }`
       )
       .join("\n");
     const styleId = "subpilot-dynamic-fonts";
@@ -2453,16 +2453,21 @@ function ReviewStudioContent() {
                 {/* Font Family Selector (loaded dynamically from presets/fonts/) */}
                 <div className="space-y-1">
                   <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300">
-                    Font chữ / Font Family
+                    Font chữ / Font Family ({availableFonts.length || 2})
                   </label>
                   <select
                     value={fontName}
                     onChange={(e) => setFontName(e.target.value)}
+                    style={{ fontFamily: `"${fontName}", sans-serif` }}
                     className="input-field py-1.5 text-xs"
                   >
                     {availableFonts.length > 0 ? (
                       availableFonts.map((f) => (
-                        <option key={f.family} value={f.family}>
+                        <option
+                          key={f.family}
+                          value={f.family}
+                          style={{ fontFamily: `"${f.family}", sans-serif` }}
+                        >
                           {f.family} ({f.file_count} files)
                         </option>
                       ))

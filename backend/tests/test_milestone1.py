@@ -706,7 +706,7 @@ def test_ass_font_metric_compensation_and_play_res(tmp_path: Path) -> None:
     )
     vf = cmd[cmd.index("-vf") + 1]
     assert "fontsdir=" in vf
-    assert ("Be_Vietnam_Pro" in vf) or ("Montserrat" in vf)
+    assert "presets/fonts/" in vf and "fontsdir=''" not in vf
 
 
 def test_tts_catalog_presets_and_formatting() -> None:
@@ -810,6 +810,24 @@ def test_tts_pitch_fallback_and_no_pitch_voice(monkeypatch: pytest.MonkeyPatch) 
     out3 = tts_mod.synthesize_text_mp3_bytes("Xin chào", voice="fake-VoiceNoPitch", pitch_hz=-6)
     assert out3 == b"ID3-ok"
     assert calls == [("fake-VoiceNoPitch", "+0Hz")]
+
+
+def test_bundled_fonts_catalog_and_resolution() -> None:
+    from backend.api.routes.fonts import list_fonts
+    from backend.services.processor.subtitle import (
+        get_libass_font_scale_ratio,
+        resolve_font_dir_for_family,
+    )
+
+    catalog = list_fonts()
+    assert len(catalog) >= 15, f"Expected >=15 bundled fonts, got {len(catalog)}"
+    for item in catalog:
+        fam = item["family"]
+        leaf = resolve_font_dir_for_family(fam)
+        assert leaf is not None and leaf.exists(), f"Missing font dir for {fam}"
+        assert any(leaf.glob("*.ttf")) or any(leaf.glob("*.otf")), f"No font files in {leaf}"
+        ratio = get_libass_font_scale_ratio(fam)
+        assert ratio >= 1.0, f"Invalid libass scale ratio for {fam}: {ratio}"
 
 
 
