@@ -74,6 +74,18 @@
 
 ---
 
+## ⚖️ Tuyên bố miễn trừ trách nhiệm (Legal & Copyright Disclaimer)
+
+> **Tiếng Việt (Tuân thủ pháp luật Việt Nam):**
+> Dự án **Sub-Pilot** được xây dựng dưới dạng **công cụ phần mềm kỹ thuật trung gian** (theo tinh thần **Điều 198b Luật Sở hữu trí tuệ Việt Nam sửa đổi, bổ sung năm 2022 – Luật số 07/2022/QH15** và **Nghị định 17/2023/NĐ-CP**) phục vụ mục đích học tập, nghiên cứu tự động hóa và hỗ trợ dịch/biên tập phụ đề cho **các nội dung mà người dùng sở hữu hợp pháp, được cấp phép, hoặc thuộc trường hợp ngoại lệ luật định (Điều 25, 32 Luật SHTT)**.
+> Tác giả **không** tạo lập kho nội dung công khai, **không** phân phối video của bên thứ ba, **không** liên kết/tài trợ bởi Douyin, TikTok, YouTube, Meta/Facebook, Instagram hay X, và **không chịu trách nhiệm dân sự, hành chính hay hình sự** đối với bất kỳ hành vi sử dụng nào vi phạm luật bản quyền, Luật An ninh mạng 2018 hoặc điều khoản dịch vụ của bên thứ ba. Người sử dụng hoàn toàn tự chịu trách nhiệm trước pháp luật.
+> Khiếu nại bản quyền / yêu cầu gỡ bỏ (*Notice & Takedown*): gửi email về **[tiktokthu10@gmail.com](mailto:tiktokthu10@gmail.com)** với tiêu đề `[Copyright / DMCA Notice]` để được xử lý trong **24–72 giờ làm việc**.
+
+> **English (DMCA & Safe Harbor):**
+> **Sub-Pilot** is provided strictly as a neutral technical tool for educational research and lawful subtitle/video editing of content that you own or are expressly authorized to use. It is **not** affiliated with Douyin, TikTok, YouTube, Meta/Facebook, Instagram, or X. Users remain solely responsible for compliance with applicable copyright laws and third-party platform terms. For Notice & Takedown / DMCA inquiries (17 U.S.C. § 512), contact **[tiktokthu10@gmail.com](mailto:tiktokthu10@gmail.com)** (`[Copyright / DMCA Notice]`) for removal within **24–72 business hours**.
+
+---
+
 ## 📚 Tài liệu & Hướng dẫn
 
 - 🛠️ **[Hướng dẫn Cài đặt, Chạy Local, Deploy Cloud & Đóng góp](CONTRIBUTING.md)** *(toàn bộ Quick Start, mã hóa `.env`, pytest và triển khai Cloud Free-Tier)*

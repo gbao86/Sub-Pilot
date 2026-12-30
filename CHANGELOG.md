@@ -15,6 +15,10 @@ Mọi thay đổi quan trọng của **Sub-Pilot** đều được ghi nhận đ
   - **Thêm / sửa / xoá & chỉnh mốc thời gian trực tiếp trong danh sách `Phụ đề`:** Bổ sung nút `+ Thêm câu`, trạng thái trống có nút `+ Thêm phụ đề đầu tiên`, ô nhập tay `MM:SS.cc` cho `start`/`end` từng câu, nút chèn sau (`+`) & xoá câu, và thanh chỉnh nhanh trên câu đang chọn (`Đặt đầu =`, `Đặt cuối =`, `-0.1s`, `+0.1s`).
 
 ### Cải tiến
+- **Tích hợp 4 lớp miễn trừ trách nhiệm bản quyền theo pháp luật Việt Nam (`/terms`, `/`, `app-shell.tsx`, `landing-page.tsx`, `README.md`):**
+  - Mở rộng [terms/page.tsx](frontend/src/app/terms/page.tsx) (song ngữ VI/EN) theo **Điều 198b, 25, 32 Luật Sở hữu trí tuệ VN (07/2022/QH15)**, **Nghị định 17/2023/NĐ-CP**, **Luật An ninh mạng 2018**, **Bộ luật Dân sự 2015** và thông lệ **DMCA (17 U.S.C. § 512)** kèm quy trình gỡ bỏ **Notice & Takedown** (24–72 giờ làm việc) và chính sách *Repeat Infringer*.
+  - Bổ sung **checkbox xác nhận quyền sử dụng hợp pháp & bản quyền** bắt buộc trước khi gửi link xử lý tại trang Thêm nhanh (`/`), lưu trạng thái trong `localStorage`.
+  - Bổ sung dòng miễn trừ trách nhiệm ngắn gọn & tuyên bố độc lập nền tảng ở Footer ứng dụng, Landing Page và khối **Legal & Copyright Disclaimer** song ngữ trên `README.md`.
 - **Hỗ trợ phụ đề nhiều dòng (bấm Enter / xuống dòng trên điện thoại) & giữ nguyên khi render (`review/page.tsx`, `subtitle-timeline.tsx`, `backend/services/processor/subtitle.py`):** Chuyển ô nhập phụ đề từ `<input>` sang `<textarea>` tự giãn chiều cao (`enterKeyHint="enter"`), hiển thị đúng dòng bằng `whitespace-pre-wrap` trên video preview, không tự tua video khi chạm chỉnh trong câu đang chọn, và giữ nguyên chính xác các ngắt dòng `\n` (kể cả 3+ dòng) thành `\N` trong file `.ass` khi FFmpeg render.
 - **Đồng bộ phiên bản `v0.0.6`:** Cập nhật badge & phiên bản trên `README.md`, `frontend/package.json`, `backend/api/main.py`, `/terms` và `/privacy`.
 

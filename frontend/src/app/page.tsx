@@ -59,6 +59,7 @@ function QuickAddContent() {
   const [targetLanguage, setTargetLanguage] = useState<TargetLanguage>("vi");
   const [hardsubMode, setHardsubMode] = useState<HardsubMode>("box_overlay");
   const [autoApprove, setAutoApprove] = useState(false);
+  const [copyrightConfirmed, setCopyrightConfirmed] = useState(false);
 
   const [channels, setChannels] = useState<Channel[]>([]);
   const [jobs, setJobs] = useState<VideoJob[]>([]);
@@ -69,6 +70,25 @@ function QuickAddContent() {
   const [pollResetTick, setPollResetTick] = useState(0);
   const jobsRef = useRef<VideoJob[]>(jobs);
   jobsRef.current = jobs;
+
+  useEffect(() => {
+    try {
+      if (window.localStorage.getItem("subpilot_copyright_ok") === "1") {
+        setCopyrightConfirmed(true);
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
+
+  const handleToggleCopyright = (checked: boolean) => {
+    setCopyrightConfirmed(checked);
+    try {
+      window.localStorage.setItem("subpilot_copyright_ok", checked ? "1" : "0");
+    } catch {
+      // ignore storage errors
+    }
+  };
 
   // Support PWA Web Share Target (?url=...&text=...)
   useEffect(() => {
@@ -132,6 +152,14 @@ function QuickAddContent() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (detectedLinks.length === 0) return;
+    if (!copyrightConfirmed) {
+      setErrorMsg(
+        isVi
+          ? "Vui lòng xác nhận cam kết quyền sử dụng hợp pháp & bản quyền trước khi bắt đầu xử lý."
+          : "Please confirm you have lawful rights to process this media before continuing."
+      );
+      return;
+    }
 
     setSubmitting(true);
     setNotice(null);
@@ -402,30 +430,60 @@ function QuickAddContent() {
           </div>
         </div>
 
-        {/* Footer Actions */}
-        <div className="flex flex-col gap-4 pt-4 border-t border-[var(--border)] sm:flex-row sm:items-center sm:justify-between">
-          <label className="inline-flex cursor-pointer items-center gap-2.5 text-sm text-[var(--muted)]">
+        {/* Footer Actions + Copyright Attestation */}
+        <div className="space-y-4 pt-4 border-t border-[var(--border)]">
+          <label className="flex cursor-pointer items-start gap-2.5 rounded-md border border-[var(--border)] bg-[var(--bg)]/70 px-3 py-2.5 text-xs leading-relaxed text-[var(--muted)]">
             <input
               type="checkbox"
-              checked={autoApprove}
-              onChange={(e) => setAutoApprove(e.target.checked)}
-              className="h-4 w-4 rounded border-[var(--border)] accent-[#D94A27]"
+              checked={copyrightConfirmed}
+              onChange={(e) => handleToggleCopyright(e.target.checked)}
+              className="mt-0.5 h-4 w-4 shrink-0 rounded border-[var(--border)] accent-[#D94A27]"
             />
-            <span>{t.quickAdd.autoApprove}</span>
+            <span>
+              {isVi ? (
+                <>
+                  Tôi xác nhận có quyền sử dụng hợp pháp đối với nội dung từ đường dẫn này và tự chịu toàn bộ trách nhiệm về bản quyền theo{" "}
+                  <Link href="/terms" className="font-medium text-[#D94A27] underline underline-offset-2 dark:text-[#F06441]">
+                    Điều khoản sử dụng
+                  </Link>{" "}
+                  (Luật SHTT Việt Nam).
+                </>
+              ) : (
+                <>
+                  I confirm I have lawful rights or permission to process this media and accept sole copyright responsibility under the{" "}
+                  <Link href="/terms" className="font-medium text-[#D94A27] underline underline-offset-2 dark:text-[#F06441]">
+                    Terms of Service
+                  </Link>
+                  .
+                </>
+              )}
+            </span>
           </label>
 
-          <button
-            type="submit"
-            disabled={submitting || detectedLinks.length === 0}
-            className="btn-accent sm:w-auto w-full"
-          >
-            <Sparkles className="h-4 w-4" />
-            {submitting
-              ? t.quickAdd.submitting
-              : mode === "batch" || detectedLinks.length > 1
-              ? t.quickAdd.submitBatch
-              : t.quickAdd.submitSingle}
-          </button>
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+            <label className="inline-flex cursor-pointer items-center gap-2.5 text-sm text-[var(--muted)]">
+              <input
+                type="checkbox"
+                checked={autoApprove}
+                onChange={(e) => setAutoApprove(e.target.checked)}
+                className="h-4 w-4 rounded border-[var(--border)] accent-[#D94A27]"
+              />
+              <span>{t.quickAdd.autoApprove}</span>
+            </label>
+
+            <button
+              type="submit"
+              disabled={submitting || detectedLinks.length === 0 || !copyrightConfirmed}
+              className="btn-accent sm:w-auto w-full disabled:opacity-50"
+            >
+              <Sparkles className="h-4 w-4" />
+              {submitting
+                ? t.quickAdd.submitting
+                : mode === "batch" || detectedLinks.length > 1
+                ? t.quickAdd.submitBatch
+                : t.quickAdd.submitSingle}
+            </button>
+          </div>
         </div>
 
         {notice && (

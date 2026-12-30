@@ -333,21 +333,42 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           )}
         </main>
 
-        <footer className="mx-auto w-full max-w-6xl border-t border-[var(--border)] px-4 py-4 md:px-10 flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--muted)]">
-          <span>© 2026 Sub-Pilot · Trịnh Gia Bảo</span>
-          <div className="flex items-center gap-3">
-            <Link href="/guide" className="hover:text-[var(--text)] transition-colors duration-150">
-              {t.nav.guide}
-            </Link>
-            <span>·</span>
-            <Link href="/terms" className="hover:text-[var(--text)] transition-colors duration-150">
-              Terms of Service
-            </Link>
-            <span>·</span>
-            <Link href="/privacy" className="hover:text-[var(--text)] transition-colors duration-150">
-              Privacy Policy
-            </Link>
+        <footer className="mx-auto w-full max-w-6xl border-t border-[var(--border)] px-4 py-4 md:px-10 space-y-2 text-xs text-[var(--muted)]">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span>© 2026 Sub-Pilot · Trịnh Gia Bảo</span>
+            <div className="flex items-center gap-3">
+              <Link href="/guide" className="hover:text-[var(--text)] transition-colors duration-150">
+                {t.nav.guide}
+              </Link>
+              <span>·</span>
+              <Link href="/terms" className="hover:text-[var(--text)] transition-colors duration-150">
+                Terms of Service
+              </Link>
+              <span>·</span>
+              <Link href="/privacy" className="hover:text-[var(--text)] transition-colors duration-150">
+                Privacy Policy
+              </Link>
+            </div>
           </div>
+          <p className="text-[11px] leading-relaxed text-[var(--muted)]/85">
+            {isVi ? (
+              <>
+                Sub-Pilot là công cụ biên tập kỹ thuật độc lập, không liên kết với Douyin, TikTok, YouTube, Meta hay X. Người dùng tự chịu trách nhiệm pháp lý về bản quyền nội dung xử lý theo{" "}
+                <Link href="/terms" className="underline underline-offset-2 hover:text-[var(--text)]">
+                  Điều khoản &amp; Miễn trừ trách nhiệm
+                </Link>{" "}
+                (Luật SHTT VN &amp; DMCA).
+              </>
+            ) : (
+              <>
+                Sub-Pilot is an independent technical editing tool, not affiliated with Douyin, TikTok, YouTube, Meta, or X. Users remain solely responsible for content copyright under our{" "}
+                <Link href="/terms" className="underline underline-offset-2 hover:text-[var(--text)]">
+                  Terms &amp; Copyright Policy
+                </Link>
+                .
+              </>
+            )}
+          </p>
         </footer>
       </div>
 
