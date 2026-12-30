@@ -18,8 +18,8 @@ export default function TermsPage() {
         </h1>
         <p className="text-xs text-[var(--muted)]">
           {isVi
-            ? "Cập nhật lần cuối: 30/12/2026 · Sub-Pilot (v0.0.6)"
-            : "Last updated: December 30, 2026 · Sub-Pilot (v0.0.6)"}
+            ? "Cập nhật lần cuối: 31/12/2026 · Sub-Pilot (v0.0.7)"
+            : "Last updated: December 31, 2026 · Sub-Pilot (v0.0.7)"}
         </p>
       </header>
 

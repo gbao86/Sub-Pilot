@@ -196,12 +196,16 @@ export function VietQRCheckoutBody({
                 ? "Hệ thống đã xác nhận tiền vào và kích hoạt gói cước của bạn."
                 : "Your transfer was verified and your plan is now active."
               : order
-              ? isVi
-                ? "Chuyển đúng số tiền và nội dung bên dưới — hệ thống tự động kích hoạt sau 5–10 giây."
-                : "Transfer the exact amount and code below — auto-activation takes 5–10 seconds."
+              ? order.auto_verify_enabled
+                ? isVi
+                  ? "Chuyển đúng số tiền và nội dung bên dưới — hệ thống tự động kích hoạt sau 5–10 giây."
+                  : "Transfer the exact amount and code below — auto-activation takes 5–10 seconds."
+                : isVi
+                ? "Quét mã VietQR chuyển đúng số tiền & mã đơn → Admin xác nhận nhanh, tài khoản sẽ tự gửi về email của bạn!"
+                : "Scan VietQR with the exact amount & memo → once confirmed, login details are emailed automatically!"
               : isVi
-              ? "Chọn gói → Nhập email → Quét VietQR → Tự nhận tài khoản qua email trong vài giây."
-              : "Choose a plan → Enter email → Scan VietQR → Receive login details by email automatically."}
+              ? "Chọn gói → Nhập email → Quét VietQR → Nhận tài khoản qua email ngay sau khi xác nhận."
+              : "Choose a plan → Enter email → Scan VietQR → Receive login details by email."}
           </p>
         </div>
         {onClose && (

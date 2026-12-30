@@ -85,6 +85,9 @@ class InMemoryDatabase:
         target = order_code.strip().upper()
         return next((o for o in self.payment_orders.values() if o.get("order_code") == target), None)
 
+    def get_payment_order_by_id(self, order_id: str) -> Optional[dict[str, Any]]:
+        return self.payment_orders.get(order_id)
+
     def get_payment_order_by_bank_tx(self, bank_tx_id: str) -> Optional[dict[str, Any]]:
         target = str(bank_tx_id)
         return next((o for o in self.payment_orders.values() if str(o.get("bank_tx_id") or "") == target), None)
@@ -94,6 +97,9 @@ class InMemoryDatabase:
             return None
         self.payment_orders[order_id].update(updates)
         return self.payment_orders[order_id]
+
+    def delete_payment_order(self, order_id: str) -> bool:
+        return self.payment_orders.pop(order_id, None) is not None
 
     def list_payment_orders(self, limit: int = 100) -> list[dict[str, Any]]:
         return list(self.payment_orders.values())[:limit]
@@ -676,6 +682,92 @@ def test_sepay_auto_checkout_new_user_and_renewal(monkeypatch: pytest.MonkeyPatc
         r_final = client.get(f"/api/payments/orders/{code2}")
         assert r_final.json()["status"] == "PAID"
         assert r_final.json()["email_sent"] is True
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_admin_manual_approve_order_and_email(monkeypatch: pytest.MonkeyPatch) -> None:
+    import backend.api.routes.auth as auth_route
+    import backend.api.routes.payments as pay_route
+    from backend.core.auth import hash_password
+    from backend.core.config import Settings
+
+    fake_db = InMemoryDatabase()
+    fake_settings = Settings(
+        _env_file=None,
+        SEPAY_WEBHOOK_SECRET=None,
+        VIETQR_BANK_ID="VCB",
+        VIETQR_ACCOUNT_NO="1020591535",
+        VIETQR_ACCOUNT_NAME="TRINH GIA BAO",
+        SMTP_USER="tiktokthu10@gmail.com",
+        SMTP_PASSWORD="app-password",
+    )
+    sent_emails: list[dict[str, Any]] = []
+
+    def fake_send_email(**kwargs: Any) -> tuple[bool, Optional[str]]:
+        sent_emails.append(kwargs)
+        return True, None
+
+    fake_db.create_user(
+        {
+            "email": "admin@test.com",
+            "display_name": "Admin",
+            "password_hash": hash_password("Admin1234"),
+            "role": "admin",
+            "is_active": True,
+            "plan": "admin",
+            "monthly_job_limit": 0,
+        }
+    )
+
+    monkeypatch.setattr(pay_route, "get_settings", lambda: fake_settings)
+    monkeypatch.setattr(auth_route, "get_settings", lambda: fake_settings)
+    monkeypatch.setattr(pay_route, "send_account_credentials_email", fake_send_email)
+    monkeypatch.setattr(pay_route, "_notify_admin_telegram", lambda msg: None)
+    app.dependency_overrides[get_db] = lambda: fake_db
+
+    try:
+        client = TestClient(app)
+
+        # Admin login
+        tok = client.post("/api/auth/login", json={"email": "admin@test.com", "password": "Admin1234"}).json()["access_token"]
+        headers = {"Authorization": f"Bearer {tok}"}
+
+        # 1. Buyer creates order while SePay is dormant (auto_verify_enabled is False)
+        r_order = client.post(
+            "/api/payments/orders",
+            json={"email": "vcb@buyer.com", "plan_id": "weekly_7d", "display_name": "Bao Test"},
+        )
+        assert r_order.status_code == 201
+        order = r_order.json()
+        assert order["auto_verify_enabled"] is False
+        order_id = order["id"]
+
+        # 2. Admin approves order with 1 click -> creates user & emails generated password
+        r_approve = client.post(f"/api/payments/admin/orders/{order_id}/approve", headers=headers)
+        assert r_approve.status_code == 200, r_approve.text
+        res = r_approve.json()
+        assert res["order"]["status"] == "PAID"
+        assert res["email_sent"] is True
+        assert res["plain_password"] and len(res["plain_password"]) == 10
+        assert len(sent_emails) == 1
+
+        # 3. Double approve is rejected (409)
+        r_dup = client.post(f"/api/payments/admin/orders/{order_id}/approve", headers=headers)
+        assert r_dup.status_code == 409
+
+        # 4. Buyer can immediately log in with emailed password
+        r_buyer_login = client.post(
+            "/api/auth/login",
+            json={"email": "vcb@buyer.com", "password": res["plain_password"]},
+        )
+        assert r_buyer_login.status_code == 200
+        assert r_buyer_login.json()["user"]["plan"] == "weekly_7d"
+
+        # 5. Unpaid spam order can be deleted (204)
+        r_spam = client.post("/api/payments/orders", json={"email": "spam@test.com", "plan_id": "trial_1d"})
+        spam_id = r_spam.json()["id"]
+        assert client.delete(f"/api/payments/admin/orders/{spam_id}", headers=headers).status_code == 204
     finally:
         app.dependency_overrides.clear()
 

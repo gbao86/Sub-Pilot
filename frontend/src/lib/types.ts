@@ -222,6 +222,35 @@ export interface PaymentOrderStatusResponse {
   expires_at?: string | null;
 }
 
+export interface AdminPaymentOrder {
+  id: string;
+  order_code: string;
+  email: string;
+  display_name?: string;
+  plan_id: string;
+  amount_vnd: number;
+  duration_days: number;
+  monthly_job_limit: number;
+  status: "PENDING" | "PAID" | "EXPIRED";
+  is_renewal: boolean;
+  bank_tx_id?: string | null;
+  transfer_amount?: number | null;
+  email_sent: boolean;
+  email_error?: string | null;
+  paid_at?: string | null;
+  expires_at?: string | null;
+  created_at?: string | null;
+}
+
+export interface AdminApproveOrderResponse {
+  order: AdminPaymentOrder;
+  user: UserProfile;
+  plain_password?: string | null;
+  is_renewal: boolean;
+  email_sent: boolean;
+  email_error?: string | null;
+}
+
 export interface AuthResponse {
   access_token: string;
   token_type: string;

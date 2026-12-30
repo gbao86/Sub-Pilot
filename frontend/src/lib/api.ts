@@ -1,5 +1,7 @@
 import type {
   AdminAnalyticsResponse,
+  AdminApproveOrderResponse,
+  AdminPaymentOrder,
   AdminUserCreateResponse,
   AuthResponse,
   Channel,
@@ -146,6 +148,15 @@ export const api = {
 
   // Admin Customer Management
   adminListUsers: () => apiFetch<UserProfile[]>("/api/admin/users"),
+  adminListPaymentOrders: () => apiFetch<AdminPaymentOrder[]>("/api/payments/admin/orders"),
+  adminApprovePaymentOrder: (orderId: string) =>
+    apiFetch<AdminApproveOrderResponse>(`/api/payments/admin/orders/${encodeURIComponent(orderId)}/approve`, {
+      method: "POST",
+    }),
+  adminDeletePaymentOrder: (orderId: string) =>
+    apiFetch<void>(`/api/payments/admin/orders/${encodeURIComponent(orderId)}`, {
+      method: "DELETE",
+    }),
   adminCreateUser: (payload: {
     email: string;
     display_name?: string;

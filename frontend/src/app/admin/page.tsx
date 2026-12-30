@@ -3,9 +3,12 @@
 import React, { useEffect, useMemo, useState } from "react";
 import {
   Check,
+  CheckCircle2,
   Copy,
   KeyRound,
+  Loader2,
   Lock,
+  MailCheck,
   Plus,
   QrCode,
   RefreshCw,
@@ -18,7 +21,7 @@ import {
 import { useApp } from "@/components/providers";
 import { api } from "@/lib/api";
 import { getPlanDisplayName, PRICING_PLANS } from "@/lib/plans";
-import type { UserProfile } from "@/lib/types";
+import type { AdminPaymentOrder, UserProfile } from "@/lib/types";
 
 function formatDateVN(iso?: string | null): string {
   if (!iso) return "Vĩnh viễn";
@@ -38,7 +41,10 @@ export default function AdminCustomersPage() {
   const { user, locale, publicConfig, confirm } = useApp();
   const isVi = locale === "vi";
 
+  const [activeTab, setActiveTab] = useState<"orders" | "users">("orders");
   const [rows, setRows] = useState<UserProfile[]>([]);
+  const [orders, setOrders] = useState<AdminPaymentOrder[]>([]);
+  const [approvingOrderId, setApprovingOrderId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -63,14 +69,18 @@ export default function AdminCustomersPage() {
   } | null>(null);
   const [copiedZalo, setCopiedZalo] = useState(false);
 
-  const loadUsers = async () => {
+  const loadAll = async () => {
     setLoading(true);
     setErrorMsg(null);
     try {
-      const list = await api.adminListUsers();
-      setRows(list);
+      const [userList, orderList] = await Promise.all([
+        api.adminListUsers(),
+        api.adminListPaymentOrders().catch(() => [] as AdminPaymentOrder[]),
+      ]);
+      setRows(userList);
+      setOrders(orderList);
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Failed to load users");
+      setErrorMsg(err instanceof Error ? err.message : "Failed to load admin data");
     } finally {
       setLoading(false);
     }
@@ -78,9 +88,14 @@ export default function AdminCustomersPage() {
 
   useEffect(() => {
     if (user?.role === "admin") {
-      void loadUsers();
+      void loadAll();
     }
   }, [user?.role]);
+
+  const pendingOrdersCount = useMemo(
+    () => orders.filter((o) => o.status === "PENDING").length,
+    [orders]
+  );
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -247,6 +262,67 @@ export default function AdminCustomersPage() {
     }
   };
 
+  const handleApproveOrder = async (order: AdminPaymentOrder) => {
+    const ok = await confirm({
+      title: `Xác nhận đã nhận ${order.amount_vnd.toLocaleString("vi-VN")}đ cho đơn ${order.order_code}?`,
+      description: order.is_renewal
+        ? `Hệ thống sẽ tự động cộng thêm ${order.duration_days} ngày cho ${order.email} và gửi email xác nhận.`
+        : `Hệ thống sẽ tự động tạo tài khoản mới kèm mật khẩu ngẫu nhiên cho ${order.email} và gửi email ngay.`,
+      confirmLabel: "Xác nhận & Gửi mail",
+      tone: "accent",
+    });
+    if (!ok) return;
+
+    setApprovingOrderId(order.id);
+    setErrorMsg(null);
+    setNotice(null);
+    try {
+      const res = await api.adminApprovePaymentOrder(order.id);
+      setOrders((prev) => prev.map((o) => (o.id === order.id ? res.order : o)));
+      setRows((prev) => {
+        const exists = prev.some((u) => u.id === res.user.id);
+        return exists
+          ? prev.map((u) => (u.id === res.user.id ? res.user : u))
+          : [res.user, ...prev];
+      });
+      if (res.plain_password) {
+        setIssuedCreds({
+          email: res.user.email,
+          password: res.plain_password,
+          plan: res.user.plan || order.plan_id,
+          expiresAt: res.user.expires_at,
+          limit: Number(res.user.monthly_job_limit || 0),
+        });
+      }
+      setNotice(
+        res.email_sent
+          ? `✅ Đã duyệt đơn ${order.order_code} & tự động gửi email tới ${order.email}!`
+          : `✅ Đã duyệt đơn ${order.order_code} (lưu ý: chưa gửi được mail — ${res.email_error || "chưa cấu hình SMTP"}, bạn có thể copy tin nhắn Zalo bên dưới).`
+      );
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Failed to approve order");
+    } finally {
+      setApprovingOrderId(null);
+    }
+  };
+
+  const handleDeleteOrder = async (order: AdminPaymentOrder) => {
+    const ok = await confirm({
+      title: `Xóa đơn chưa thanh toán ${order.order_code}?`,
+      description: `Đơn hàng của ${order.email} (${order.amount_vnd.toLocaleString("vi-VN")}đ) sẽ bị xóa.`,
+      confirmLabel: "Xóa đơn",
+      tone: "danger",
+    });
+    if (!ok) return;
+    setErrorMsg(null);
+    try {
+      await api.adminDeletePaymentOrder(order.id);
+      setOrders((prev) => prev.filter((o) => o.id !== order.id));
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Failed to delete order");
+    }
+  };
+
   const vietqrConfigured = Boolean(
     publicConfig?.vietqr_bank_id && publicConfig?.vietqr_account_no
   );
@@ -265,7 +341,7 @@ export default function AdminCustomersPage() {
           </p>
         </div>
 
-        <button type="button" onClick={() => void loadUsers()} className="btn-secondary text-xs py-1.5 self-start sm:self-auto">
+        <button type="button" onClick={() => void loadAll()} className="btn-secondary text-xs py-1.5 self-start sm:self-auto">
           <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
           {isVi ? "Làm mới" : "Refresh"}
         </button>
@@ -333,6 +409,152 @@ export default function AdminCustomersPage() {
         </div>
       )}
 
+      {/* 2-Tab Bar: VietQR Orders (1-click approval) vs Customer Accounts */}
+      <div className="inline-flex rounded-md border border-[var(--border)] bg-[var(--surface)] p-0.5 text-xs font-medium">
+        <button
+          type="button"
+          onClick={() => setActiveTab("orders")}
+          className={`inline-flex items-center gap-2 rounded px-3.5 py-1.5 transition-colors ${
+            activeTab === "orders"
+              ? "bg-[#121212] text-white dark:bg-[#F3F3F1] dark:text-[#0B0C0E]"
+              : "text-[var(--muted)] hover:text-[var(--text)]"
+          }`}
+        >
+          <QrCode className="h-3.5 w-3.5" />
+          <span>{isVi ? "Đơn hàng VietQR" : "VietQR Orders"}</span>
+          {pendingOrdersCount > 0 ? (
+            <span className="rounded-full bg-[#D94A27] px-1.5 py-0.5 font-mono text-[10px] font-bold leading-none text-white">
+              {pendingOrdersCount}
+            </span>
+          ) : (
+            <span className="font-mono text-[10px] opacity-70">({orders.length})</span>
+          )}
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab("users")}
+          className={`inline-flex items-center gap-2 rounded px-3.5 py-1.5 transition-colors ${
+            activeTab === "users"
+              ? "bg-[#121212] text-white dark:bg-[#F3F3F1] dark:text-[#0B0C0E]"
+              : "text-[var(--muted)] hover:text-[var(--text)]"
+          }`}
+        >
+          <UserPlus className="h-3.5 w-3.5" />
+          <span>
+            {isVi ? "Tài khoản khách hàng" : "Customer Accounts"} ({rows.length})
+          </span>
+        </button>
+      </div>
+
+      {/* TAB: VietQR Orders (1-click Approve + Auto Gmail Delivery) */}
+      {activeTab === "orders" && (
+        <div className="surface-card overflow-hidden">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] px-5 py-3.5">
+            <div>
+              <h2 className="text-sm font-semibold text-[var(--text)]">
+                {isVi ? "Đơn hàng VietQR chờ duyệt" : "VietQR Orders"}
+              </h2>
+              <p className="text-[11px] text-[var(--muted)]">
+                {isVi
+                  ? "Khi thấy tiền vào Vietcombank đúng mã đơn, bấm 'Xác nhận đã nhận tiền' — hệ thống tự tạo tài khoản/gia hạn và gửi email ngay!"
+                  : "Click 'Approve Payment' once bank transfer clears to auto-provision/renew & email credentials."}
+              </p>
+            </div>
+          </div>
+
+          {orders.length === 0 ? (
+            <div className="p-10 text-center text-sm text-[var(--muted)]">
+              {isVi
+                ? "Chưa có đơn hàng VietQR nào. (Hãy chắc chắn đã tạo bảng payment_orders trên Supabase.)"
+                : "No VietQR orders yet."}
+            </div>
+          ) : (
+            <div className="divide-y divide-[var(--border)]">
+              {orders.map((ord) => {
+                const isPaid = ord.status === "PAID";
+                const isExpired = ord.status === "EXPIRED";
+                const approving = approvingOrderId === ord.id;
+                return (
+                  <div
+                    key={ord.id}
+                    className="flex flex-col gap-3 px-5 py-4 md:flex-row md:items-center md:justify-between"
+                  >
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2 text-xs">
+                        <span className="rounded bg-[var(--surface)] border border-[var(--border)] px-2 py-0.5 font-mono font-bold text-[var(--text)]">
+                          {ord.order_code}
+                        </span>
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                            isPaid
+                              ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300"
+                              : isExpired
+                              ? "bg-zinc-200 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300"
+                              : "bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300"
+                          }`}
+                        >
+                          {isPaid ? "Đã duyệt" : isExpired ? "Hết hạn" : "Chờ duyệt"}
+                        </span>
+                        <span className="font-mono font-semibold text-[#D94A27] dark:text-[#F06441]">
+                          {ord.amount_vnd.toLocaleString("vi-VN")}đ
+                        </span>
+                        <span className="text-[var(--muted)]">
+                          · {getPlanDisplayName(ord.plan_id, isVi)} ({ord.is_renewal ? "Gia hạn" : "Khách mới"})
+                        </span>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-3 text-xs text-[var(--muted)]">
+                        <strong className="text-[var(--text)]">{ord.email}</strong>
+                        {ord.display_name && <span>({ord.display_name})</span>}
+                        {ord.created_at && <span>· {formatDateVN(ord.created_at)}</span>}
+                        {isPaid && (
+                          <span className="inline-flex items-center gap-1 text-[11px]">
+                            <MailCheck className={`h-3.5 w-3.5 ${ord.email_sent ? "text-emerald-600" : "text-amber-600"}`} />
+                            {ord.email_sent ? "Đã gửi mail" : `Chưa gửi mail (${ord.email_error || "lỗi"})`}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                      {!isPaid && (
+                        <>
+                          <button
+                            type="button"
+                            disabled={approving}
+                            onClick={() => void handleApproveOrder(ord)}
+                            className="btn-accent py-1.5 px-3 text-xs"
+                          >
+                            {approving ? (
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            ) : (
+                              <CheckCircle2 className="h-3.5 w-3.5" />
+                            )}
+                            {isVi ? "Xác nhận đã nhận tiền" : "Approve & Send Email"}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={approving}
+                            onClick={() => void handleDeleteOrder(ord)}
+                            title={isVi ? "Xóa đơn" : "Delete order"}
+                            className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-[var(--border)] text-[var(--muted)] hover:border-rose-300 hover:text-rose-600"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* TAB: Customer Accounts */}
+      {activeTab === "users" && (
+      <div className="space-y-8">
       {/* Create Customer Form */}
       <form onSubmit={handleCreate} className="surface-muted p-5 space-y-4">
         <div className="flex items-center gap-2">
@@ -562,6 +784,8 @@ export default function AdminCustomersPage() {
           </table>
         </div>
       </div>
+      </div>
+      )}
     </div>
   );
 }

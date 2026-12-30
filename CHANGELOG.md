@@ -2,6 +2,15 @@
 
 Mọi thay đổi quan trọng của **Sub-Pilot** đều được ghi nhận đầy đủ tại đây.
 
+## [0.0.7] - 2026-12-31
+
+### Tính năng mới
+- **Duyệt đơn hàng VietQR 1-chạm trong `/admin` & tự gửi tài khoản qua Gmail SMTP (giữ sẵn SePay Webhook ẩn để mở sau — `backend/api/routes/payments.py`, `frontend/src/app/admin/page.tsx`, `frontend/src/components/vietqr-modal.tsx`)**
+  - **Tab `Đơn hàng VietQR` ngay trên `/admin`:** Hiện badge số đơn `Chờ duyệt`, hỗ trợ **bấm 1 nút `Xác nhận đã nhận tiền`** → tự tạo tài khoản mới kèm mật khẩu ngẫu nhiên (hoặc tự gia hạn cộng ngày & giữ mật khẩu cũ) → tự gửi email HTML qua Gmail SMTP (`tiktokthu10@gmail.com`) → màn hình QR của khách tự động nhảy xanh **"Thanh toán thành công!"** trong vòng 5 giây.
+  - **Thông báo Telegram đơn mới:** Khi khách tạo đơn trên `/buy`, hệ thống tự bắn thông báo mã đơn `SPXXXXXX`, gói, số tiền và email về Telegram Admin.
+  - **Giữ nguyên SePay Webhook (ẩn trên giao diện):** Endpoint `POST /api/payments/sepay-webhook` vẫn sẵn sàng trong backend; khi chưa cấu hình `SEPAY_WEBHOOK_SECRET`, giao diện tự ẩn hoàn toàn hướng dẫn SePay và chỉ hiển thị quy trình Vietcombank xác nhận nhanh.
+- **Đồng bộ phiên bản `v0.0.7`:** Cập nhật badge & phiên bản trên `README.md`, `frontend/package.json`, `backend/api/main.py`, `/terms` và `/privacy`.
+
 ## [0.0.6] - 2026-12-30
 
 ### Tính năng mới

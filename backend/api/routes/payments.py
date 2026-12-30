@@ -12,7 +12,7 @@ import urllib.parse
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from pydantic import BaseModel, Field
 
-from backend.core.auth import hash_password, require_admin
+from backend.core.auth import attach_user_quota, hash_password, require_admin
 from backend.core.config import get_settings
 from backend.core.database import Database, get_db
 from backend.services.email_service import send_account_credentials_email
@@ -177,6 +177,15 @@ def create_payment_order(
         else ""
     )
 
+    _notify_admin_telegram(
+        f"🆕 [Sub-Pilot] Đơn hàng VietQR mới!\n"
+        f"Mã đơn: {order_code}\n"
+        f"Loại: {'Gia hạn' if existing_user else 'Khách mới'}\n"
+        f"Gói: {plan['name_vi']} ({plan['price_vnd']:,}đ)\n"
+        f"Email: {email}\n"
+        f"Duyệt 1 chạm tại: {(settings.app_public_url or 'https://sub-pilot-delta.vercel.app').rstrip('/')}/admin"
+    )
+
     return {
         "id": created.get("id"),
         "order_code": order_code,
@@ -240,13 +249,142 @@ def _extract_sepay_token(authorization: Optional[str]) -> str:
     return raw
 
 
+def _fulfill_payment_order(
+    *,
+    db: Database,
+    order: dict[str, Any],
+    transfer_amount: int,
+    bank_tx_id: str,
+    settings: Any,
+    source: str = "sepay",
+) -> dict[str, Any]:
+    """Shared order fulfillment used by both SePay Webhook (Mode 1) and Admin 1-click Approve (Mode 2)."""
+    now_utc = datetime.now(timezone.utc)
+    order_code = str(order.get("order_code") or "")
+    email = str(order["email"]).strip().lower()
+    duration_days = int(order.get("duration_days") or 30)
+    plan_id = str(order.get("plan_id") or "monthly_30d")
+    plan_meta = PLAN_CATALOG.get(plan_id) or {}
+    plan_name = str(plan_meta.get("name_vi") or plan_id)
+    order_limit = int(order.get("monthly_job_limit") or 250)
+    display_name = str(order.get("display_name") or email.split("@")[0])
+
+    existing_user = db.get_user_by_email(email)
+    plain_password: Optional[str] = None
+    is_renewal = False
+
+    if existing_user:
+        is_renewal = True
+        current_exp = _parse_iso_utc(existing_user.get("expires_at"))
+        base_dt = current_exp if (current_exp and current_exp > now_utc) else now_utc
+        new_expires_iso = (base_dt + timedelta(days=duration_days)).isoformat()
+        current_limit = int(existing_user.get("monthly_job_limit") or 0)
+        new_limit = (
+            0
+            if (existing_user.get("role") == "admin" or current_limit == 0)
+            else max(current_limit, order_limit)
+        )
+        user_record = (
+            db.update_user(
+                str(existing_user["id"]),
+                {
+                    "is_active": True,
+                    "plan": existing_user.get("plan") if existing_user.get("role") == "admin" else plan_id,
+                    "expires_at": None if existing_user.get("role") == "admin" else new_expires_iso,
+                    "monthly_job_limit": new_limit,
+                },
+            )
+            or existing_user
+        )
+    else:
+        plain_password = _generate_temp_password(10)
+        new_expires_iso = (now_utc + timedelta(days=duration_days)).isoformat()
+        new_limit = order_limit
+        user_record = db.create_user(
+            {
+                "email": email,
+                "display_name": display_name,
+                "password_hash": hash_password(plain_password),
+                "role": "user",
+                "is_active": True,
+                "plan": plan_id,
+                "expires_at": new_expires_iso,
+                "monthly_job_limit": new_limit,
+            }
+        )
+
+    paid_iso = now_utc.isoformat()
+    db.update_payment_order(
+        str(order["id"]),
+        {
+            "status": "PAID",
+            "user_id": user_record.get("id"),
+            "is_renewal": is_renewal,
+            "bank_tx_id": bank_tx_id or None,
+            "transfer_amount": transfer_amount,
+            "paid_at": paid_iso,
+        },
+    )
+
+    email_sent, email_error = send_account_credentials_email(
+        to_email=email,
+        display_name=display_name,
+        plan_name=plan_name,
+        order_code=order_code,
+        expires_at_iso=None if user_record.get("role") == "admin" else new_expires_iso,
+        monthly_job_limit=new_limit,
+        plain_password=plain_password,
+        is_renewal=is_renewal,
+        settings=settings,
+    )
+    updated_order = (
+        db.update_payment_order(
+            str(order["id"]),
+            {
+                "email_sent": email_sent,
+                "email_error": email_error,
+            },
+        )
+        or {
+            **order,
+            "status": "PAID",
+            "user_id": user_record.get("id"),
+            "is_renewal": is_renewal,
+            "bank_tx_id": bank_tx_id or None,
+            "transfer_amount": transfer_amount,
+            "paid_at": paid_iso,
+            "email_sent": email_sent,
+            "email_error": email_error,
+        }
+    )
+
+    source_label = "Admin duyệt 1 chạm" if source == "admin" else "SePay tự động"
+    _notify_admin_telegram(
+        f"✅ [Sub-Pilot] Kích hoạt thành công ({source_label})!\n"
+        f"Mã đơn: {order_code}\n"
+        f"Loại: {'Gia hạn' if is_renewal else 'Khách mới'}\n"
+        f"Gói: {plan_name} (+{transfer_amount:,}đ)\n"
+        f"Email: {email}\n"
+        f"Đã gửi mail: {'✅ Có' if email_sent else f'❌ Chưa ({email_error})'}"
+    )
+
+    return {
+        "order": updated_order,
+        "user": attach_user_quota(user_record, db),
+        "plain_password": plain_password,
+        "is_renewal": is_renewal,
+        "email_sent": email_sent,
+        "email_error": email_error,
+    }
+
+
 @router.post("/sepay-webhook")
 async def sepay_webhook(
     request: Request,
     authorization: Optional[str] = Header(default=None),
     db: Database = Depends(get_db),
 ) -> dict[str, Any]:
-    """Verify incoming Vietcombank transfer from SePay, provision/renew user & email credentials."""
+    """[Dormant until SEPAY_WEBHOOK_SECRET is configured] Auto-verify incoming bank transfer from SePay."""
     settings = get_settings()
     expected_secret = (settings.sepay_webhook_secret or "").strip()
     if not expected_secret:
@@ -305,101 +443,19 @@ async def sepay_webhook(
         )
         return {"success": True, "ignored": "underpaid", "order_code": order_code}
 
-    now_utc = datetime.now(timezone.utc)
-    email = str(order["email"]).strip().lower()
-    duration_days = int(order.get("duration_days") or 30)
-    plan_id = str(order.get("plan_id") or "monthly_30d")
-    plan_meta = PLAN_CATALOG.get(plan_id) or {}
-    plan_name = str(plan_meta.get("name_vi") or plan_id)
-    order_limit = int(order.get("monthly_job_limit") or 250)
-    display_name = str(order.get("display_name") or email.split("@")[0])
-
-    existing_user = db.get_user_by_email(email)
-    plain_password: Optional[str] = None
-    is_renewal = False
-
-    if existing_user:
-        is_renewal = True
-        current_exp = _parse_iso_utc(existing_user.get("expires_at"))
-        base_dt = current_exp if (current_exp and current_exp > now_utc) else now_utc
-        new_expires_iso = (base_dt + timedelta(days=duration_days)).isoformat()
-        current_limit = int(existing_user.get("monthly_job_limit") or 0)
-        new_limit = 0 if (existing_user.get("role") == "admin" or current_limit == 0) else max(current_limit, order_limit)
-        user_record = (
-            db.update_user(
-                str(existing_user["id"]),
-                {
-                    "is_active": True,
-                    "plan": existing_user.get("plan") if existing_user.get("role") == "admin" else plan_id,
-                    "expires_at": None if existing_user.get("role") == "admin" else new_expires_iso,
-                    "monthly_job_limit": new_limit,
-                },
-            )
-            or existing_user
-        )
-    else:
-        plain_password = _generate_temp_password(10)
-        new_expires_iso = (now_utc + timedelta(days=duration_days)).isoformat()
-        new_limit = order_limit
-        user_record = db.create_user(
-            {
-                "email": email,
-                "display_name": display_name,
-                "password_hash": hash_password(plain_password),
-                "role": "user",
-                "is_active": True,
-                "plan": plan_id,
-                "expires_at": new_expires_iso,
-                "monthly_job_limit": new_limit,
-            }
-        )
-
-    paid_iso = now_utc.isoformat()
-    db.update_payment_order(
-        str(order["id"]),
-        {
-            "status": "PAID",
-            "user_id": user_record.get("id"),
-            "is_renewal": is_renewal,
-            "bank_tx_id": bank_tx_id or None,
-            "transfer_amount": transfer_amount,
-            "paid_at": paid_iso,
-        },
-    )
-
-    email_sent, email_error = send_account_credentials_email(
-        to_email=email,
-        display_name=display_name,
-        plan_name=plan_name,
-        order_code=order_code,
-        expires_at_iso=None if user_record.get("role") == "admin" else new_expires_iso,
-        monthly_job_limit=new_limit,
-        plain_password=plain_password,
-        is_renewal=is_renewal,
+    result = _fulfill_payment_order(
+        db=db,
+        order=order,
+        transfer_amount=transfer_amount,
+        bank_tx_id=bank_tx_id,
         settings=settings,
+        source="sepay",
     )
-    db.update_payment_order(
-        str(order["id"]),
-        {
-            "email_sent": email_sent,
-            "email_error": email_error,
-        },
-    )
-
-    _notify_admin_telegram(
-        f"✅ [Sub-Pilot] Thanh toán tự động thành công!\n"
-        f"Mã đơn: {order_code}\n"
-        f"Loại: {'Gia hạn' if is_renewal else 'Khách mới'}\n"
-        f"Gói: {plan_name} (+{transfer_amount:,}đ)\n"
-        f"Email: {email}\n"
-        f"Đã gửi mail: {'✅ Có' if email_sent else f'❌ Chưa ({email_error})'}"
-    )
-
     return {
         "success": True,
         "order_code": order_code,
-        "is_renewal": is_renewal,
-        "email_sent": email_sent,
+        "is_renewal": result["is_renewal"],
+        "email_sent": result["email_sent"],
     }
 
 
@@ -408,5 +464,43 @@ def admin_list_payment_orders(
     _admin: dict[str, Any] = Depends(require_admin),
     db: Database = Depends(get_db),
 ) -> list[dict[str, Any]]:
-    """Admin-only list of recent automated payment orders."""
+    """Admin-only list of recent VietQR payment orders."""
     return db.list_payment_orders(limit=100)
+
+
+@router.post("/admin/orders/{order_id}/approve")
+def admin_approve_payment_order(
+    order_id: str,
+    _admin: dict[str, Any] = Depends(require_admin),
+    db: Database = Depends(get_db),
+) -> dict[str, Any]:
+    """Admin 1-click approval: mark PAID, auto-create/renew account & send Gmail credentials."""
+    order = db.get_payment_order_by_id(order_id)
+    if not order:
+        raise HTTPException(status_code=404, detail="Không tìm thấy đơn hàng.")
+    if order.get("status") == "PAID":
+        raise HTTPException(status_code=409, detail="Đơn hàng này đã được duyệt trước đó.")
+
+    return _fulfill_payment_order(
+        db=db,
+        order=order,
+        transfer_amount=int(order.get("amount_vnd") or 0),
+        bank_tx_id=f"manual_{order.get('order_code')}",
+        settings=get_settings(),
+        source="admin",
+    )
+
+
+@router.delete("/admin/orders/{order_id}", status_code=204)
+def admin_delete_payment_order(
+    order_id: str,
+    _admin: dict[str, Any] = Depends(require_admin),
+    db: Database = Depends(get_db),
+) -> None:
+    """Delete an unpaid/expired/spam VietQR order."""
+    order = db.get_payment_order_by_id(order_id)
+    if not order:
+        raise HTTPException(status_code=404, detail="Không tìm thấy đơn hàng.")
+    if order.get("status") == "PAID":
+        raise HTTPException(status_code=400, detail="Không thể xóa đơn hàng đã thanh toán.")
+    db.delete_payment_order(order_id)

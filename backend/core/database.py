@@ -255,6 +255,11 @@ class Database:
         rows = res.data or []
         return rows[0] if rows else None
 
+    def get_payment_order_by_id(self, order_id: str) -> Optional[dict[str, Any]]:
+        res = self.client.table("payment_orders").select("*").eq("id", order_id).limit(1).execute()
+        rows = res.data or []
+        return rows[0] if rows else None
+
     def get_payment_order_by_bank_tx(self, bank_tx_id: str) -> Optional[dict[str, Any]]:
         res = (
             self.client.table("payment_orders")
@@ -270,6 +275,10 @@ class Database:
         res = self.client.table("payment_orders").update(updates).eq("id", order_id).execute()
         rows = res.data or []
         return rows[0] if rows else None
+
+    def delete_payment_order(self, order_id: str) -> bool:
+        res = self.client.table("payment_orders").delete().eq("id", order_id).execute()
+        return bool(res.data)
 
     def list_payment_orders(self, limit: int = 100) -> list[dict[str, Any]]:
         res = (

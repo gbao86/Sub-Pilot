@@ -12,7 +12,7 @@
 
 <!-- Huy hiệu công nghệ -->
 <p>
-  <img src="https://img.shields.io/badge/Phi%C3%AAn%20b%E1%BA%A3n-0.0.6-4F46E5?style=for-the-badge" alt="Phiên bản 0.0.6" />
+  <img src="https://img.shields.io/badge/Phi%C3%AAn%20b%E1%BA%A3n-0.0.7-4F46E5?style=for-the-badge" alt="Phiên bản 0.0.7" />
   <img src="https://img.shields.io/badge/Next.js-15%20PWA-000000?style=for-the-badge&logo=nextdotjs&logoColor=white" alt="Next.js 15 PWA" />
   <img src="https://img.shields.io/badge/FastAPI-Python%203.11+-009688?style=for-the-badge&logo=fastapi&logoColor=white" alt="FastAPI" />
   <img src="https://img.shields.io/badge/FFmpeg-CRF%2018-007808?style=for-the-badge&logo=ffmpeg&logoColor=white" alt="FFmpeg CRF 18" />
