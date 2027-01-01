@@ -447,7 +447,12 @@ export function VietQRCheckoutBody({
                     {p.priceLabel}
                   </div>
                   <div className="text-[10px] text-[var(--muted)]">
-                    {p.durationDays} {isVi ? "ngày" : "days"} · {p.monthlyJobLimit} video
+                    {p.durationDays} {isVi ? "ngày" : "days"} ·{" "}
+                    {p.durationDays === 90
+                      ? isVi
+                        ? "600 video (200/th)"
+                        : "600 (200/mo)"
+                      : `${p.monthlyJobLimit} video`}
                   </div>
                 </button>
               );

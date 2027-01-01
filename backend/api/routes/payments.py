@@ -34,7 +34,7 @@ PLAN_CATALOG: dict[str, dict[str, Any]] = {
         "name_en": "Daily Pass",
         "price_vnd": 5000,
         "duration_days": 1,
-        "monthly_job_limit": 5,
+        "monthly_job_limit": 8,
     },
     "weekly_7d": {
         "id": "weekly_7d",

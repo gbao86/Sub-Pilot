@@ -11,7 +11,7 @@ Mọi thay đổi quan trọng của **Sub-Pilot** đều được ghi nhận đ
   - Không tự xóa token đăng nhập khi server tạm gián đoạn/503 (chỉ đăng xuất khi backend thực sự trả `401`).
 
 ### Cải tiến
-- **Điều chỉnh bảng giá mới dễ tiếp cận & tối ưu hạn mức video (`plans.ts`, `payments.py`, `admin.py`, `admin/page.tsx`):** `5.000đ/ngày (5 video)`, `15.000đ/7 ngày (25 video)`, `49.000đ/30 ngày (80 video)`, `119.000đ/90 ngày (200 video/tháng)`.
+- **Điều chỉnh bảng giá mới dễ tiếp cận & tối ưu hạn mức video (`plans.ts`, `vietqr-modal.tsx`, `payments.py`, `admin.py`, `admin/page.tsx`):** `5.000đ/ngày (8 video)`, `15.000đ/7 ngày (25 video)`, `49.000đ/30 ngày (80 video)`, `119.000đ/90 ngày (600 video · 200/tháng)`.
 - **Gỡ bỏ toàn bộ tên thương hiệu bên thứ ba (`CapCut`) khỏi giao diện & `README.md`**, thay bằng mô tả trung lập chuyên nghiệp.
 
 ## [0.0.7] - 2026-12-31
