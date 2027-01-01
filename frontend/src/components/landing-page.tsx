@@ -56,7 +56,7 @@ export function LandingPage() {
     },
     {
       icon: Film,
-      title: isVi ? "Review Studio chuẩn CapCut" : "CapCut-Style Review Studio",
+      title: isVi ? "Review Studio trực quan" : "Visual Review Studio",
       desc: isVi
         ? "Kéo thả vị trí X/Y có hút tâm giữa X=50%, đổi font tiếng Việt, cỡ chữ khớp 1:1 bản render FFmpeg CRF 18."
         : "Drag-and-drop X/Y positioning with center-axis snap, custom Vietnamese fonts, and 1:1 preview-to-render scaling.",
@@ -202,8 +202,8 @@ export function LandingPage() {
 
           <p className="max-w-2xl text-base leading-relaxed text-[var(--muted)] md:text-lg">
             {isVi
-              ? "Từ Douyin, TikTok, YouTube Shorts, Facebook, Instagram đến X — Sub-Pilot tự tải HD không logo, dịch AI bám sát từng nhịp nói, lồng giọng thuyết minh phim miễn phí, chỉnh trực quan như CapCut và hẹn giờ đăng tự động."
-              : "From Douyin, TikTok, YouTube Shorts, Facebook, Instagram, and X — download HD watermark-free, translate with word-level AI sync, add free neural voiceover, edit like CapCut, and auto-schedule publishing."}
+              ? "Từ Douyin, TikTok, YouTube Shorts, Facebook, Instagram đến X — Sub-Pilot tự tải HD không logo, dịch AI bám sát từng nhịp nói, lồng giọng thuyết minh phim miễn phí, chỉnh sửa video trực quan ngay trên trình duyệt và hẹn giờ đăng tự động."
+              : "From Douyin, TikTok, YouTube Shorts, Facebook, Instagram, and X — download HD watermark-free, translate with word-level AI sync, add free neural voiceover, edit subtitles & video visually in your browser, and auto-schedule publishing."}
           </p>
 
           <div className="flex flex-wrap items-center gap-3 pt-2">

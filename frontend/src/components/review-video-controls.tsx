@@ -49,7 +49,7 @@ const ASPECT_OPTIONS: Array<{ id: OutputAspectRatio; labelVi: string; labelEn: s
 ];
 
 const FIT_OPTIONS: Array<{ id: AspectFitMode; labelVi: string; labelEn: string }> = [
-  { id: "blur_bg", labelVi: "Nền mờ CapCut", labelEn: "Blur BG" },
+  { id: "blur_bg", labelVi: "Nền mờ", labelEn: "Blur BG" },
   { id: "crop", labelVi: "Cắt đầy", labelEn: "Fill / Crop" },
   { id: "black", labelVi: "Viền đen", labelEn: "Black Bars" },
 ];
@@ -109,7 +109,7 @@ export function ReviewVideoControls({
     <div className="space-y-3 rounded-lg border border-zinc-200/80 bg-zinc-50/70 p-3 dark:border-zinc-800 dark:bg-[#0F1115]">
       <div className="flex items-center justify-between">
         <span className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
-          {isVi ? "Chỉnh sửa video (CapCut)" : "Video Editor (CapCut)"}
+          {isVi ? "Chỉnh sửa video" : "Video Editor"}
         </span>
         <button
           type="button"

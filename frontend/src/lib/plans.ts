@@ -73,14 +73,14 @@ export const PRICING_PLANS: PricingPlan[] = [
     badgeEn: "Save 17%",
     featuresVi: [
       "Tối đa 60 video / 7 ngày",
-      "Full Review Studio kiểu CapCut",
+      "Full Review Studio biên tập trực quan",
       "Ghép thử giọng đọc live vào video",
       "3 gợi ý caption & hashtag AI mỗi video",
       "Hỗ trợ Zalo ưu tiên",
     ],
     featuresEn: [
       "Up to 60 videos per 7 days",
-      "Full CapCut-style Review Studio",
+      "Full visual Review Studio editor",
       "Live voiceover sync preview",
       "3 AI caption & hashtag options per video",
       "Priority Zalo support",

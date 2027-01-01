@@ -134,8 +134,8 @@ export default function GuidePage() {
           </li>
           <li>
             {isVi
-              ? "Kéo thả khối phụ đề trực tiếp trên video để đặt đúng vị trí cần che (tự hút vào trục giữa X = 50% kiểu CapCut); kéo hai mép trái/phải để nới rộng khung chữ, chỉnh font chữ, cỡ chữ và độ mờ hộp."
-              : "Drag the subtitle overlay directly on the video to position it (auto-snaps to center X = 50% like CapCut); resize box width, font family, font size, and opacity."}
+              ? "Kéo thả khối phụ đề trực tiếp trên video để đặt đúng vị trí cần che (tự hút vào trục giữa X = 50%); kéo hai mép trái/phải để nới rộng khung chữ, chỉnh font chữ, cỡ chữ và độ mờ hộp."
+              : "Drag the subtitle overlay directly on the video to position it (auto-snaps to center X = 50%); resize box width, font family, font size, and opacity."}
           </li>
           <li>
             {isVi

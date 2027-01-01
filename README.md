@@ -30,7 +30,7 @@
 
 ## ✨ Giới thiệu Sub-Pilot
 
-> Dán link video từ **Douyin, TikTok, YouTube, Facebook, Instagram hoặc X** → nhận ngay video HD không logo kèm **phụ đề tiếng Việt / tiếng Anh đồng bộ sát từng nhịp nói**, 3 gợi ý caption bắt tai, phòng chỉnh sửa trực quan như CapCut và tự động hẹn giờ đăng đa nền tảng — **chạy hoàn toàn trên Cloud Free-Tier**.
+> Dán link video từ **Douyin, TikTok, YouTube, Facebook, Instagram hoặc X** → nhận ngay video HD không logo kèm **phụ đề tiếng Việt / tiếng Anh đồng bộ sát từng nhịp nói**, 3 gợi ý caption bắt tai, phòng biên tập video & phụ đề trực quan ngay trên trình duyệt và tự động hẹn giờ đăng đa nền tảng — **chạy hoàn toàn trên Cloud Free-Tier**.
 
 <table>
   <tr>
@@ -46,7 +46,7 @@
   <tr>
     <td width="50%" valign="top">
       <h3>🎨 Review Studio &amp; Thuyết minh AI (9:16 &amp; 16:9)</h3>
-      Giao diện <b>Sáng / Tối</b> (hỗ trợ <b>VI | EN</b>), xem trước phụ đề đồng bộ real-time, kéo thả vị trí <code>X%/Y%</code> kèm <b>hút tâm căn giữa kiểu CapCut</b>, đổi font <code>.ttf</code> (<i>Be Vietnam Pro, Montserrat</i>), cỡ chữ khớp 1:1 bản render, và <b>Thuyết minh AI miễn phí (Edge Neural TTS)</b>: 10 giọng VI / 14 giọng EN, nghe thử trực tiếp &amp; Audio Ducking.
+      Giao diện <b>Sáng / Tối</b> (hỗ trợ <b>VI | EN</b>), xem trước phụ đề đồng bộ real-time, kéo thả vị trí <code>X%/Y%</code> kèm <b>tự động hút tâm căn giữa</b>, đổi font <code>.ttf</code> (<i>Be Vietnam Pro, Montserrat</i>), cỡ chữ khớp 1:1 bản render, và <b>Thuyết minh AI miễn phí (Edge Neural TTS)</b>: 10 giọng VI / 14 giọng EN, nghe thử trực tiếp &amp; Audio Ducking.
     </td>
     <td width="50%" valign="top">
       <h3>🚀 Tự động đăng &amp; Bảo mật cấp Production</h3>
@@ -68,7 +68,7 @@
 | Giai đoạn | Luồng xử lý dữ liệu |
 | :--- | :--- |
 | **1. Nhập link & Phân tích AI** | Web PWA (Vercel) gửi URL → FastAPI (Modal `0.25 CPU`) tạo job trên Supabase → Worker `2 CPU` tải video HD đẩy lên **Backblaze B2**, tách audio gửi **Groq Whisper (Word-Sync)**, dịch & sinh 3 caption qua **Gemini / Groq / OpenRouter** → lưu trạng thái `WAITING_REVIEW`. |
-| **2. Chỉnh sửa trực quan** | Review Studio phát trực tiếp video qua Presigned URL từ B2, phủ phụ đề real-time (khớp 1:1 tỷ lệ thật &amp; hút tâm căn giữa kiểu CapCut), cho phép sửa lời thoại, chọn **Thuyết minh AI miễn phí (Edge Neural TTS)** + nghe thử, và tự cập nhật hàng đợi bằng **Adaptive Polling (`10s→30s`)**; **Lịch đăng** hỗ trợ sắp xếp mới nhất → cũ nhất và lọc theo ngày/trạng thái. |
+| **2. Chỉnh sửa trực quan** | Review Studio phát trực tiếp video qua Presigned URL từ B2, phủ phụ đề real-time (khớp 1:1 tỷ lệ thật &amp; tự động hút tâm căn giữa), cho phép sửa lời thoại, chọn **Thuyết minh AI miễn phí (Edge Neural TTS)** + nghe thử, và tự cập nhật hàng đợi bằng **Adaptive Polling (`10s→30s`)**; **Lịch đăng** hỗ trợ sắp xếp mới nhất → cũ nhất và lọc theo ngày/trạng thái. |
 | **3. Render chất lượng cao** | Worker `2 CPU` dựng file `.ass` chuẩn `PlayRes` + bù metric font `libass`, tổng hợp giọng đọc WAV đồng bộ mốc thời gian (nếu bật), chạy **FFmpeg (`libx264 -crf 18`, BT.709, giữ nguyên FPS, trộn Audio Ducking AAC 192k)** → lưu `final.mp4` lên B2 (`READY`). |
 | **4. Hẹn giờ & Tự động đăng** | `cron-job.org` gọi `POST /api/schedule/run-now` mỗi 5–10 phút. Chỉ khi có bài đến giờ, Modal mới bật Worker `1 CPU` giải mã credentials **AES-256-GCM** → đẩy lên **Facebook Reels / TikTok Mode 1 & 2** → báo kết quả về **Telegram** và tự dọn file sau 48 giờ. |
 
