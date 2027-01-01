@@ -56,7 +56,7 @@ export default function AdminCustomersPage() {
   const [password, setPassword] = useState("");
   const [plan, setPlan] = useState("monthly_30d");
   const [durationDays, setDurationDays] = useState(30);
-  const [monthlyLimit, setMonthlyLimit] = useState(250);
+  const [monthlyLimit, setMonthlyLimit] = useState(80);
   const [creating, setCreating] = useState(false);
 
   // Newly created credentials box (for 1-click copy -> paste to Zalo)

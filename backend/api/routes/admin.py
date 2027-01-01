@@ -24,7 +24,7 @@ class AdminCreateUserRequest(BaseModel):
     password: Optional[str] = Field(default=None, max_length=128)
     plan: str = Field(default="monthly_30d", max_length=40)
     duration_days: int = Field(default=30, ge=0, le=3650)
-    monthly_job_limit: int = Field(default=250, ge=0, le=100000)
+    monthly_job_limit: int = Field(default=80, ge=0, le=100000)
     role: Literal["user", "admin"] = "user"
 
 

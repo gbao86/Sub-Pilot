@@ -605,7 +605,7 @@ def test_sepay_auto_checkout_new_user_and_renewal(monkeypatch: pytest.MonkeyPatc
         order = r_order.json()
         code = order["order_code"]
         assert code.startswith("SP") and len(code) == 8
-        assert order["amount_vnd"] == 99000
+        assert order["amount_vnd"] == 49000
         assert "img.vietqr.io/image/VCB-1020591535" in order["qr_url"]
         assert order["auto_verify_enabled"] is True
 
@@ -619,7 +619,7 @@ def test_sepay_auto_checkout_new_user_and_renewal(monkeypatch: pytest.MonkeyPatc
         r_bad = client.post(
             "/api/payments/sepay-webhook",
             headers={"Authorization": "Apikey wrong-secret"},
-            json={"id": 1001, "transferType": "in", "transferAmount": 99000, "content": f"CK {code}"},
+            json={"id": 1001, "transferType": "in", "transferAmount": 49000, "content": f"CK {code}"},
         )
         assert r_bad.status_code == 401
 
@@ -630,7 +630,7 @@ def test_sepay_auto_checkout_new_user_and_renewal(monkeypatch: pytest.MonkeyPatc
             json={
                 "id": 1001,
                 "transferType": "in",
-                "transferAmount": 99000,
+                "transferAmount": 49000,
                 "content": f"MBVCB.123456 {code} thanh toan",
             },
         )
@@ -646,7 +646,7 @@ def test_sepay_auto_checkout_new_user_and_renewal(monkeypatch: pytest.MonkeyPatc
         r_dup = client.post(
             "/api/payments/sepay-webhook",
             headers={"Authorization": "Apikey sepay-test-secret-123"},
-            json={"id": 1001, "transferType": "in", "transferAmount": 99000, "content": code},
+            json={"id": 1001, "transferType": "in", "transferAmount": 49000, "content": code},
         )
         assert r_dup.status_code == 200
         assert r_dup.json().get("ignored") == "duplicate_tx"
@@ -671,7 +671,7 @@ def test_sepay_auto_checkout_new_user_and_renewal(monkeypatch: pytest.MonkeyPatc
         r_wh2 = client.post(
             "/api/payments/sepay-webhook",
             headers={"Authorization": "Apikey sepay-test-secret-123"},
-            json={"id": 1002, "transferType": "in", "transferAmount": 29000, "content": code2},
+            json={"id": 1002, "transferType": "in", "transferAmount": 15000, "content": code2},
         )
         assert r_wh2.status_code == 200
         assert r_wh2.json()["is_renewal"] is True

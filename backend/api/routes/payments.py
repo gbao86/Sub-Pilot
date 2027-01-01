@@ -34,34 +34,34 @@ PLAN_CATALOG: dict[str, dict[str, Any]] = {
         "name_en": "Daily Pass",
         "price_vnd": 5000,
         "duration_days": 1,
-        "monthly_job_limit": 15,
+        "monthly_job_limit": 5,
     },
     "weekly_7d": {
         "id": "weekly_7d",
         "code": "7D",
         "name_vi": "Creator Tuần",
         "name_en": "Weekly Creator",
-        "price_vnd": 29000,
+        "price_vnd": 15000,
         "duration_days": 7,
-        "monthly_job_limit": 60,
+        "monthly_job_limit": 25,
     },
     "monthly_30d": {
         "id": "monthly_30d",
         "code": "30D",
         "name_vi": "Pro Tháng",
         "name_en": "Pro Monthly",
-        "price_vnd": 99000,
+        "price_vnd": 49000,
         "duration_days": 30,
-        "monthly_job_limit": 250,
+        "monthly_job_limit": 80,
     },
     "studio_90d": {
         "id": "studio_90d",
         "code": "90D",
         "name_vi": "Studio Quý",
         "name_en": "Studio Quarterly",
-        "price_vnd": 249000,
+        "price_vnd": 119000,
         "duration_days": 90,
-        "monthly_job_limit": 800,
+        "monthly_job_limit": 200,
     },
 }
 
@@ -266,7 +266,7 @@ def _fulfill_payment_order(
     plan_id = str(order.get("plan_id") or "monthly_30d")
     plan_meta = PLAN_CATALOG.get(plan_id) or {}
     plan_name = str(plan_meta.get("name_vi") or plan_id)
-    order_limit = int(order.get("monthly_job_limit") or 250)
+    order_limit = int(order.get("monthly_job_limit") or 80)
     display_name = str(order.get("display_name") or email.split("@")[0])
 
     existing_user = db.get_user_by_email(email)
