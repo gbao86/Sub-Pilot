@@ -2,6 +2,14 @@
 
 Mọi thay đổi quan trọng của **Sub-Pilot** đều được ghi nhận đầy đủ tại đây.
 
+## [0.0.8] - 2027-01-02
+
+### Sửa lỗi
+- **Ẩn thông báo kỹ thuật Offline khỏi khách chưa đăng nhập & user thường (`app-shell.tsx`, `api.ts`, `providers.tsx`):**
+  - Chỉ hiển thị thanh cảnh báo `Không kết nối được Backend API` và chấm trạng thái `Trực tuyến / Offline` ở sidebar cho tài khoản **Admin** đang đăng nhập.
+  - Che toàn bộ lỗi hạ tầng thô (như `modal-http:` hoặc HTTP `502/503/504`) bằng thông báo lịch sự *"Hệ thống đang tạm bảo trì hoặc khởi động lại, vui lòng thử lại sau ít phút."*
+  - Không tự xóa token đăng nhập khi server tạm gián đoạn/503 (chỉ đăng xuất khi backend thực sự trả `401`).
+
 ## [0.0.7] - 2026-12-31
 
 ### Tính năng mới

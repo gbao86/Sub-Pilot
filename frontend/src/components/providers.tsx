@@ -126,8 +126,10 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
         .me()
         .then((profile) => setUser(profile))
         .catch(() => {
-          setAuthToken(null);
-          setUser(null);
+          // Keep stored token on transient network/503 outages; only clear on explicit 401
+          if (!getAuthToken()) {
+            setUser(null);
+          }
         })
         .finally(() => setAuthLoading(false));
     } else {

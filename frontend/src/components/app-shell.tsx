@@ -226,14 +226,18 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           )}
 
           <div className="flex items-center justify-between px-1.5 text-xs text-[var(--muted)]">
-            <span className="inline-flex items-center gap-1.5">
-              <span
-                className={`h-1.5 w-1.5 rounded-full ${
-                  backendOnline ? "bg-emerald-600" : "bg-rose-500"
-                }`}
-              />
-              {backendOnline ? (isVi ? "Trực tuyến" : "Online") : "Offline"}
-            </span>
+            {user?.role === "admin" ? (
+              <span className="inline-flex items-center gap-1.5">
+                <span
+                  className={`h-1.5 w-1.5 rounded-full ${
+                    backendOnline ? "bg-emerald-600" : "bg-rose-500"
+                  }`}
+                />
+                {backendOnline ? (isVi ? "Trực tuyến" : "Online") : "Offline"}
+              </span>
+            ) : (
+              <span className="text-[11px] font-medium text-[var(--muted)]">Sub-Pilot</span>
+            )}
             <div className="flex items-center gap-2">
               <Link href="/terms" className="hover:text-[var(--text)] transition-colors duration-150">
                 Terms
@@ -315,7 +319,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         </header>
 
-        {backendOnline === false && (
+        {user?.role === "admin" && backendOnline === false && (
           <div className="border-b border-amber-300/60 bg-amber-50 px-4 md:px-10 py-2 text-xs text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-200">
             {t.common.demoBanner}
           </div>

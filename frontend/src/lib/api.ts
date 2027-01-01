@@ -79,9 +79,25 @@ async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
     let message = text || `HTTP ${res.status}`;
     try {
       const parsed = JSON.parse(text);
-      if (parsed && typeof parsed.detail === "string") message = parsed.detail;
+      if (parsed && typeof parsed.detail === "string") {
+        message = parsed.detail;
+      } else if (
+        text.toLowerCase().includes("modal-http:") ||
+        res.status === 502 ||
+        res.status === 503 ||
+        res.status === 504
+      ) {
+        message = "Hệ thống đang tạm bảo trì hoặc khởi động lại, vui lòng thử lại sau ít phút.";
+      }
     } catch {
-      // keep raw text
+      if (
+        text.toLowerCase().includes("modal-http:") ||
+        res.status === 502 ||
+        res.status === 503 ||
+        res.status === 504
+      ) {
+        message = "Hệ thống đang tạm bảo trì hoặc khởi động lại, vui lòng thử lại sau ít phút.";
+      }
     }
     throw new Error(message);
   }
