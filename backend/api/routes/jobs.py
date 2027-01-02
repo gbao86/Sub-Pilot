@@ -11,7 +11,7 @@ from backend.core.auth import get_current_user, get_month_start_utc_iso
 from backend.core.config import get_settings
 from backend.core.database import Database, get_db
 from backend.core.storage import R2Storage, StorageError
-from backend.services.downloaders.manager import sanitize_url
+from backend.core.url_utils import sanitize_url
 
 router = APIRouter(prefix="/jobs", tags=["jobs"])
 
@@ -109,7 +109,7 @@ def _enforce_monthly_quota(current_user: dict[str, Any], db: Database, requested
 
 
 STALE_IN_PROGRESS_STATUSES = ("DOWNLOADING", "TRANSCRIBING", "TRANSLATING", "RENDERING")
-STALE_JOB_TIMEOUT_MINUTES = 12
+STALE_JOB_TIMEOUT_MINUTES = 15
 
 
 def _recover_if_stale(job: dict[str, Any], db: Database) -> dict[str, Any]:
@@ -129,13 +129,13 @@ def _recover_if_stale(job: dict[str, Any], db: Database) -> dict[str, Any]:
                 str(job["id"]),
                 {
                     "status": "FAILED",
-                    "error_message": "Worker timed out (>10m on cloud). Click Retry to resume.",
+                    "error_message": "Worker timed out (>15m on cloud). Click Retry to resume.",
                 },
             )
             return recovered or {
                 **job,
                 "status": "FAILED",
-                "error_message": "Worker timed out (>10m on cloud). Click Retry to resume.",
+                "error_message": "Worker timed out (>15m on cloud). Click Retry to resume.",
             }
     except Exception:
         pass

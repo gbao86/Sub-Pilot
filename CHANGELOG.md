@@ -4,6 +4,12 @@ Mọi thay đổi quan trọng của **Sub-Pilot** đều được ghi nhận đ
 
 ## [0.0.8] - 2027-01-02
 
+### Tính năng mới
+- **Bổ sung kiến trúc Render Free API + GitHub Actions Worker (0đ, 4 vCPU / 16 GB RAM, không cần thẻ — `requirements-api.txt`, `url_utils.py`, `github_actions.py`, `cli_worker.py`, `.github/workflows/worker.yml`):**
+  - Tách phần nhẹ cho API (`backend/core/url_utils.py`, lazy import `execute_job_stage` trong `dispatcher.py`, `backend/requirements-api.txt`) để chạy mượt trên Render Free (512 MB RAM).
+  - Thêm adapter điều phối `workflow_dispatch` (`backend/entrypoints/github_actions.py`) tự động kích hoạt khi có `GITHUB_ACTIONS_TOKEN` & `GITHUB_ACTIONS_REPO`, đồng thời giữ nguyên tương thích Modal/Docker.
+  - Thêm CLI worker (`backend/entrypoints/cli_worker.py`) và workflow `.github/workflows/worker.yml` chạy FFmpeg (đủ 19 font VI/EN) + Playwright (chỉ cài khi chạy `scheduler`).
+
 ### Sửa lỗi
 - **Ẩn thông báo kỹ thuật Offline khỏi khách chưa đăng nhập & user thường (`app-shell.tsx`, `api.ts`, `providers.tsx`):**
   - Chỉ hiển thị thanh cảnh báo `Không kết nối được Backend API` và chấm trạng thái `Trực tuyến / Offline` ở sidebar cho tài khoản **Admin** đang đăng nhập.

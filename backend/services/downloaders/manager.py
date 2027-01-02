@@ -3,14 +3,19 @@
 import json
 import logging
 from pathlib import Path
-import re
 import subprocess
-from typing import Iterable, Literal, Optional
-from urllib.parse import urlparse
+from typing import Iterable, Optional
 
 import httpx
 
 from backend.core.config import get_settings
+from backend.core.url_utils import (
+    TRAILING_PUNCTUATION,
+    URL_REGEX,
+    SourcePlatform,
+    detect_source_platform,
+    sanitize_url,
+)
 from backend.services.downloaders.base import BaseDownloader, DownloaderError, VideoInfo
 from backend.services.downloaders.providers.savetik import SavetikDownloader
 from backend.services.downloaders.providers.tikwm import TikwmDownloader
@@ -19,45 +24,8 @@ from backend.services.downloaders.providers.zsangtao import ZsangtaoDownloader
 
 logger = logging.getLogger(__name__)
 
-SourcePlatform = Literal["auto", "douyin", "tiktok", "youtube", "facebook", "instagram", "x"]
 DOUYIN_TIKTOK_PLATFORMS = {"douyin", "tiktok"}
 YTDLP_FIRST_PLATFORMS = {"youtube", "facebook", "instagram", "x"}
-
-URL_REGEX = re.compile(r"https?://[^\s]+")
-TRAILING_PUNCTUATION = "\"')]}.,!?;:。，！？》】"
-
-
-def detect_source_platform(url: str) -> SourcePlatform:
-    """Detect source platform from a sanitized URL's hostname."""
-    host = (urlparse(url).hostname or "").lower()
-    if any(d in host for d in ("douyin.com", "iesdouyin.com")):
-        return "douyin"
-    if "tiktok.com" in host:
-        return "tiktok"
-    if any(d in host for d in ("youtube.com", "youtu.be")):
-        return "youtube"
-    if any(d in host for d in ("facebook.com", "fb.watch", "fb.com")):
-        return "facebook"
-    if any(d in host for d in ("instagram.com", "instagr.am")):
-        return "instagram"
-    if any(d in host for d in ("x.com", "twitter.com", "t.co")):
-        return "x"
-    return "auto"
-
-
-def sanitize_url(raw_text: str) -> str:
-    """Extract the first clean HTTP(S) URL from raw Douyin share text."""
-    if not raw_text or not raw_text.strip():
-        raise ValueError("Input URL text is empty")
-
-    match = URL_REGEX.search(raw_text)
-    if not match:
-        raise ValueError(f"No valid http(s) URL found in input: {raw_text!r}")
-
-    cleaned = match.group(0).rstrip(TRAILING_PUNCTUATION)
-    if not cleaned:
-        raise ValueError(f"Sanitized URL is empty from input: {raw_text!r}")
-    return cleaned
 
 
 def probe_video_resolution(video_path: Path, ffprobe_path: Optional[str] = None) -> tuple[int, int]:

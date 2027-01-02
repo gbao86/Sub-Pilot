@@ -33,6 +33,14 @@ app.include_router(providers.router, prefix="/api")
 app.include_router(fonts.router, prefix="/api")
 app.include_router(tts.router, prefix="/api")
 
+# Auto-register GitHub Actions worker dispatcher when configured (Modal overrides in modal_app.py)
+try:
+    from backend.entrypoints.github_actions import register_github_actions_dispatcher_if_configured
+
+    register_github_actions_dispatcher_if_configured()
+except Exception:
+    pass
+
 
 @app.get("/api/media/{media_path:path}")
 def serve_local_media(media_path: str) -> FileResponse:

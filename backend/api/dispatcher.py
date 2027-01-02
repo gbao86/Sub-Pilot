@@ -5,8 +5,6 @@ from typing import Any, Callable, Optional
 
 from fastapi import BackgroundTasks
 
-from backend.services.pipeline import execute_job_stage
-
 logger = logging.getLogger(__name__)
 
 JobDispatcherFn = Callable[[str, str], Any]
@@ -48,6 +46,8 @@ def dispatch_scheduler_tick(background_tasks: Optional[BackgroundTasks] = None) 
 
 def _safe_run_job_stage(job_id: str, stage: str) -> None:
     try:
+        from backend.services.pipeline import execute_job_stage
+
         execute_job_stage(job_id, stage)
     except Exception as exc:
         logger.error("Background job %s stage '%s' ended with error: %s", job_id, stage, exc)
@@ -68,6 +68,8 @@ def dispatch_job_stage(
         logger.info("Dispatching job %s stage '%s' via FastAPI BackgroundTasks", job_id, stage)
         background_tasks.add_task(_safe_run_job_stage, job_id, stage)
         return
+
+    from backend.services.pipeline import execute_job_stage
 
     logger.info("Running job %s stage '%s' inline", job_id, stage)
     execute_job_stage(job_id, stage)

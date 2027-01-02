@@ -107,6 +107,12 @@ class Settings(BaseSettings):
     smtp_from_name: str = Field(default="Sub-Pilot", alias="SMTP_FROM_NAME")
     app_public_url: str = Field(default="https://sub-pilot-delta.vercel.app", alias="APP_PUBLIC_URL")
 
+    # External GitHub Actions Worker Dispatcher (Render Free API -> GitHub Actions 16GB RAM worker)
+    github_actions_token: Optional[str] = Field(default=None, alias="GITHUB_ACTIONS_TOKEN")
+    github_actions_repo: Optional[str] = Field(default=None, alias="GITHUB_ACTIONS_REPO")
+    github_actions_ref: str = Field(default="main", alias="GITHUB_ACTIONS_REF")
+    github_actions_workflow: str = Field(default="worker.yml", alias="GITHUB_ACTIONS_WORKFLOW")
+
     @model_validator(mode="after")
     def _decrypt_encrypted_secrets(self) -> "Settings":
         """Transparently decrypt any `enc:v1:...` secret fields using ENCRYPTION_KEY."""
@@ -127,6 +133,7 @@ class Settings(BaseSettings):
             "telegram_bot_token",
             "sepay_webhook_secret",
             "smtp_password",
+            "github_actions_token",
         )
         for field_name in secret_fields:
             val = getattr(self, field_name, None)

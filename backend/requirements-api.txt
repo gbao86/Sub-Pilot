@@ -1,0 +1,14 @@
+# Lean dependencies for lightweight FastAPI API hosts (e.g., Render Free 512MB RAM).
+# Heavy worker dependencies (ffmpeg/playwright/yt-dlp/pysubs2) live in backend/requirements.txt
+# and run in GitHub Actions (ubuntu-latest, 4 vCPU / 16GB RAM) or Docker/Modal workers.
+pydantic>=2.7.0
+pydantic-settings>=2.3.0
+python-dotenv>=1.0.1
+cryptography>=43.0.0
+supabase>=2.10.0
+boto3>=1.35.0
+fastapi>=0.115.0
+uvicorn[standard]>=0.32.0
+httpx>=0.27.0
+edge-tts>=7.0.0
+tenacity>=9.0.0

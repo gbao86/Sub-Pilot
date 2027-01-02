@@ -771,3 +771,70 @@ def test_admin_manual_approve_order_and_email(monkeypatch: pytest.MonkeyPatch) -
     finally:
         app.dependency_overrides.clear()
 
+
+def test_github_actions_dispatcher(monkeypatch: pytest.MonkeyPatch) -> None:
+    import backend.entrypoints.github_actions as gha
+    from backend.core.config import Settings
+
+    fake_db = InMemoryDatabase()
+    fake_settings = Settings(
+        _env_file=None,
+        GITHUB_ACTIONS_TOKEN="ghp_test_token",
+        GITHUB_ACTIONS_REPO="gbao86/Sub-Pilot",
+        GITHUB_ACTIONS_REF="main",
+        GITHUB_ACTIONS_WORKFLOW="worker.yml",
+    )
+    calls: list[dict[str, Any]] = []
+
+    class FakeResponse:
+        def __init__(self, status_code: int, text: str = "") -> None:
+            self.status_code = status_code
+            self.text = text
+
+    def fake_post(url: str, headers: dict[str, str], json: dict[str, Any], timeout: float) -> FakeResponse:
+        calls.append({"url": url, "headers": headers, "json": json, "timeout": timeout})
+        return FakeResponse(204)
+
+    monkeypatch.setattr(gha, "get_settings", lambda: fake_settings)
+    monkeypatch.setattr(gha, "get_db", lambda: fake_db)
+    monkeypatch.setattr(gha.httpx, "post", fake_post)
+
+    # 1. Job dispatch posts expected workflow_dispatch payload
+    job = fake_db.create_job({"source_url": "https://v.douyin.com/abc/", "status": "QUEUED"})
+    gha.dispatch_job_to_github_actions(job["id"], "ingest_and_translate")
+    assert len(calls) == 1
+    assert calls[0]["url"] == "https://api.github.com/repos/gbao86/Sub-Pilot/actions/workflows/worker.yml/dispatches"
+    assert calls[0]["headers"]["Authorization"] == "Bearer ghp_test_token"
+    assert calls[0]["json"] == {
+        "ref": "main",
+        "inputs": {"action": "job", "job_id": job["id"], "stage": "ingest_and_translate"},
+    }
+
+    # 2. Scheduler dispatch posts action=scheduler
+    gha.dispatch_scheduler_to_github_actions()
+    assert len(calls) == 2
+    assert calls[1]["json"] == {
+        "ref": "main",
+        "inputs": {"action": "scheduler", "job_id": "", "stage": "ingest_and_translate"},
+    }
+
+    # 3. 401/403 from GitHub marks job FAILED and raises RuntimeError
+    def fake_post_403(url: str, headers: dict[str, str], json: dict[str, Any], timeout: float) -> FakeResponse:
+        return FakeResponse(403, "Resource not accessible by personal access token")
+
+    monkeypatch.setattr(gha.httpx, "post", fake_post_403)
+    with pytest.raises(RuntimeError, match="HTTP 403"):
+        gha.dispatch_job_to_github_actions(job["id"], "render_final")
+    updated_job = fake_db.get_job(job["id"])
+    assert updated_job is not None
+    assert updated_job["status"] == "FAILED"
+    assert "403" in (updated_job.get("error_message") or "")
+
+    # 4. Auto-registration returns True when configured and False when missing
+    assert gha.register_github_actions_dispatcher_if_configured() is True
+    empty_settings = Settings(_env_file=None)
+    monkeypatch.setattr(gha, "get_settings", lambda: empty_settings)
+    assert gha.register_github_actions_dispatcher_if_configured() is False
+    set_job_dispatcher(None)
+    gha.set_scheduler_dispatcher(None)
+
