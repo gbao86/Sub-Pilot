@@ -6,9 +6,11 @@ import hashlib
 import json
 import logging
 from pathlib import Path
+import re
 import subprocess
 import tempfile
 from typing import Any, Optional
+import unicodedata
 import wave
 
 from backend.core.config import get_settings
@@ -16,6 +18,7 @@ from backend.core.config import get_settings
 logger = logging.getLogger(__name__)
 
 SAMPLE_RATE = 24000
+VIENEU_SAMPLE_RATE = 48000
 BYTES_PER_SAMPLE = 2  # s16le mono
 
 # Voices whose Edge-TTS endpoint rejects non-zero SSML <prosody pitch> (close code 1006)
@@ -195,71 +198,256 @@ VOICE_CATALOG: list[dict[str, Any]] = [
 for _v in VOICE_CATALOG:
     _v.setdefault("engine", "edge")
 
+_VIENEU_LEGACY_ALIASES: dict[str, str] = {
+    "doan": "Thục Đoan",
+    "ngoc": "Ngọc Huyền",
+    "ly": "Trúc Ly",
+    "binh": "Thanh Bình",
+    "tuyen": "Phạm Tuyên",
+    "vinh": "Xuân Vĩnh",
+}
+
+
+def _normalize_vi_key(text: str) -> str:
+    """Normalize Vietnamese text to lowercase ASCII alphanumerics for fuzzy voice matching."""
+    cleaned = (text or "").replace("đ", "d").replace("Đ", "d")
+    decomposed = unicodedata.normalize("NFKD", cleaned)
+    ascii_only = "".join(ch for ch in decomposed if not unicodedata.combining(ch))
+    return re.sub(r"[^a-z0-9]+", " ", ascii_only.lower()).strip()
+
+
 VIENEU_VOICE_CATALOG: list[dict[str, Any]] = [
+    # Female voices first & clearly labeled
     {
-        "id": "vieneu:Binh",
-        "name": "Bình (Nam Bắc · Studio)",
-        "gender": "male",
-        "locale": "vi-VN",
-        "languages": ["vi", "en"],
-        "engine": "vieneu",
-        "style_vi": "Nam miền Bắc · Tự nhiên, giàu cảm xúc",
-        "style_en": "Northern male · Expressive studio voice",
-        "is_multilingual": False,
-    },
-    {
-        "id": "vieneu:Tuyen",
-        "name": "Tuyên (Nam Bắc · Thuyết minh)",
-        "gender": "male",
-        "locale": "vi-VN",
-        "languages": ["vi", "en"],
-        "engine": "vieneu",
-        "style_vi": "Nam trầm ấm · Chuẩn review & kể chuyện",
-        "style_en": "Warm male · Storytelling & narration",
-        "is_multilingual": False,
-    },
-    {
-        "id": "vieneu:Vinh",
-        "name": "Vĩnh (Nam Nam · Ấm áp)",
-        "gender": "male",
-        "locale": "vi-VN",
-        "languages": ["vi", "en"],
-        "engine": "vieneu",
-        "style_vi": "Nam miền Nam · Gần gũi, truyền cảm",
-        "style_en": "Southern male · Warm & conversational",
-        "is_multilingual": False,
-    },
-    {
-        "id": "vieneu:Ngoc",
-        "name": "Ngọc (Nữ Bắc · Sắc nét)",
+        "id": "vieneu:Trúc Ly",
+        "name": "Trúc Ly (Nữ Bắc · Tự nhiên ⭐)",
         "gender": "female",
         "locale": "vi-VN",
         "languages": ["vi", "en"],
         "engine": "vieneu",
-        "style_vi": "Nữ miền Bắc · Trong trẻo, rõ chữ",
-        "style_en": "Northern female · Crisp & natural",
+        "style_vi": "Nữ trẻ trung, tự nhiên · Hợp review & video ngắn",
+        "style_en": "Young natural Northern female · Great for shorts & reviews",
         "is_multilingual": False,
     },
     {
-        "id": "vieneu:Doan",
-        "name": "Đoan (Nữ Nam · Dịu dàng)",
+        "id": "vieneu:Ngọc Huyền",
+        "name": "Ngọc Huyền (Nữ Bắc · Dịu dàng ⭐)",
         "gender": "female",
         "locale": "vi-VN",
         "languages": ["vi", "en"],
         "engine": "vieneu",
-        "style_vi": "Nữ miền Nam · Nhẹ nhàng, hợp kể chuyện",
-        "style_en": "Southern female · Soft & expressive",
+        "style_vi": "Nữ miền Bắc · Tự nhiên, truyền cảm",
+        "style_en": "Natural expressive Northern female",
         "is_multilingual": False,
     },
     {
-        "id": "vieneu:Ly",
-        "name": "Ly (Nữ Bắc · Năng động)",
+        "id": "vieneu:Thục Đoan",
+        "name": "Thục Đoan (Nữ Nam · Kể chuyện)",
         "gender": "female",
         "locale": "vi-VN",
         "languages": ["vi", "en"],
         "engine": "vieneu",
-        "style_vi": "Nữ trẻ trung · Hợp video ngắn & vlog",
-        "style_en": "Young female · Short-form & vlog",
+        "style_vi": "Nữ miền Nam · Dịu dàng, hợp kể chuyện",
+        "style_en": "Soft Southern female · Storytelling",
+        "is_multilingual": False,
+    },
+    {
+        "id": "vieneu:Mỹ Duyên",
+        "name": "Mỹ Duyên (Nữ Nam · Đọc truyện)",
+        "gender": "female",
+        "locale": "vi-VN",
+        "languages": ["vi", "en"],
+        "engine": "vieneu",
+        "style_vi": "Nữ miền Nam · Ngọt ngào, đọc truyện",
+        "style_en": "Warm Southern female · Audiobook & story",
+        "is_multilingual": False,
+    },
+    {
+        "id": "vieneu:Đoan Trang",
+        "name": "Đoan Trang (Nữ Bắc · Tự nhiên)",
+        "gender": "female",
+        "locale": "vi-VN",
+        "languages": ["vi", "en"],
+        "engine": "vieneu",
+        "style_vi": "Nữ miền Bắc · Rõ chữ, mượt mà",
+        "style_en": "Clear smooth Northern female",
+        "is_multilingual": False,
+    },
+    {
+        "id": "vieneu:Quỳnh Anh",
+        "name": "Quỳnh Anh (Nữ Bắc · Đọc truyện)",
+        "gender": "female",
+        "locale": "vi-VN",
+        "languages": ["vi", "en"],
+        "engine": "vieneu",
+        "style_vi": "Nữ miền Bắc · Nhẹ nhàng, tình cảm",
+        "style_en": "Gentle Northern female · Emotional narration",
+        "is_multilingual": False,
+    },
+    {
+        "id": "vieneu:Mai Anh",
+        "name": "Mai Anh (Nữ Bắc · Tin tức ⭐)",
+        "gender": "female",
+        "locale": "vi-VN",
+        "languages": ["vi", "en"],
+        "engine": "vieneu",
+        "style_vi": "Nữ miền Bắc · Sắc nét, chuyên nghiệp",
+        "style_en": "Crisp professional Northern female · News",
+        "is_multilingual": False,
+    },
+    {
+        "id": "vieneu:Thùy Dung",
+        "name": "Thùy Dung (Nữ Nam · Tin tức ⭐)",
+        "gender": "female",
+        "locale": "vi-VN",
+        "languages": ["vi", "en"],
+        "engine": "vieneu",
+        "style_vi": "Nữ miền Nam · Rõ ràng, dứt khoát",
+        "style_en": "Clear Southern female · News & recap",
+        "is_multilingual": False,
+    },
+    {
+        "id": "vieneu:Ngọc Linh",
+        "name": "Ngọc Linh (Nữ Bắc · Kể chuyện)",
+        "gender": "female",
+        "locale": "vi-VN",
+        "languages": ["vi", "en"],
+        "engine": "vieneu",
+        "style_vi": "Nữ miền Bắc · Ấm áp, kể chuyện",
+        "style_en": "Warm Northern female · Storytelling",
+        "is_multilingual": False,
+    },
+    {
+        "id": "vieneu:Ngọc Trân",
+        "name": "Ngọc Trân (Nữ Trung · Tự nhiên ⭐)",
+        "gender": "female",
+        "locale": "vi-VN",
+        "languages": ["vi", "en"],
+        "engine": "vieneu",
+        "style_vi": "Nữ miền Trung · Gần gũi, tự nhiên",
+        "style_en": "Natural Central Vietnamese female",
+        "is_multilingual": False,
+    },
+    {
+        "id": "vieneu:Kim Thanh",
+        "name": "Kim Thanh (Nữ Nam · Đọc truyện)",
+        "gender": "female",
+        "locale": "vi-VN",
+        "languages": ["vi", "en"],
+        "engine": "vieneu",
+        "style_vi": "Nữ miền Nam · Truyền cảm",
+        "style_en": "Expressive Southern female · Storytelling",
+        "is_multilingual": False,
+    },
+    # Male voices
+    {
+        "id": "vieneu:Adam bựa",
+        "name": "Adam Bựa (Nam Bắc · Review giải trí ⭐)",
+        "gender": "male",
+        "locale": "vi-VN",
+        "languages": ["vi", "en"],
+        "engine": "vieneu",
+        "style_vi": "Nam miền Bắc · Sôi nổi, hợp review phim giải trí",
+        "style_en": "Energetic Northern male · Entertaining movie recap",
+        "is_multilingual": False,
+    },
+    {
+        "id": "vieneu:Thiện Minh",
+        "name": "Thiện Minh (Nam Bắc · Kể chuyện ⭐)",
+        "gender": "male",
+        "locale": "vi-VN",
+        "languages": ["vi", "en"],
+        "engine": "vieneu",
+        "style_vi": "Nam miền Bắc · Truyền cảm, kể chuyện",
+        "style_en": "Expressive Northern male · Storytelling",
+        "is_multilingual": False,
+    },
+    {
+        "id": "vieneu:Thiền Tâm Đức",
+        "name": "Thiền Tâm Đức (Nam Bắc · Trầm ấm ⭐)",
+        "gender": "male",
+        "locale": "vi-VN",
+        "languages": ["vi", "en"],
+        "engine": "vieneu",
+        "style_vi": "Nam miền Bắc · Trầm sâu, hợp phim & triết lý",
+        "style_en": "Deep calm Northern male · Cinema & philosophy",
+        "is_multilingual": False,
+    },
+    {
+        "id": "vieneu:Thái Sơn",
+        "name": "Thái Sơn (Nam Nam · Kể chuyện)",
+        "gender": "male",
+        "locale": "vi-VN",
+        "languages": ["vi", "en"],
+        "engine": "vieneu",
+        "style_vi": "Nam miền Nam · Gần gũi, hợp review",
+        "style_en": "Warm Southern male · Storytelling & review",
+        "is_multilingual": False,
+    },
+    {
+        "id": "vieneu:Thanh Bình",
+        "name": "Thanh Bình (Nam Bắc · Kể chuyện)",
+        "gender": "male",
+        "locale": "vi-VN",
+        "languages": ["vi", "en"],
+        "engine": "vieneu",
+        "style_vi": "Nam miền Bắc · Rõ chữ, kể chuyện",
+        "style_en": "Clear Northern male · Storytelling",
+        "is_multilingual": False,
+    },
+    {
+        "id": "vieneu:Phạm Tuyên",
+        "name": "Phạm Tuyên (Nam Bắc · Tự nhiên)",
+        "gender": "male",
+        "locale": "vi-VN",
+        "languages": ["vi", "en"],
+        "engine": "vieneu",
+        "style_vi": "Nam miền Bắc · Tự nhiên, mạch lạc",
+        "style_en": "Natural articulate Northern male",
+        "is_multilingual": False,
+    },
+    {
+        "id": "vieneu:Quang Sơn",
+        "name": "Quang Sơn (Nam Trung · Tự nhiên ⭐)",
+        "gender": "male",
+        "locale": "vi-VN",
+        "languages": ["vi", "en"],
+        "engine": "vieneu",
+        "style_vi": "Nam miền Trung · Ấm áp, tự nhiên",
+        "style_en": "Warm natural Central Vietnamese male",
+        "is_multilingual": False,
+    },
+    {
+        "id": "vieneu:Đức Trí",
+        "name": "Đức Trí (Nam Nam · Đọc truyện)",
+        "gender": "male",
+        "locale": "vi-VN",
+        "languages": ["vi", "en"],
+        "engine": "vieneu",
+        "style_vi": "Nam miền Nam · Mượt mà, đọc truyện",
+        "style_en": "Smooth Southern male · Audiobook & story",
+        "is_multilingual": False,
+    },
+    {
+        "id": "vieneu:Hải Đăng",
+        "name": "Hải Đăng (Nam Bắc · Tự nhiên ⭐)",
+        "gender": "male",
+        "locale": "vi-VN",
+        "languages": ["vi", "en"],
+        "engine": "vieneu",
+        "style_vi": "Nam miền Bắc · Điềm đạm, chuẩn xác",
+        "style_en": "Calm accurate Northern male",
+        "is_multilingual": False,
+    },
+    {
+        "id": "vieneu:Minh Đức",
+        "name": "Minh Đức (Nam Bắc · Tin tức)",
+        "gender": "male",
+        "locale": "vi-VN",
+        "languages": ["vi", "en"],
+        "engine": "vieneu",
+        "style_vi": "Nam miền Bắc · Dứt khoát, tin tức",
+        "style_en": "Crisp Northern male · News style",
         "is_multilingual": False,
     },
 ]
@@ -321,10 +509,49 @@ def default_voice_for_language(lang: str) -> str:
     return "vi-VN-NamMinhNeural" if lang == "vi" else "en-US-AndrewMultilingualNeural"
 
 
+_FEMALE_NAME_TOKENS: tuple[str, ...] = (
+    "mai anh",
+    "quynh anh",
+    "thuy dung",
+    "kim thanh",
+    "ngoc",
+    "doan",
+    "ly",
+    "duyen",
+    "trang",
+    "linh",
+    "tran",
+    "huyen",
+)
+
+
+def _expected_gender_for_voice(voice_id: str) -> Optional[str]:
+    """Infer 'female' or 'male' for a voice ID via catalog, legacy aliases, or name tokens."""
+    raw = voice_id.split(":", 1)[1].strip() if ":" in (voice_id or "") else (voice_id or "").strip()
+    norm = _normalize_vi_key(raw)
+    if not norm:
+        return None
+    if norm in _VIENEU_LEGACY_ALIASES:
+        norm = _normalize_vi_key(_VIENEU_LEGACY_ALIASES[norm])
+    for v in VIENEU_VOICE_CATALOG:
+        vid_raw = v["id"].split(":", 1)[1] if ":" in v["id"] else v["id"]
+        if _normalize_vi_key(vid_raw) == norm or _normalize_vi_key(v["id"]) == _normalize_vi_key(voice_id):
+            return v.get("gender")
+    for v in VOICE_CATALOG:
+        if _normalize_vi_key(v["id"]) == _normalize_vi_key(voice_id):
+            return v.get("gender")
+    tokens = norm.split()
+    for tok in _FEMALE_NAME_TOKENS:
+        if " " in tok:
+            if tok in norm:
+                return "female"
+        elif tok in tokens:
+            return "female"
+    return None
+
+
 def _gender_fallback_edge_voice(voice_id: str, target_language: str = "vi") -> str:
-    low = (voice_id or "").lower()
-    female_ids = ("ngoc", "doan", "ly")
-    if any(name in low for name in female_ids):
+    if _expected_gender_for_voice(voice_id) == "female":
         return "vi-VN-HoaiMyNeural" if target_language == "vi" else "en-US-AriaNeural"
     return default_voice_for_language(target_language)
 
@@ -393,7 +620,7 @@ def encode_wav_to_mp3(
         "-c:a",
         "libmp3lame",
         "-b:a",
-        "128k",
+        "192k",
         str(mp3_path),
     ]
     try:
@@ -426,38 +653,97 @@ def _get_vieneu_instance() -> Any:
         return None
 
 
+def _desc_matches_gender(norm_desc: str, expected_gender: str) -> bool:
+    tokens = norm_desc.split()
+    if expected_gender == "female":
+        return "nu" in tokens
+    if expected_gender == "male":
+        return "nam" in tokens
+    return False
+
+
 def _resolve_vieneu_preset_voice(tts: Any, voice_id: str) -> Any:
-    """Fuzzy-match our `vieneu:<name>` ID against installed VieNeu preset voices (v2 & v3 Turbo)."""
-    raw_name = voice_id.split(":", 1)[1].strip().lower() if ":" in voice_id else voice_id.strip().lower()
-    if not raw_name:
+    """Accent-insensitive, gender-safe match of `vieneu:<name>` against VieNeu presets."""
+    raw = voice_id.split(":", 1)[1].strip() if ":" in (voice_id or "") else (voice_id or "").strip()
+    norm = _normalize_vi_key(raw)
+    if not norm:
         return None
+
+    expected_gender = _expected_gender_for_voice(voice_id)
+    if norm in _VIENEU_LEGACY_ALIASES:
+        target_raw = _VIENEU_LEGACY_ALIASES[norm]
+        target_norm = _normalize_vi_key(target_raw)
+    else:
+        target_raw = raw
+        target_norm = norm
+
     try:
         presets = tts.list_preset_voices() or []
     except Exception:
         presets = []
 
-    best_vid: Optional[str] = None
+    normalized_entries: list[tuple[str, str, str, str]] = []
     for entry in presets:
         if isinstance(entry, (tuple, list)) and len(entry) >= 2:
             desc, vid = str(entry[0]), str(entry[1])
         else:
             desc, vid = str(entry), str(entry)
-        low_vid = vid.lower()
-        low_desc = desc.lower()
-        if raw_name == low_vid:
-            best_vid = vid
-            break
-        if raw_name in low_vid or raw_name in low_desc:
+        normalized_entries.append((desc, vid, _normalize_vi_key(vid), _normalize_vi_key(desc)))
+
+    best_vid: Optional[str] = None
+
+    # 1. Exact ID or exact normalized ID match
+    for _desc, vid, norm_vid, _norm_desc in normalized_entries:
+        if vid == target_raw or norm_vid == target_norm:
             best_vid = vid
             break
 
+    # 2. Whole-word token or substring match on normalized ID (preferring same gender)
+    if best_vid is None:
+        id_candidates: list[tuple[str, str]] = []
+        for _desc, vid, norm_vid, norm_desc in normalized_entries:
+            if target_norm in norm_vid.split() or target_norm in norm_vid:
+                id_candidates.append((vid, norm_desc))
+        if id_candidates:
+            if expected_gender:
+                same_gender = [vid for vid, nd in id_candidates if _desc_matches_gender(nd, expected_gender)]
+                if same_gender:
+                    best_vid = same_gender[0]
+            if best_vid is None:
+                best_vid = id_candidates[0][0]
+
+    # 3. Substring match on normalized description restricted to same gender when known
+    if best_vid is None:
+        for _desc, vid, _norm_vid, norm_desc in normalized_entries:
+            if target_norm in norm_desc and (
+                not expected_gender or _desc_matches_gender(norm_desc, expected_gender)
+            ):
+                best_vid = vid
+                break
+
+    # 4. Gender safety net: never let a female request silently fall back to a male default
+    if best_vid is None and expected_gender:
+        for _desc, vid, _norm_vid, norm_desc in normalized_entries:
+            if _desc_matches_gender(norm_desc, expected_gender):
+                best_vid = vid
+                logger.warning(
+                    "VieNeu preset '%s' not found; falling back to same-gender preset '%s'",
+                    voice_id,
+                    best_vid,
+                )
+                break
+
     if best_vid is not None:
         try:
-            return tts.get_preset_voice(best_vid)
+            preset = tts.get_preset_voice(best_vid)
+            logger.info("Resolved VieNeu preset voice '%s' -> '%s'", voice_id, best_vid)
+            return preset
         except Exception as exc:
             logger.warning("Failed to load VieNeu preset '%s': %s", best_vid, exc)
     try:
-        return tts.get_preset_voice(raw_name)
+        preset = tts.get_preset_voice(target_raw)
+        logger.info("Resolved VieNeu preset voice '%s' -> '%s' (direct)", voice_id, target_raw)
+        return preset
     except Exception:
         return None
 
@@ -473,7 +759,10 @@ def _synthesize_vieneu_segment_wav(
         kwargs: dict[str, Any] = {"text": text}
         if preset_voice is not None:
             kwargs["voice"] = preset_voice
-        audio = tts.infer(**kwargs)
+        try:
+            audio = tts.infer(**kwargs, temperature=0.68, top_p=0.92)
+        except TypeError:
+            audio = tts.infer(**kwargs)
         tts.save(audio, str(out_wav))
         return out_wav.exists() and out_wav.stat().st_size > 44
     except Exception as exc:
@@ -609,14 +898,15 @@ def _decode_audio_to_pcm(
     atempo: float = 1.0,
     rate_pct: int = 0,
     pitch_hz: int = 0,
+    sample_rate: int = SAMPLE_RATE,
 ) -> bytes:
-    """Decode MP3/WAV to 24kHz mono s16le PCM with optional speed/pitch adjustments."""
+    """Decode MP3/WAV to mono s16le PCM at `sample_rate` with optional speed/pitch adjustments."""
     filters: list[str] = []
     if pitch_hz != 0:
         # Map pitch_hz (-15..+15) to gentle pitch ratio (0.85..1.15)
         pitch_ratio = max(0.80, min(1.25, 1.0 + (pitch_hz * 0.01)))
-        filters.append(f"asetrate={SAMPLE_RATE}*{pitch_ratio:.4f}")
-        filters.append(f"aresample={SAMPLE_RATE}")
+        filters.append(f"asetrate={sample_rate}*{pitch_ratio:.4f}")
+        filters.append(f"aresample={sample_rate}")
         filters.append(f"atempo={max(0.5, min(2.0, 1.0 / pitch_ratio)):.4f}")
 
     total_tempo = max(0.5, min(2.0, (1.0 + (rate_pct / 100.0)) * atempo))
@@ -626,7 +916,7 @@ def _decode_audio_to_pcm(
     cmd = [ffmpeg_bin, "-v", "error", "-i", str(audio_path)]
     if filters:
         cmd.extend(["-af", ",".join(filters)])
-    cmd.extend(["-f", "s16le", "-ac", "1", "-ar", str(SAMPLE_RATE), "pipe:1"])
+    cmd.extend(["-f", "s16le", "-ac", "1", "-ar", str(sample_rate), "pipe:1"])
     try:
         res = subprocess.run(cmd, capture_output=True, check=True)
     except FileNotFoundError as exc:
@@ -677,6 +967,9 @@ def synthesize_segments_voiceover(
         seg_audio_paths: list[tuple[Path, bool]] = []  # (path, is_vieneu_raw)
 
         vieneu_tts = _get_vieneu_instance() if resolved_engine == "vieneu" else None
+        out_sample_rate = (
+            VIENEU_SAMPLE_RATE if (resolved_engine == "vieneu" and vieneu_tts is not None) else SAMPLE_RATE
+        )
         if resolved_engine == "vieneu" and vieneu_tts is not None:
             preset_voice = _resolve_vieneu_preset_voice(vieneu_tts, voice)
             for idx, seg in enumerate(valid_segs):
@@ -726,7 +1019,7 @@ def synthesize_segments_voiceover(
         cursor_sample = 0
 
         for idx, (seg, (audio_path, is_vieneu_raw)) in enumerate(zip(valid_segs, seg_audio_paths)):
-            seg_rate = rate_pct if is_vieneu_raw else 0
+            seg_rate = rate_pct if (is_vieneu_raw and abs(rate_pct) >= 3) else 0
             seg_pitch = pitch_hz if is_vieneu_raw else 0
             pcm = _decode_audio_to_pcm(
                 audio_path,
@@ -734,18 +1027,21 @@ def synthesize_segments_voiceover(
                 atempo=1.0,
                 rate_pct=seg_rate,
                 pitch_hz=seg_pitch,
+                sample_rate=out_sample_rate,
             )
             if not pcm:
                 continue
-            dur = len(pcm) / (SAMPLE_RATE * BYTES_PER_SAMPLE)
+            dur = len(pcm) / (out_sample_rate * BYTES_PER_SAMPLE)
 
             if idx + 1 < len(valid_segs):
                 available_sec = max(0.35, valid_segs[idx + 1]["start"] - seg["start"] - 0.04)
             else:
                 available_sec = max(dur, (seg["end"] - seg["start"]) + 1.5)
 
-            if dur > available_sec:
-                atempo = min(1.35, dur / available_sec)
+            overrun_grace = 0.22 if is_vieneu_raw else 0.0
+            max_atempo = 1.18 if is_vieneu_raw else 1.35
+            if dur > available_sec + overrun_grace:
+                atempo = min(max_atempo, dur / available_sec)
                 if atempo > 1.02:
                     pcm = _decode_audio_to_pcm(
                         audio_path,
@@ -753,13 +1049,14 @@ def synthesize_segments_voiceover(
                         atempo=atempo,
                         rate_pct=seg_rate,
                         pitch_hz=seg_pitch,
+                        sample_rate=out_sample_rate,
                     )
 
             # Ensure even byte alignment for s16le
             if len(pcm) % BYTES_PER_SAMPLE != 0:
                 pcm = pcm[: -(len(pcm) % BYTES_PER_SAMPLE)]
 
-            place_sample = max(round(seg["start"] * SAMPLE_RATE), cursor_sample)
+            place_sample = max(round(seg["start"] * out_sample_rate), cursor_sample)
             if place_sample > cursor_sample:
                 gap_bytes = (place_sample - cursor_sample) * BYTES_PER_SAMPLE
                 timeline.extend(b"\x00" * gap_bytes)
@@ -774,13 +1071,14 @@ def synthesize_segments_voiceover(
         with wave.open(str(output_wav_path), "wb") as wf:
             wf.setnchannels(1)
             wf.setsampwidth(BYTES_PER_SAMPLE)
-            wf.setframerate(SAMPLE_RATE)
+            wf.setframerate(out_sample_rate)
             wf.writeframes(timeline)
 
     logger.info(
-        "Voiceover WAV generated: %s (%.1fs, %d segments, engine=%s, voice=%s)",
+        "Voiceover WAV generated: %s (%.1fs, %dHz, %d segments, engine=%s, voice=%s)",
         output_wav_path.name,
-        cursor_sample / SAMPLE_RATE,
+        cursor_sample / out_sample_rate,
+        out_sample_rate,
         len(valid_segs),
         resolved_engine,
         voice,

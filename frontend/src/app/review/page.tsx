@@ -1220,9 +1220,13 @@ function ReviewStudioContent() {
     if (match) {
       setVoVoice(match.id);
     } else if (next === "vieneu") {
-      setVoVoice("vieneu:Binh");
+      setVoVoice("vieneu:Trúc Ly");
     } else {
       setVoVoice(lang === "en" ? "en-US-AndrewMultilingualNeural" : "vi-VN-NamMinhNeural");
+    }
+    if (next === "vieneu") {
+      setVoRatePct(0);
+      setVoPreset("natural");
     }
   };
 

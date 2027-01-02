@@ -208,12 +208,14 @@ export function ReviewVoiceoverControls(props: ReviewVoiceoverControlsProps) {
                   ))
                 ) : engine === "vieneu" ? (
                   <>
-                    <option value="vieneu:Binh">Bình (Nam Bắc · Studio)</option>
-                    <option value="vieneu:Tuyen">Tuyên (Nam Bắc · Thuyết minh)</option>
-                    <option value="vieneu:Vinh">Vĩnh (Nam Nam · Ấm áp)</option>
-                    <option value="vieneu:Ngoc">Ngọc (Nữ Bắc · Sắc nét)</option>
-                    <option value="vieneu:Doan">Đoan (Nữ Nam · Dịu dàng)</option>
-                    <option value="vieneu:Ly">Ly (Nữ Bắc · Năng động)</option>
+                    <option value="vieneu:Trúc Ly">Trúc Ly (Nữ Bắc · Tự nhiên ⭐)</option>
+                    <option value="vieneu:Ngọc Huyền">Ngọc Huyền (Nữ Bắc · Dịu dàng ⭐)</option>
+                    <option value="vieneu:Thục Đoan">Thục Đoan (Nữ Nam · Kể chuyện)</option>
+                    <option value="vieneu:Mỹ Duyên">Mỹ Duyên (Nữ Nam · Đọc truyện)</option>
+                    <option value="vieneu:Adam bựa">Adam Bựa (Nam Bắc · Review giải trí ⭐)</option>
+                    <option value="vieneu:Thiện Minh">Thiện Minh (Nam Bắc · Kể chuyện ⭐)</option>
+                    <option value="vieneu:Thiền Tâm Đức">Thiền Tâm Đức (Nam Bắc · Trầm ấm ⭐)</option>
+                    <option value="vieneu:Thái Sơn">Thái Sơn (Nam Nam · Kể chuyện)</option>
                   </>
                 ) : (
                   <>
@@ -421,6 +423,13 @@ export function ReviewVoiceoverControls(props: ReviewVoiceoverControlsProps) {
                 onChange={(e) => props.onChangeRatePct(Number(e.target.value))}
                 className="w-full accent-[#D94A27]"
               />
+              {engine === "vieneu" && props.ratePct !== 0 && (
+                <p className="text-[10.5px] leading-snug text-[var(--muted)]">
+                  {isVi
+                    ? "Mẹo: Để tốc độ 0% để giữ giọng AI tự nhiên và trong nhất."
+                    : "Tip: Keep speed at 0% for the cleanest natural AI voice."}
+                </p>
+              )}
             </div>
 
             <div className="space-y-1">

@@ -1053,6 +1053,91 @@ def test_stage_preview_voiceover_runs_and_sanitizes_errors(
     assert "cannot import" not in st["voiceover_preview_error"].lower()
 
 
+def test_vieneu_preset_voice_resolution_gender_safe_and_48khz(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import wave
+
+    from backend.services.processor import tts as tts_mod
+
+    fake_presets = [
+        ("Hải Đăng — Nam · Bắc · Phong cách tự nhiên", "Hải Đăng"),
+        ("Adam bựa — Nam · Bắc · Phong cách tự nhiên", "Adam bựa"),
+        ("Trúc Ly — Nữ · Bắc · Phong cách tự nhiên", "Trúc Ly"),
+        ("Ngọc Huyền — Nữ · Bắc · Giọng đọc tự nhiên", "Ngọc Huyền"),
+        ("Thục Đoan — Nữ · Nam · Phong cách kể chuyện", "Thục Đoan"),
+        ("Thanh Bình — Nam · Bắc · Phong cách kể chuyện", "Thanh Bình"),
+    ]
+
+    class FakeVieNeu:
+        def __init__(self) -> None:
+            self.last_voice: Any = None
+            self.infer_calls: list[dict[str, Any]] = []
+
+        def list_preset_voices(self) -> list[tuple[str, str]]:
+            return fake_presets
+
+        def get_preset_voice(self, vid: str) -> dict[str, str]:
+            for desc, name in fake_presets:
+                if name == vid:
+                    return {"id": name, "desc": desc}
+            raise KeyError(vid)
+
+        def infer(self, **kwargs: Any) -> bytes:
+            self.last_voice = kwargs.get("voice")
+            self.infer_calls.append(kwargs)
+            return b"fake-audio"
+
+        def save(self, audio: Any, path: str) -> None:
+            Path(path).write_bytes(b"RIFF" + b"\x00" * 100)
+
+    fake_tts = FakeVieNeu()
+
+    # Exact & legacy alias resolution (accent-insensitive, đ -> d)
+    assert tts_mod._resolve_vieneu_preset_voice(fake_tts, "vieneu:Doan")["id"] == "Thục Đoan"
+    assert tts_mod._resolve_vieneu_preset_voice(fake_tts, "vieneu:Thục Đoan")["id"] == "Thục Đoan"
+    assert tts_mod._resolve_vieneu_preset_voice(fake_tts, "vieneu:Ngoc")["id"] == "Ngọc Huyền"
+    assert tts_mod._resolve_vieneu_preset_voice(fake_tts, "vieneu:Binh")["id"] == "Thanh Bình"
+    assert tts_mod._resolve_vieneu_preset_voice(fake_tts, "vieneu:Adam bựa")["id"] == "Adam bựa"
+
+    # Unknown female name must fall back to a female preset, never male "Hải Đăng"
+    fallback_female = tts_mod._resolve_vieneu_preset_voice(fake_tts, "vieneu:Mỹ Duyên")
+    assert fallback_female is not None
+    assert "Nữ" in fallback_female["desc"]
+
+    # Gender fallback Edge voices for canonical accented names
+    assert tts_mod._gender_fallback_edge_voice("vieneu:Thục Đoan", "vi") == "vi-VN-HoaiMyNeural"
+    assert tts_mod._gender_fallback_edge_voice("vieneu:Mỹ Duyên", "vi") == "vi-VN-HoaiMyNeural"
+    assert tts_mod._gender_fallback_edge_voice("vieneu:Trúc Ly", "vi") == "vi-VN-HoaiMyNeural"
+    assert tts_mod._gender_fallback_edge_voice("vieneu:Adam bựa", "vi") == "vi-VN-NamMinhNeural"
+    assert tts_mod._gender_fallback_edge_voice("vieneu:Thái Sơn", "vi") == "vi-VN-NamMinhNeural"
+
+    # Full synthesis with mocked VieNeu must output 48000 Hz WAV with resolved female preset
+    monkeypatch.setattr(tts_mod, "_get_vieneu_instance", lambda: fake_tts)
+    captured_sr: list[int] = []
+
+    def fake_decode(*args: Any, **kwargs: Any) -> bytes:
+        captured_sr.append(int(kwargs.get("sample_rate", tts_mod.SAMPLE_RATE)))
+        return b"\x00\x00" * 4800
+
+    monkeypatch.setattr(tts_mod, "_decode_audio_to_pcm", fake_decode)
+    out_wav = tts_mod.synthesize_segments_voiceover(
+        segments=[{"start": 0.0, "end": 2.0, "text": "Xin chào các bạn"}],
+        output_wav_path=tmp_path / "vo_vieneu_48k.wav",
+        voice="vieneu:Thục Đoan",
+        target_language="vi",
+        rate_pct=0,
+        pitch_hz=0,
+        engine="vieneu",
+    )
+    assert out_wav.exists()
+    assert fake_tts.last_voice["id"] == "Thục Đoan"
+    assert captured_sr and all(sr == 48000 for sr in captured_sr)
+    with wave.open(str(out_wav), "rb") as wf:
+        assert wf.getframerate() == 48000
+
+
+
 
 
 
