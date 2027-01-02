@@ -5,6 +5,10 @@ Mọi thay đổi quan trọng của **Sub-Pilot** đều được ghi nhận đ
 ## [0.0.8] - 2027-01-02
 
 ### Tính năng mới
+- **Xuất/Nhập file `.SRT` & `.TXT`, xóa hàng loạt và xóa hết phụ đề trong Review Studio (`subtitle-io.ts`, `review/page.tsx`):**
+  - Xuất phụ đề chuẩn `.SRT` hoặc văn bản thuần `.TXT` (kèm UTF-8 BOM mở chuẩn dấu tiếng Việt trên Windows).
+  - Nhập file `.SRT` / `.VTT` / `.TXT` vào video: tự nhận diện mốc thời gian, tự giữ nguyên mốc cũ khi số dòng `.TXT` khớp phụ đề hiện tại hoặc tự chia mốc theo độ dài ký tự.
+  - Bổ sung chế độ **`Chọn xóa`** (tick chọn từng câu / chọn tất cả / xóa đã chọn) và nút **`Xóa hết`** có hộp xác nhận & hoàn tác bằng `Ctrl+Z`.
 - **Tích hợp VieNeu-TTS Studio (chạy CPU trên GitHub Actions 16 GB RAM), nghe thử trước khi render & bộ chỉnh âm thanh chuyên nghiệp (`tts.py`, `editor.py`, `pipeline.py`, `jobs.py`, `worker.yml`, `review-voiceover-controls.tsx`, `review/page.tsx`):**
   - Bổ sung động cơ giọng đọc **VieNeu-TTS (6 giọng Bắc/Nam tự nhiên)** song song với **Edge Neural (24 giọng phản hồi tức thì)**, tự cache trọng số HuggingFace trên GitHub Actions và tự động dự phòng sang Edge-TTS nếu cần.
   - Thêm tác vụ `preview_voiceover` tạo sẵn bản âm thanh MP3 toàn video **trước khi render**, hỗ trợ **ghép thử đồng bộ với hình ảnh & EQ live qua Web Audio API** trên Review Studio; tự tái sử dụng file âm thanh đã tạo khi bấm Render để không phải tổng hợp lại.

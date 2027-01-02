@@ -6,12 +6,14 @@ import {
   AlignCenterHorizontal,
   Check,
   CheckCircle2,
+  CheckSquare,
   ChevronLeft,
   ChevronRight,
   Clapperboard,
   Download,
   Eye,
   EyeOff,
+  FileText,
   Film,
   Loader2,
   Minus,
@@ -30,6 +32,7 @@ import {
   Trash2,
   Type,
   Undo2,
+  Upload,
   Volume2,
 } from "lucide-react";
 import { useApp } from "@/components/providers";
@@ -39,6 +42,14 @@ import { ReviewVideoControls } from "@/components/review-video-controls";
 import { ReviewOverlayControls } from "@/components/review-overlay-controls";
 import { ReviewVoiceoverControls } from "@/components/review-voiceover-controls";
 import { api, getApiBaseUrl } from "@/lib/api";
+import {
+  buildSafeSubtitleFilename,
+  parseSrtContent,
+  parseTxtContent,
+  serializeSegmentsToSrt,
+  serializeSegmentsToTxt,
+  triggerTextDownload,
+} from "@/lib/subtitle-io";
 import { isJobActive, useAdaptivePoll } from "@/lib/use-adaptive-poll";
 import type {
   BlurVisibilityMode,
@@ -390,6 +401,9 @@ function ReviewStudioContent() {
   const [showFindReplace, setShowFindReplace] = useState<boolean>(false);
   const [findQuery, setFindQuery] = useState<string>("");
   const [replaceQuery, setReplaceQuery] = useState<string>("");
+  const [bulkSelectMode, setBulkSelectMode] = useState<boolean>(false);
+  const [selectedCueIndices, setSelectedCueIndices] = useState<Set<number>>(new Set());
+  const subFileInputRef = useRef<HTMLInputElement | null>(null);
 
   const [historyPast, setHistoryPast] = useState<HistorySnapshot[]>([]);
   const [historyFuture, setHistoryFuture] = useState<HistorySnapshot[]>([]);
@@ -664,6 +678,8 @@ function ReviewStudioContent() {
     voLastPlayedIdxRef.current = -1;
 
     setActiveCueIndex(selectedJob.vi_segments_json?.length ? 0 : -1);
+    setBulkSelectMode(false);
+    setSelectedCueIndices(new Set());
     setCurrentTime(0);
     setVideoMeta(null);
     setVideoDuration(0);
@@ -1039,6 +1055,138 @@ function ReviewStudioContent() {
         ? `Đã thay thế ${count} vị trí "${findQuery}".`
         : `Replaced ${count} occurrence(s) of "${findQuery}".`
     );
+  };
+
+  const handleExportSubtitles = (format: "srt" | "txt") => {
+    if (!selectedJob || segments.length === 0) return;
+    const content =
+      format === "srt" ? serializeSegmentsToSrt(segments) : serializeSegmentsToTxt(segments);
+    const filename = buildSafeSubtitleFilename(selectedJob.source_title, selectedJob.id, format);
+    triggerTextDownload(
+      filename,
+      content,
+      format === "srt" ? "application/x-subrip;charset=utf-8" : "text/plain;charset=utf-8"
+    );
+    showToast(
+      isVi ? `Đã xuất ${segments.length} câu ra file ${filename}` : `Exported ${segments.length} cues to ${filename}`
+    );
+  };
+
+  const handleImportSubtitleFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    try {
+      const raw = await file.text();
+      const lowerName = file.name.toLowerCase();
+      const looksLikeSrt =
+        lowerName.endsWith(".srt") || lowerName.endsWith(".vtt") || raw.includes("-->");
+      const imported = looksLikeSrt
+        ? parseSrtContent(raw)
+        : parseTxtContent(raw, segments, videoDuration);
+
+      if (imported.length === 0) {
+        setErrorMsg(
+          isVi
+            ? "Không đọc được dòng phụ đề hợp lệ nào từ file vừa chọn."
+            : "No valid subtitle cues were found in the selected file."
+        );
+        return;
+      }
+
+      if (segments.length > 0) {
+        const ok = await confirm({
+          title: isVi
+            ? `Thay thế ${segments.length} phụ đề hiện tại bằng ${imported.length} câu mới?`
+            : `Replace ${segments.length} current cues with ${imported.length} imported cues?`,
+          description: isVi
+            ? `Nguồn nhập: "${file.name}". Bạn vẫn có thể hoàn tác bằng Ctrl+Z.`
+            : `Source: "${file.name}". You can still undo with Ctrl+Z.`,
+          confirmLabel: isVi ? "Nhập & thay thế" : "Import & replace",
+          tone: "accent",
+        });
+        if (!ok) return;
+      }
+
+      setErrorMsg(null);
+      setSegments(imported);
+      setActiveCueIndex(0);
+      setBulkSelectMode(false);
+      setSelectedCueIndices(new Set());
+      showToast(
+        isVi
+          ? `Đã nhập ${imported.length} câu phụ đề từ "${file.name}".`
+          : `Imported ${imported.length} cues from "${file.name}".`
+      );
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error
+          ? err.message
+          : isVi
+            ? "Không thể đọc file phụ đề."
+            : "Failed to read subtitle file."
+      );
+    }
+  };
+
+  const toggleCueSelected = (idx: number) => {
+    setSelectedCueIndices((prev) => {
+      const next = new Set(prev);
+      if (next.has(idx)) next.delete(idx);
+      else next.add(idx);
+      return next;
+    });
+  };
+
+  const handleToggleSelectAllCues = () => {
+    if (selectedCueIndices.size === segments.length) {
+      setSelectedCueIndices(new Set());
+    } else {
+      setSelectedCueIndices(new Set(segments.map((_, i) => i)));
+    }
+  };
+
+  const handleBulkDeleteCues = async () => {
+    if (selectedCueIndices.size === 0) return;
+    const count = selectedCueIndices.size;
+    const ok = await confirm({
+      title: isVi ? `Xóa ${count} câu phụ đề đã chọn?` : `Delete ${count} selected cues?`,
+      description: isVi
+        ? "Bạn vẫn có thể hoàn tác bằng nút Hoàn tác (Ctrl+Z)."
+        : "You can undo this action with Ctrl+Z.",
+      confirmLabel: isVi ? `Xóa ${count} câu` : `Delete ${count}`,
+      tone: "danger",
+    });
+    if (!ok) return;
+
+    const remaining = segments
+      .filter((_, idx) => !selectedCueIndices.has(idx))
+      .map((seg, i) => ({ ...seg, id: i + 1 }));
+    setSegments(remaining);
+    setSelectedCueIndices(new Set());
+    setBulkSelectMode(false);
+    setActiveCueIndex(remaining.length > 0 ? Math.min(activeCueIndex, remaining.length - 1) : -1);
+    showToast(isVi ? `Đã xóa ${count} câu phụ đề.` : `Deleted ${count} cues.`);
+  };
+
+  const handleClearAllCues = async () => {
+    if (segments.length === 0) return;
+    const count = segments.length;
+    const ok = await confirm({
+      title: isVi ? `Xóa toàn bộ ${count} câu phụ đề?` : `Clear all ${count} subtitle cues?`,
+      description: isVi
+        ? "Danh sách phụ đề sẽ trống hoàn toàn. Bạn vẫn có thể hoàn tác bằng Ctrl+Z."
+        : "All subtitle cues will be removed. You can undo with Ctrl+Z.",
+      confirmLabel: isVi ? "Xóa hết" : "Clear all",
+      tone: "danger",
+    });
+    if (!ok) return;
+
+    setSegments([]);
+    setSelectedCueIndices(new Set());
+    setBulkSelectMode(false);
+    setActiveCueIndex(-1);
+    showToast(isVi ? "Đã xóa hết phụ đề." : "Cleared all subtitles.");
   };
 
   const filteredTtsVoices = useMemo(() => {
@@ -3096,6 +3244,119 @@ function ReviewStudioContent() {
                 </span>
               </div>
 
+              {/* Hidden file input for SRT / VTT / TXT import */}
+              <input
+                ref={subFileInputRef}
+                type="file"
+                accept=".srt,.vtt,.txt,text/plain"
+                onChange={(e) => void handleImportSubtitleFile(e)}
+                className="hidden"
+              />
+
+              {/* Import / Export / Bulk Delete / Clear All Toolbar */}
+              <div className="flex flex-wrap items-center gap-1.5 border-y border-[var(--border)] py-2 text-[11px]">
+                <button
+                  type="button"
+                  disabled={segments.length === 0}
+                  onClick={() => handleExportSubtitles("srt")}
+                  className="inline-flex items-center gap-1 rounded-md border border-[var(--border)] bg-[var(--surface)] px-2 py-1 font-medium text-[var(--text)] transition-colors duration-150 hover:border-[#D94A27] hover:text-[#D94A27] disabled:opacity-40"
+                >
+                  <Download className="h-3 w-3" />
+                  {isVi ? "Xuất .SRT" : "Export .SRT"}
+                </button>
+                <button
+                  type="button"
+                  disabled={segments.length === 0}
+                  onClick={() => handleExportSubtitles("txt")}
+                  className="inline-flex items-center gap-1 rounded-md border border-[var(--border)] bg-[var(--surface)] px-2 py-1 font-medium text-[var(--text)] transition-colors duration-150 hover:border-[#D94A27] hover:text-[#D94A27] disabled:opacity-40"
+                >
+                  <FileText className="h-3 w-3" />
+                  {isVi ? "Xuất .TXT" : "Export .TXT"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => subFileInputRef.current?.click()}
+                  className="inline-flex items-center gap-1 rounded-md border border-[var(--border)] bg-[var(--surface)] px-2 py-1 font-medium text-[var(--text)] transition-colors duration-150 hover:border-[#D94A27] hover:text-[#D94A27]"
+                >
+                  <Upload className="h-3 w-3" />
+                  {isVi ? "Nhập .SRT / .TXT" : "Import .SRT / .TXT"}
+                </button>
+                <button
+                  type="button"
+                  disabled={segments.length === 0}
+                  onClick={() => {
+                    setBulkSelectMode((v) => !v);
+                    setSelectedCueIndices(new Set());
+                  }}
+                  className={`inline-flex items-center gap-1 rounded-md border px-2 py-1 font-medium transition-colors duration-150 disabled:opacity-40 ${
+                    bulkSelectMode
+                      ? "border-[#121212] bg-[#121212] text-white dark:border-[#F3F3F1] dark:bg-[#F3F3F1] dark:text-[#0B0C0E]"
+                      : "border-[var(--border)] bg-[var(--surface)] text-[var(--text)] hover:border-neutral-400"
+                  }`}
+                >
+                  <CheckSquare className="h-3 w-3" />
+                  {isVi ? "Chọn xóa" : "Bulk delete"}
+                </button>
+                <button
+                  type="button"
+                  disabled={segments.length === 0}
+                  onClick={() => void handleClearAllCues()}
+                  className="ml-auto inline-flex items-center gap-1 rounded-md border border-rose-200 bg-rose-50/70 px-2 py-1 font-medium text-rose-700 transition-colors duration-150 hover:bg-rose-100 disabled:opacity-40 dark:border-rose-900/60 dark:bg-rose-950/30 dark:text-rose-300 dark:hover:bg-rose-950/50"
+                >
+                  <Trash2 className="h-3 w-3" />
+                  {isVi ? "Xóa hết" : "Clear all"}
+                </button>
+              </div>
+
+              {/* Bulk Selection Action Bar */}
+              {bulkSelectMode && segments.length > 0 && (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-rose-200 bg-rose-50/60 px-3 py-2 text-xs dark:border-rose-900/60 dark:bg-rose-950/25">
+                  <div className="flex items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={handleToggleSelectAllCues}
+                      className="font-medium text-[var(--text)] underline underline-offset-2"
+                    >
+                      {selectedCueIndices.size === segments.length
+                        ? isVi
+                          ? "Bỏ chọn tất cả"
+                          : "Deselect all"
+                        : isVi
+                          ? `Chọn tất cả (${segments.length})`
+                          : `Select all (${segments.length})`}
+                    </button>
+                    <span className="tabular-nums text-[var(--muted)]">
+                      {isVi
+                        ? `Đã chọn ${selectedCueIndices.size}`
+                        : `${selectedCueIndices.size} selected`}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={selectedCueIndices.size === 0}
+                      onClick={() => void handleBulkDeleteCues()}
+                      className="inline-flex items-center gap-1 rounded-md bg-rose-600 px-2.5 py-1 text-xs font-medium text-white transition-colors duration-150 hover:bg-rose-700 disabled:opacity-40"
+                    >
+                      <Trash2 className="h-3 w-3" />
+                      {isVi
+                        ? `Xóa đã chọn (${selectedCueIndices.size})`
+                        : `Delete (${selectedCueIndices.size})`}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setBulkSelectMode(false);
+                        setSelectedCueIndices(new Set());
+                      }}
+                      className="btn-secondary py-1 text-xs"
+                    >
+                      {isVi ? "Xong" : "Done"}
+                    </button>
+                  </div>
+                </div>
+              )}
+
               {showFindReplace && (
                 <div className="flex flex-wrap items-center gap-2 rounded-md border border-zinc-200/80 bg-zinc-50 p-2 dark:border-zinc-800 dark:bg-zinc-900/60">
                   <input
@@ -3128,14 +3389,24 @@ function ReviewStudioContent() {
                   <p className="text-xs text-[var(--muted)]">
                     {isVi ? "Chưa có câu phụ đề nào." : "No subtitle cues yet."}
                   </p>
-                  <button
-                    type="button"
-                    onClick={() => handleAddCueAt(0)}
-                    className="btn-secondary text-xs py-1.5"
-                  >
-                    <Plus className="h-3.5 w-3.5" />
-                    {isVi ? "Thêm phụ đề đầu tiên" : "Add first subtitle"}
-                  </button>
+                  <div className="flex flex-wrap items-center justify-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => handleAddCueAt(0)}
+                      className="btn-secondary text-xs py-1.5"
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                      {isVi ? "Thêm phụ đề đầu tiên" : "Add first subtitle"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => subFileInputRef.current?.click()}
+                      className="btn-secondary text-xs py-1.5"
+                    >
+                      <Upload className="h-3.5 w-3.5" />
+                      {isVi ? "Nhập file .SRT / .TXT" : "Import .SRT / .TXT"}
+                    </button>
+                  </div>
                 </div>
               ) : (
                 <div className="max-h-[400px] space-y-2.5 overflow-y-auto pr-1">
@@ -3145,18 +3416,33 @@ function ReviewStudioContent() {
                     const maxLineLen = Math.max(0, ...lines.map((ln) => ln.length));
                     const isLong = maxLineLen > maxChars;
                     const isActive = idx === activeCueIndex;
+                    const isChecked = selectedCueIndices.has(idx);
                     return (
                       <div
                         key={`${seg.id}-${idx}`}
-                        onClick={() => seekToSegment(idx)}
+                        onClick={() =>
+                          bulkSelectMode ? toggleCueSelected(idx) : seekToSegment(idx)
+                        }
                         className={`cursor-pointer rounded-md border p-3 transition-colors duration-150 space-y-2 ${
-                          isActive
-                            ? "border-[#D94A27] bg-[#D94A27]/[0.05] dark:border-[#F06441] dark:bg-[#F06441]/[0.08]"
-                            : "border-[var(--border)] bg-[var(--surface)] hover:border-neutral-400 dark:hover:border-neutral-600"
+                          bulkSelectMode && isChecked
+                            ? "border-rose-500 bg-rose-50/70 dark:border-rose-700 dark:bg-rose-950/30"
+                            : isActive
+                              ? "border-[#D94A27] bg-[#D94A27]/[0.05] dark:border-[#F06441] dark:bg-[#F06441]/[0.08]"
+                              : "border-[var(--border)] bg-[var(--surface)] hover:border-neutral-400 dark:hover:border-neutral-600"
                         }`}
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
                           <div className="flex flex-wrap items-center gap-1.5">
+                            {bulkSelectMode && (
+                              <input
+                                type="checkbox"
+                                checked={isChecked}
+                                onChange={() => toggleCueSelected(idx)}
+                                onClick={(e) => e.stopPropagation()}
+                                className="h-3.5 w-3.5 accent-rose-600"
+                                aria-label={isVi ? `Chọn câu #${seg.id}` : `Select cue #${seg.id}`}
+                              />
+                            )}
                             <span className="font-mono font-semibold text-zinc-500 dark:text-zinc-400">
                               #{seg.id}
                             </span>
