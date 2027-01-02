@@ -2,10 +2,12 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { ArrowRight, RefreshCw } from "lucide-react";
+import { ArrowRight, Lock, RefreshCw } from "lucide-react";
 import { useApp } from "@/components/providers";
 import { StatusBadge } from "@/components/app-shell";
+import { VietQRModal } from "@/components/vietqr-modal";
 import { api } from "@/lib/api";
+import { getPlanDisplayName, hasAnalyticsAccess } from "@/lib/plans";
 import type {
   AdminAnalyticsResponse,
   DailyMetricPoint,
@@ -242,6 +244,7 @@ export default function AnalyticsPage() {
   const { locale, user, t, backendOnline } = useApp();
   const isVi = locale === "vi";
   const isAdmin = user?.role === "admin";
+  const canViewAnalytics = hasAnalyticsAccess(user);
 
   const [scope, setScope] = useState<ViewScope>(isAdmin ? "admin" : "user");
   const [adminSection, setAdminSection] = useState<AdminSection>("overview");
@@ -249,6 +252,7 @@ export default function AnalyticsPage() {
   const [adminStats, setAdminStats] = useState<AdminAnalyticsResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [upgradeOpen, setUpgradeOpen] = useState(false);
 
   useEffect(() => {
     setScope(isAdmin ? "admin" : "user");
@@ -282,9 +286,12 @@ export default function AnalyticsPage() {
   );
 
   useEffect(() => {
-    if (!user) return;
+    if (!user || !canViewAnalytics) {
+      setLoading(false);
+      return;
+    }
     void loadAnalytics(scope);
-  }, [user, scope, backendOnline, loadAnalytics]);
+  }, [user, canViewAnalytics, scope, backendOnline, loadAnalytics]);
 
   const formatMode = (key: string) => {
     const map: Record<string, string> = {
@@ -317,6 +324,94 @@ export default function AnalyticsPage() {
   };
 
   const emptyLabel = isVi ? "Chưa có dữ liệu." : "No data yet.";
+
+  if (user && !canViewAnalytics) {
+    return (
+      <div className="max-w-2xl space-y-8 py-4">
+        <div className="space-y-2.5">
+          <h1 className="text-2xl font-semibold tracking-[-0.025em] text-[var(--text)]">
+            {isVi ? "Mở khóa báo cáo phân tích hiệu suất" : "Unlock performance analytics"}
+          </h1>
+          <p className="max-w-[60ch] text-sm leading-relaxed text-[var(--muted)]">
+            {isVi
+              ? "Tính năng theo dõi số liệu chi tiết chỉ mở cho tài khoản đăng ký gói Pro Tháng (30 ngày) và Studio Quý (90 ngày)."
+              : "Detailed analytics and performance tracking are available exclusively on Pro Monthly (30 days) and Studio Quarterly (90 days) plans."}
+          </p>
+        </div>
+
+        <div className="divide-y divide-[var(--border)] border-y border-[var(--border)]">
+          <div className="flex flex-col gap-1 py-4 sm:flex-row sm:items-center sm:justify-between">
+            <span className="text-[13px] font-medium text-[var(--muted)]">
+              {isVi ? "Gói hiện tại" : "Current plan"}
+            </span>
+            <span className="inline-flex items-center gap-2 text-sm font-semibold text-[var(--text)]">
+              <Lock className="h-3.5 w-3.5 text-[var(--muted)]" />
+              {getPlanDisplayName(user.plan, isVi)}
+            </span>
+          </div>
+          <div className="flex flex-col gap-1 py-4 sm:flex-row sm:items-center sm:justify-between">
+            <span className="text-[13px] font-medium text-[var(--muted)]">
+              {isVi ? "Gói hỗ trợ" : "Eligible plans"}
+            </span>
+            <span className="text-sm font-medium text-[var(--text)] tabular-nums">
+              {isVi
+                ? "Pro Tháng (49.000đ / 30 ngày) · Studio Quý (119.000đ / 90 ngày)"
+                : "Pro Monthly (49,000đ / 30 days) · Studio Quarterly (119,000đ / 90 days)"}
+            </span>
+          </div>
+        </div>
+
+        <div className="space-y-3">
+          <h2 className="text-base font-semibold text-[var(--text)]">
+            {isVi ? "Nội dung mở khóa khi nâng cấp" : "Included after upgrading"}
+          </h2>
+          <ul className="space-y-2 text-sm leading-relaxed text-[var(--muted)]">
+            <li className="flex items-start gap-2.5">
+              <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-[#D94A27] dark:bg-[#F06441]" />
+              <span>
+                {isVi
+                  ? "Biểu đồ hoạt động xử lý video và đăng bài trong 14 ngày gần nhất."
+                  : "14-day chart of processed videos and scheduled publications."}
+              </span>
+            </li>
+            <li className="flex items-start gap-2.5">
+              <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-[#D94A27] dark:bg-[#F06441]" />
+              <span>
+                {isVi
+                  ? "Tỷ lệ xử lý thành công, trạng thái hàng đợi và thống kê theo ngôn ngữ."
+                  : "Processing success rate, queue status distribution, and language breakdown."}
+              </span>
+            </li>
+            <li className="flex items-start gap-2.5">
+              <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-[#D94A27] dark:bg-[#F06441]" />
+              <span>
+                {isVi
+                  ? "Tổng quan hiệu suất theo từng kênh TikTok và Facebook Reels đã kết nối."
+                  : "Channel breakdown across your connected TikTok and Facebook Reels accounts."}
+              </span>
+            </li>
+          </ul>
+        </div>
+
+        <div className="pt-1">
+          <button
+            type="button"
+            onClick={() => setUpgradeOpen(true)}
+            className="btn-primary text-sm"
+          >
+            {isVi ? "Nâng cấp gói Tháng / Quý" : "Upgrade to Monthly or Quarterly"}
+            <ArrowRight className="h-4 w-4" />
+          </button>
+        </div>
+
+        <VietQRModal
+          open={upgradeOpen}
+          initialPlanId="monthly_30d"
+          onClose={() => setUpgradeOpen(false)}
+        />
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-8">

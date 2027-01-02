@@ -102,17 +102,17 @@ export const PRICING_PLANS: PricingPlan[] = [
     badgeEn: "Most Popular",
     featuresVi: [
       "Tối đa 80 video / tháng",
+      "Báo cáo thống kê & phân tích hiệu suất",
       "Xử lý hàng loạt nhiều link cùng lúc",
       "Hẹn giờ tự đăng TikTok & Facebook Reels",
       "Thuyết minh 10 giọng VI + 14 giọng EN",
-      "Lưu trữ đám mây riêng biệt từng tài khoản",
     ],
     featuresEn: [
       "Up to 80 videos / month",
+      "Performance analytics dashboard",
       "Batch multi-link queue processing",
       "Auto-schedule TikTok & Facebook Reels",
       "10 VI + 14 EN neural narration voices",
-      "Isolated private workspace",
     ],
   },
   {
@@ -144,6 +144,23 @@ export const PRICING_PLANS: PricingPlan[] = [
     ],
   },
 ];
+
+export const ANALYTICS_ELIGIBLE_PLANS = new Set([
+  "monthly_30d",
+  "studio_90d",
+  "pro",
+  "lifetime",
+  "admin",
+]);
+
+export function hasAnalyticsAccess(
+  user?: { role?: string; plan?: string | null } | null
+): boolean {
+  if (!user) return false;
+  if (user.role === "admin") return true;
+  const plan = (user.plan || "").trim().toLowerCase();
+  return ANALYTICS_ELIGIBLE_PLANS.has(plan);
+}
 
 export function getPlanById(planId?: string | null): PricingPlan | undefined {
   if (!planId) return undefined;

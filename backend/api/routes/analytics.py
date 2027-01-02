@@ -11,6 +11,16 @@ from backend.core.database import Database, get_db
 
 router = APIRouter(prefix="/analytics", tags=["analytics"])
 
+ANALYTICS_ELIGIBLE_PLANS = {"monthly_30d", "studio_90d", "pro", "lifetime", "admin"}
+
+
+def _has_analytics_access(user: dict[str, Any]) -> bool:
+    """Only Admin and Monthly/Quarterly (or higher) subscribers can view analytics."""
+    if user.get("role") == "admin":
+        return True
+    plan = str(user.get("plan") or "").strip().lower()
+    return plan in ANALYTICS_ELIGIBLE_PLANS
+
 
 def _parse_iso_dt(value: Optional[str]) -> Optional[datetime]:
     if not value or not isinstance(value, str):
@@ -85,7 +95,15 @@ def get_my_analytics(
     current_user: dict[str, Any] = Depends(get_current_user),
     db: Database = Depends(get_db),
 ) -> dict[str, Any]:
-    """Basic personal analytics scoped strictly to the authenticated user."""
+    """Basic personal analytics scoped strictly to the authenticated user (monthly+ plans)."""
+    if not _has_analytics_access(current_user):
+        raise HTTPException(
+            status_code=403,
+            detail=(
+                "Tính năng Phân tích chỉ mở cho gói Pro Tháng (30 ngày) và Studio Quý (90 ngày). "
+                "Vui lòng nâng cấp gói để sử dụng."
+            ),
+        )
     uid = current_user["id"]
     jobs = db.list_jobs(limit=500, user_id=uid)
     channels = db.list_channels(user_id=uid)

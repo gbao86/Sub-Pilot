@@ -5,6 +5,12 @@ Mọi thay đổi quan trọng của **Sub-Pilot** đều được ghi nhận đ
 ## [0.0.8] - 2027-01-02
 
 ### Tính năng mới
+- **Khóa trang Phân tích cho gói dưới 1 tháng (`analytics.py`, `plans.ts`, `app-shell.tsx`, `analytics/page.tsx`):**
+  - Chặn API `GET /api/analytics/me` trả HTTP `403` cho gói Ngày (`trial_1d`) và gói Tuần (`weekly_7d`); chỉ mở cho **Pro Tháng (`monthly_30d`)**, **Studio Quý (`studio_90d`)** và **Admin**.
+  - Hiển thị biểu tượng khóa trên thanh menu cho tài khoản chưa đủ điều kiện và màn hình nâng cấp gọn gàng tích hợp thanh toán VietQR 1 chạm.
+- **Thiết kế lại trang Cài đặt theo phân quyền Admin / User (`settings/page.tsx`):**
+  - Tài khoản khách hàng chỉ thấy **2 tab**: `Kênh đăng` và `Tài khoản & Giao diện` (gói cước, hạn mức video, sáng/tối, ngôn ngữ, đổi mật khẩu); ẩn & chặn hoàn toàn quyền gọi API `Nguồn tải` và `Backend API URL`.
+  - Tài khoản Admin mở đầy đủ **4 tab** (`Kênh đăng`, `Tài khoản & Giao diện`, `Nguồn tải`, `Kết nối & Hệ thống` kèm đo độ trễ ms).
 - **Tùy chọn hiển thị vùng làm mờ chữ gốc (`Theo phụ đề` / `Xuyên suốt video` — `editor.py`, `pipeline.py`, `jobs.py`, `review/page.tsx`, `page.tsx`):**
   - Cho phép người dùng chọn làm mờ **chỉ khi có phụ đề xuất hiện** (`with_subtitle`, mặc định mới để không che video lúc trống chữ) hoặc **xuyên suốt toàn bộ video** (`always`), đồng bộ 1:1 giữa xem trước trên Review Studio và bản render FFmpeg (`overlay=...:enable='between(t,...)'`).
 - **Bổ sung kiến trúc Render Free API + GitHub Actions Worker (0đ, 4 vCPU / 16 GB RAM, không cần thẻ — `requirements-api.txt`, `url_utils.py`, `github_actions.py`, `cli_worker.py`, `.github/workflows/worker.yml`):**
@@ -13,6 +19,7 @@ Mọi thay đổi quan trọng của **Sub-Pilot** đều được ghi nhận đ
   - Thêm CLI worker (`backend/entrypoints/cli_worker.py`) và workflow `.github/workflows/worker.yml` chạy FFmpeg (đủ 19 font VI/EN) + Playwright (chỉ cài khi chạy `scheduler`).
 
 ### Sửa lỗi
+- **Sửa nút `Kiểm tra kết nối` Backend API trong Cài đặt (`api.ts`):** Chuyển sang `GET /health` đơn giản không gửi kèm header gây CORS preflight, tự thử lại 1 lần khi Render vừa khởi động lại, thêm fallback `/api/auth/public-config` và hiển thị rõ độ trễ `ms` / mã lỗi HTTP.
 - **Ẩn thông báo kỹ thuật Offline khỏi khách chưa đăng nhập & user thường (`app-shell.tsx`, `api.ts`, `providers.tsx`):**
   - Chỉ hiển thị thanh cảnh báo `Không kết nối được Backend API` và chấm trạng thái `Trực tuyến / Offline` ở sidebar cho tài khoản **Admin** đang đăng nhập.
   - Che toàn bộ lỗi hạ tầng thô (như `modal-http:` hoặc HTTP `502/503/504`) bằng thông báo lịch sự *"Hệ thống đang tạm bảo trì hoặc khởi động lại, vui lòng thử lại sau ít phút."*

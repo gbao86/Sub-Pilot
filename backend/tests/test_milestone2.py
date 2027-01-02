@@ -89,8 +89,7 @@ class InMemoryDatabase:
         return self.payment_orders.get(order_id)
 
     def get_payment_order_by_bank_tx(self, bank_tx_id: str) -> Optional[dict[str, Any]]:
-        target = str(bank_tx_id)
-        return next((o for o in self.payment_orders.values() if str(o.get("bank_tx_id") or "") == target), None)
+        return next((o for o in self.payment_orders.values() if str(o.get("bank_tx_id") or "") == bank_tx_id), None)
 
     def update_payment_order(self, order_id: str, updates: dict[str, Any]) -> Optional[dict[str, Any]]:
         if order_id not in self.payment_orders:
@@ -229,7 +228,7 @@ def test_crypto_aes256_roundtrip_and_tamper_detection() -> None:
 
 
 def test_r2_storage_operations(tmp_path: Path) -> None:
-    calls: list[tuple[str, Any]] = []
+    calls: list[tuple[Any, ...]] = []
 
     class FakeS3Client:
         def upload_file(self, filename: str, bucket: str, key: str, ExtraArgs=None) -> None:
@@ -471,16 +470,29 @@ def test_fastapi_milestone2_end_to_end_routes(monkeypatch: pytest.MonkeyPatch) -
         assert client.patch(f"/api/admin/users/{u2_id}", headers=h1, json={"extend_days": 30}).status_code == 200
         assert client.get("/api/jobs", headers=h2).status_code == 200
 
-        # 8. Analytics: user sees only own stats & gets 403 on admin analytics; admin gets system-wide stats
+        # 8. Analytics: locked for plans < 1 month (trial_1d, weekly_7d); unlocked for monthly_30d, studio_90d, and admin
         me_u1 = client.get("/api/analytics/me", headers=h1)
         assert me_u1.status_code == 200
         assert me_u1.json()["summary"]["total_jobs"] == 1
         assert me_u1.json()["summary"]["total_channels"] == 1
 
+        # User 2 is on trial_1d -> 403
+        assert client.get("/api/analytics/me", headers=h2).status_code == 403
+
+        # User 2 switched to weekly_7d -> still 403
+        assert client.patch(f"/api/admin/users/{u2_id}", headers=h1, json={"plan": "weekly_7d"}).status_code == 200
+        assert client.get("/api/analytics/me", headers=h2).status_code == 403
+
+        # User 2 upgraded to monthly_30d -> 200
+        assert client.patch(f"/api/admin/users/{u2_id}", headers=h1, json={"plan": "monthly_30d"}).status_code == 200
         me_u2 = client.get("/api/analytics/me", headers=h2)
         assert me_u2.status_code == 200
         assert me_u2.json()["summary"]["total_jobs"] == 1
         assert me_u2.json()["summary"]["total_channels"] == 0
+
+        # User 2 upgraded to studio_90d -> 200
+        assert client.patch(f"/api/admin/users/{u2_id}", headers=h1, json={"plan": "studio_90d"}).status_code == 200
+        assert client.get("/api/analytics/me", headers=h2).status_code == 200
 
         assert client.get("/api/analytics/admin", headers=h2).status_code == 403
         admin_stats = client.get("/api/analytics/admin", headers=h1)

@@ -8,6 +8,7 @@ import {
   BookOpen,
   CalendarClock,
   Film,
+  Lock,
   LogIn,
   LogOut,
   Moon,
@@ -22,7 +23,7 @@ import { AuthGate } from "./auth-gate";
 import { LandingPage } from "./landing-page";
 import { ZaloFloat } from "./zalo-float";
 import { VietQRModal } from "./vietqr-modal";
-import { getPlanDisplayName } from "@/lib/plans";
+import { getPlanDisplayName, hasAnalyticsAccess } from "@/lib/plans";
 import type { JobStatus, ScheduleStatus } from "@/lib/types";
 
 const PUBLIC_PATHS = new Set(["/login", "/buy", "/guide", "/terms", "/privacy"]);
@@ -75,7 +76,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     { href: "/", label: t.nav.quickAdd, icon: PlusCircle },
     { href: "/review", label: t.nav.review, icon: Film },
     { href: "/schedule", label: t.nav.schedule, icon: CalendarClock },
-    { href: "/analytics", label: t.nav.analytics, icon: BarChart3 },
+    { href: "/analytics", label: t.nav.analytics, icon: BarChart3, locked: Boolean(user && !hasAnalyticsAccess(user)) },
     ...(user?.role === "admin"
       ? [{ href: "/admin", label: isVi ? "Quản lý KH" : "Customers", icon: Users }]
       : []),
@@ -143,7 +144,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 }`}
               >
                 <Icon className={`h-4 w-4 shrink-0 ${active ? "text-[#D94A27] dark:text-[#F06441]" : ""}`} />
-                <span>{item.label}</span>
+                <span className="flex-1 truncate">{item.label}</span>
+                {"locked" in item && item.locked && (
+                  <Lock className="h-3.5 w-3.5 shrink-0 text-[var(--muted)]" />
+                )}
               </Link>
             );
           })}
@@ -393,7 +397,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 active ? "text-[#D94A27] dark:text-[#F06441]" : "text-[var(--muted)]"
               }`}
             >
-              <Icon className="h-4 w-4" />
+              <span className="relative inline-flex">
+                <Icon className="h-4 w-4" />
+                {"locked" in item && item.locked && (
+                  <Lock className="absolute -right-2 -top-1 h-2.5 w-2.5 text-[var(--muted)]" />
+                )}
+              </span>
               <span className="truncate">{item.label}</span>
             </Link>
           );

@@ -73,6 +73,24 @@ export function getApiBaseUrl(): string {
   return DEFAULT_API_BASE;
 }
 
+export interface HealthPingResult {
+  ok: boolean;
+  url: string;
+  latencyMs: number;
+  status?: number;
+  error?: string;
+}
+
+export function getDefaultApiBaseUrl(): string {
+  return DEFAULT_API_BASE;
+}
+
+export function resetApiBaseUrl(): void {
+  if (typeof window !== "undefined") {
+    window.localStorage.removeItem(API_URL_STORAGE_KEY);
+  }
+}
+
 export function setApiBaseUrl(url: string): void {
   if (typeof window !== "undefined") {
     const cleaned = url.trim().replace(/\/+$/, "");
@@ -151,8 +169,74 @@ async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
   return res.json() as Promise<T>;
 }
 
+async function probeSimpleGet(url: string, timeoutMs = 10000): Promise<{ ok: boolean; status?: number; networkError?: boolean; aborted?: boolean }> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    // Intentionally omit Content-Type & Authorization so the browser sends a simple GET with NO CORS preflight
+    const res = await fetch(url, {
+      method: "GET",
+      cache: "no-store",
+      signal: controller.signal,
+    });
+    return { ok: res.ok, status: res.status };
+  } catch (err) {
+    const aborted = err instanceof DOMException && err.name === "AbortError";
+    return { ok: false, networkError: true, aborted };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export const api = {
-  health: () => apiFetch<{ status: string }>("/health"),
+  pingHealth: async (targetUrl?: string): Promise<HealthPingResult> => {
+    const url = (targetUrl ?? getApiBaseUrl()).trim().replace(/\/+$/, "");
+    if (!url) {
+      return { ok: false, url: "", latencyMs: 0, error: "Địa chỉ Backend API không được để trống." };
+    }
+    const started = performance.now();
+    let result = await probeSimpleGet(`${url}/health`, 10000);
+    if (!result.ok && (result.networkError || result.status === 502 || result.status === 503 || result.status === 504)) {
+      await new Promise((r) => setTimeout(r, 900));
+      result = await probeSimpleGet(`${url}/health`, 10000);
+    }
+    if (result.ok) {
+      return {
+        ok: true,
+        url,
+        status: result.status,
+        latencyMs: Math.max(1, Math.round(performance.now() - started)),
+      };
+    }
+    if (result.networkError && !result.aborted) {
+      const fallback = await probeSimpleGet(`${url}/api/auth/public-config`, 8000);
+      if (fallback.ok) {
+        return {
+          ok: true,
+          url,
+          status: fallback.status,
+          latencyMs: Math.max(1, Math.round(performance.now() - started)),
+        };
+      }
+    }
+    const latencyMs = Math.max(1, Math.round(performance.now() - started));
+    let error = "Không thể kết nối tới máy chủ Backend API.";
+    if (result.aborted) {
+      error = "Hết thời gian chờ (10 giây). Máy chủ có thể đang khởi động lại.";
+    } else if (result.status === 502 || result.status === 503 || result.status === 504) {
+      error = `Máy chủ tạm thời không phản hồi (HTTP ${result.status}). Vui lòng thử lại sau ít giây.`;
+    } else if (typeof result.status === "number") {
+      error = `Máy chủ trả về mã lỗi HTTP ${result.status}.`;
+    }
+    return { ok: false, url, latencyMs, status: result.status, error };
+  },
+  health: async (): Promise<{ status: string }> => {
+    const res = await api.pingHealth();
+    if (!res.ok) {
+      throw new Error(res.error || "Could not reach Backend API.");
+    }
+    return { status: "ok" };
+  },
   listFonts: () => apiFetch<FontOption[]>("/api/fonts"),
   listTTSVoices: (lang?: TargetLanguage) =>
     apiFetch<{ voices: TTSVoiceOption[]; presets: TTSPresetOption[] }>(
