@@ -26,17 +26,18 @@ class VideoProbeInfo:
     height: int
     fps: float
     audio_codec: Optional[str]
+    duration: Optional[float] = None
 
 
 def probe_video(video_path: Path, ffprobe_path: Optional[str] = None) -> VideoProbeInfo:
-    """Inspect video dimensions, frame rate, and audio codec via ffprobe."""
+    """Inspect video dimensions, frame rate, audio codec, and duration via ffprobe."""
     ffprobe_bin = ffprobe_path or get_settings().ffprobe_path
     cmd = [
         ffprobe_bin,
         "-v",
         "error",
         "-show_entries",
-        "stream=codec_type,codec_name,width,height,r_frame_rate",
+        "format=duration:stream=codec_type,codec_name,width,height,r_frame_rate",
         "-of",
         "json",
         str(video_path),
@@ -73,7 +74,13 @@ def probe_video(video_path: Path, ffprobe_path: Optional[str] = None) -> VideoPr
         elif ctype == "audio" and audio_codec is None:
             audio_codec = str(stream.get("codec_name") or "").lower()
 
-    return VideoProbeInfo(width=width, height=height, fps=fps, audio_codec=audio_codec)
+    return VideoProbeInfo(
+        width=width,
+        height=height,
+        fps=fps,
+        audio_codec=audio_codec,
+        duration=float((data.get("format") or {}).get("duration") or 0.0) or None,
+    )
 
 
 def escape_ffmpeg_filter_path(path: Path) -> str:
@@ -168,6 +175,80 @@ def build_blur_enable_expression(
     return "+".join(f"between(t,{s:.3f},{e:.3f})" for s, e in merged)
 
 
+def build_voiceover_filter_chain(
+    voiceover_volume: float = 1.0,
+    voice_fx: str = "none",
+    normalize: bool = False,
+    denoise: bool = False,
+    fade_in: float = 0.0,
+    fade_out: float = 0.0,
+    offset_sec: float = 0.0,
+    audio_duration_sec: Optional[float] = None,
+) -> str:
+    """Build FFmpeg audio filter chain for pro voiceover mastering (FX, EQ, denoise, fade, sync offset)."""
+    parts: list[str] = []
+    if denoise:
+        parts.extend(["highpass=f=85", "lowpass=f=11000"])
+
+    fx = (voice_fx or "none").strip().lower()
+    if fx == "studio_warm":
+        parts.extend([
+            "bass=g=4:f=140",
+            "treble=g=2:f=4000",
+            "acompressor=threshold=-18dB:ratio=3:attack=10:release=120",
+        ])
+    elif fx == "broadcast":
+        parts.extend([
+            "highpass=f=90",
+            "equalizer=f=2800:width_type=o:width=1.2:g=4",
+            "acompressor=threshold=-20dB:ratio=4:attack=8:release=100",
+        ])
+    elif fx == "deep_narrator":
+        parts.extend([
+            "asetrate=24000*0.92",
+            "aresample=24000",
+            "atempo=1.087",
+            "bass=g=4:f=130",
+        ])
+    elif fx == "echo_hall":
+        parts.append("aecho=0.8:0.82:55|110:0.28|0.15")
+    elif fx == "telephone":
+        parts.extend([
+            "highpass=f=300",
+            "lowpass=f=3200",
+            "acompressor=threshold=-16dB:ratio=4",
+        ])
+    elif fx == "chipmunk":
+        parts.extend([
+            "asetrate=24000*1.18",
+            "aresample=24000",
+            "atempo=0.847",
+        ])
+
+    if normalize:
+        parts.append("dynaudnorm=f=150:g=15")
+
+    fi = max(0.0, min(5.0, float(fade_in or 0.0)))
+    if fi > 0.01:
+        parts.append(f"afade=t=in:st=0:d={fi:.2f}")
+
+    fo = max(0.0, min(5.0, float(fade_out or 0.0)))
+    if fo > 0.01 and audio_duration_sec is not None and audio_duration_sec > fo:
+        fade_start = max(0.0, float(audio_duration_sec) - fo)
+        parts.append(f"afade=t=out:st={fade_start:.2f}:d={fo:.2f}")
+
+    off = max(-5.0, min(5.0, float(offset_sec or 0.0)))
+    if off > 0.01:
+        delay_ms = round(off * 1000)
+        parts.append(f"adelay={delay_ms}|{delay_ms}")
+    elif off < -0.01:
+        parts.extend([f"atrim=start={abs(off):.3f}", "asetpts=PTS-STARTPTS"])
+
+    vo_vol = max(0.2, min(2.0, float(voiceover_volume)))
+    parts.extend([f"volume={vo_vol:.2f}", "apad"])
+    return ",".join(parts)
+
+
 def build_ffmpeg_render_command(
     input_video: Path,
     ass_path: Optional[Path],
@@ -181,6 +262,7 @@ def build_ffmpeg_render_command(
     voiceover_path: Optional[Path] = None,
     original_audio_volume: float = 0.18,
     voiceover_volume: float = 1.0,
+    voiceover_fx: Optional[dict[str, Any]] = None,
     video_edits: Optional[dict[str, Any]] = None,
 ) -> list[str]:
     """Construct the exact high-retention FFmpeg command (CRF 18, BT.709, preserve FPS & AAC)."""
@@ -345,14 +427,46 @@ def build_ffmpeg_render_command(
         if voiceover_path is not None:
             orig_vol = max(0.0, min(1.0, float(original_audio_volume)))
             vo_vol = max(0.2, min(2.0, float(voiceover_volume)))
+            fx_cfg = voiceover_fx if isinstance(voiceover_fx, dict) else None
+            effective_dur: Optional[float] = None
+            if trim_end is not None:
+                effective_dur = max(0.0, (trim_end - trim_start) / speed)
+            elif probe is not None and probe.duration:
+                effective_dur = max(0.0, (probe.duration - trim_start) / speed)
+
+            vo_chain = (
+                build_voiceover_filter_chain(
+                    voiceover_volume=vo_vol,
+                    voice_fx=str(fx_cfg.get("voice_fx") or "none"),
+                    normalize=bool(fx_cfg.get("normalize", False)),
+                    denoise=bool(fx_cfg.get("denoise", False)),
+                    fade_in=float(fx_cfg.get("fade_in") or 0.0),
+                    fade_out=float(fx_cfg.get("fade_out") or 0.0),
+                    offset_sec=float(fx_cfg.get("offset_sec") or 0.0),
+                    audio_duration_sec=effective_dur,
+                )
+                if fx_cfg is not None
+                else f"volume={vo_vol:.2f},apad"
+            )
+            use_sidechain = bool(fx_cfg and fx_cfg.get("auto_ducking"))
+
             if orig_vol <= 0.01 or not has_orig_audio:
-                graph_parts.append(f"[1:a]volume={vo_vol:.2f},apad[aout]")
+                graph_parts.append(f"[1:a]{vo_chain}[aout]")
                 use_shortest = True
+            elif use_sidechain:
+                orig_chain = ",".join(a_filters + [f"volume={min(1.0, max(orig_vol, 0.35)):.2f}"])
+                graph_parts.append(
+                    f"[0:a]{orig_chain}[orig_a];"
+                    f"[1:a]{vo_chain}[vo_fx];"
+                    f"[vo_fx]asplit=2[vo_mix][vo_sc];"
+                    f"[orig_a][vo_sc]sidechaincompress=threshold=0.04:ratio=6:attack=30:release=350[orig_ducked];"
+                    f"[orig_ducked][vo_mix]amix=inputs=2:duration=first:dropout_transition=0:normalize=0[aout]"
+                )
             else:
                 orig_chain = ",".join(a_filters + [f"volume={orig_vol:.2f}"])
                 graph_parts.append(
                     f"[0:a]{orig_chain}[orig_a];"
-                    f"[1:a]volume={vo_vol:.2f},apad[vo_a];"
+                    f"[1:a]{vo_chain}[vo_a];"
                     f"[orig_a][vo_a]amix=inputs=2:duration=first:dropout_transition=0:normalize=0[aout]"
                 )
             audio_map_needed = True
@@ -439,6 +553,7 @@ def render_final_video(
     voiceover_path: Optional[Path] = None,
     original_audio_volume: float = 0.18,
     voiceover_volume: float = 1.0,
+    voiceover_fx: Optional[dict[str, Any]] = None,
     video_edits: Optional[dict[str, Any]] = None,
 ) -> Path:
     """Burn .ass subtitles and apply CapCut video edits into input_video using high-retention FFmpeg."""
@@ -483,6 +598,7 @@ def render_final_video(
         voiceover_path=voiceover_path,
         original_audio_volume=original_audio_volume,
         voiceover_volume=voiceover_volume,
+        voiceover_fx=voiceover_fx,
         video_edits=video_edits,
     )
 

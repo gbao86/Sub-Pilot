@@ -2,6 +2,8 @@
 
 import asyncio
 from concurrent.futures import ThreadPoolExecutor
+import hashlib
+import json
 import logging
 from pathlib import Path
 import subprocess
@@ -190,6 +192,91 @@ VOICE_CATALOG: list[dict[str, Any]] = [
     },
 ]
 
+for _v in VOICE_CATALOG:
+    _v.setdefault("engine", "edge")
+
+VIENEU_VOICE_CATALOG: list[dict[str, Any]] = [
+    {
+        "id": "vieneu:Binh",
+        "name": "Bình (Nam Bắc · Studio)",
+        "gender": "male",
+        "locale": "vi-VN",
+        "languages": ["vi", "en"],
+        "engine": "vieneu",
+        "style_vi": "Nam miền Bắc · Tự nhiên, giàu cảm xúc",
+        "style_en": "Northern male · Expressive studio voice",
+        "is_multilingual": False,
+    },
+    {
+        "id": "vieneu:Tuyen",
+        "name": "Tuyên (Nam Bắc · Thuyết minh)",
+        "gender": "male",
+        "locale": "vi-VN",
+        "languages": ["vi", "en"],
+        "engine": "vieneu",
+        "style_vi": "Nam trầm ấm · Chuẩn review & kể chuyện",
+        "style_en": "Warm male · Storytelling & narration",
+        "is_multilingual": False,
+    },
+    {
+        "id": "vieneu:Vinh",
+        "name": "Vĩnh (Nam Nam · Ấm áp)",
+        "gender": "male",
+        "locale": "vi-VN",
+        "languages": ["vi", "en"],
+        "engine": "vieneu",
+        "style_vi": "Nam miền Nam · Gần gũi, truyền cảm",
+        "style_en": "Southern male · Warm & conversational",
+        "is_multilingual": False,
+    },
+    {
+        "id": "vieneu:Ngoc",
+        "name": "Ngọc (Nữ Bắc · Sắc nét)",
+        "gender": "female",
+        "locale": "vi-VN",
+        "languages": ["vi", "en"],
+        "engine": "vieneu",
+        "style_vi": "Nữ miền Bắc · Trong trẻo, rõ chữ",
+        "style_en": "Northern female · Crisp & natural",
+        "is_multilingual": False,
+    },
+    {
+        "id": "vieneu:Doan",
+        "name": "Đoan (Nữ Nam · Dịu dàng)",
+        "gender": "female",
+        "locale": "vi-VN",
+        "languages": ["vi", "en"],
+        "engine": "vieneu",
+        "style_vi": "Nữ miền Nam · Nhẹ nhàng, hợp kể chuyện",
+        "style_en": "Southern female · Soft & expressive",
+        "is_multilingual": False,
+    },
+    {
+        "id": "vieneu:Ly",
+        "name": "Ly (Nữ Bắc · Năng động)",
+        "gender": "female",
+        "locale": "vi-VN",
+        "languages": ["vi", "en"],
+        "engine": "vieneu",
+        "style_vi": "Nữ trẻ trung · Hợp video ngắn & vlog",
+        "style_en": "Young female · Short-form & vlog",
+        "is_multilingual": False,
+    },
+]
+
+VOICE_FX_PRESETS: list[dict[str, str]] = [
+    {"id": "none", "label_vi": "Tự nhiên", "label_en": "Clean"},
+    {"id": "studio_warm", "label_vi": "Phòng thu ấm", "label_en": "Studio Warm"},
+    {"id": "broadcast", "label_vi": "Thuyết minh phim", "label_en": "Broadcast"},
+    {"id": "deep_narrator", "label_vi": "Trầm quyền lực", "label_en": "Deep Narrator"},
+    {"id": "echo_hall", "label_vi": "Vang điện ảnh", "label_en": "Cinema Hall"},
+    {"id": "telephone", "label_vi": "Điện thoại", "label_en": "Telephone"},
+    {"id": "chipmunk", "label_vi": "Vui nhộn", "label_en": "Playful"},
+]
+
+_VIENEU_SINGLETON: Any = None
+_VIENEU_LOAD_FAILED = False
+
 NARRATION_PRESETS: list[dict[str, Any]] = [
     {
         "id": "movie_narrator",
@@ -234,12 +321,164 @@ def default_voice_for_language(lang: str) -> str:
     return "vi-VN-NamMinhNeural" if lang == "vi" else "en-US-AndrewMultilingualNeural"
 
 
-def list_voices(lang: Optional[str] = None) -> list[dict[str, Any]]:
-    """Return curated voices; when filtered by language, place native voices before multilingual."""
+def _gender_fallback_edge_voice(voice_id: str, target_language: str = "vi") -> str:
+    low = (voice_id or "").lower()
+    female_ids = ("ngoc", "doan", "ly")
+    if any(name in low for name in female_ids):
+        return "vi-VN-HoaiMyNeural" if target_language == "vi" else "en-US-AriaNeural"
+    return default_voice_for_language(target_language)
+
+
+def list_voices(
+    lang: Optional[str] = None,
+    engine: Optional[str] = None,
+) -> list[dict[str, Any]]:
+    """Return curated voices across Edge Neural and VieNeu-TTS Studio."""
+    all_voices: list[dict[str, Any]] = list(VOICE_CATALOG) + list(VIENEU_VOICE_CATALOG)
+    if engine in ("edge", "vieneu"):
+        all_voices = [v for v in all_voices if v.get("engine", "edge") == engine]
     if lang not in ("vi", "en"):
-        return list(VOICE_CATALOG)
-    filtered = [v for v in VOICE_CATALOG if lang in v["languages"]]
-    return sorted(filtered, key=lambda v: (1 if v["is_multilingual"] else 0))
+        return all_voices
+    filtered = [v for v in all_voices if lang in v["languages"]]
+    return sorted(
+        filtered,
+        key=lambda v: (0 if v.get("engine", "edge") == "edge" else 1, 1 if v.get("is_multilingual") else 0),
+    )
+
+
+def compute_voiceover_cache_hash(
+    segments: list[dict[str, Any]],
+    voice: str,
+    engine: str = "edge",
+    rate_pct: int = 0,
+    pitch_hz: int = 0,
+) -> str:
+    """Return a deterministic SHA-1 hash for a synthesized voiceover track config."""
+    compact_segs = [
+        [
+            round(max(0.0, float(s.get("start") or 0.0)), 2),
+            round(max(0.0, float(s.get("end") or 0.0)), 2),
+            " ".join(str(s.get("text") or "").strip().split()),
+        ]
+        for s in segments
+        if str(s.get("text") or "").strip()
+    ]
+    payload = {
+        "engine": (engine or "edge").strip().lower(),
+        "voice": (voice or "").strip(),
+        "rate_pct": int(rate_pct),
+        "pitch_hz": int(pitch_hz),
+        "segments": compact_segs,
+    }
+    raw = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    return hashlib.sha1(raw).hexdigest()
+
+
+def encode_wav_to_mp3(
+    wav_path: Path,
+    mp3_path: Path,
+    ffmpeg_path: Optional[str] = None,
+) -> Path:
+    """Compress a WAV voiceover track to a lightweight 128kbps MP3 for browser preview & storage."""
+    ffmpeg_bin = ffmpeg_path or get_settings().ffmpeg_path
+    mp3_path = Path(mp3_path)
+    mp3_path.parent.mkdir(parents=True, exist_ok=True)
+    cmd = [
+        ffmpeg_bin,
+        "-y",
+        "-v",
+        "error",
+        "-i",
+        str(wav_path),
+        "-c:a",
+        "libmp3lame",
+        "-b:a",
+        "128k",
+        str(mp3_path),
+    ]
+    try:
+        subprocess.run(cmd, capture_output=True, check=True)
+    except FileNotFoundError as exc:
+        raise TTSError(f"FFmpeg binary '{ffmpeg_bin}' not found.") from exc
+    except subprocess.CalledProcessError as exc:
+        stderr = (exc.stderr or b"").decode("utf-8", errors="ignore").strip()
+        raise TTSError(f"Failed to encode preview MP3: {stderr}") from exc
+    return mp3_path
+
+
+def _get_vieneu_instance() -> Any:
+    """Lazily load the CPU-only VieNeu-TTS model once per worker process."""
+    global _VIENEU_SINGLETON, _VIENEU_LOAD_FAILED
+    if _VIENEU_SINGLETON is not None:
+        return _VIENEU_SINGLETON
+    if _VIENEU_LOAD_FAILED:
+        return None
+    try:
+        from vieneu import Vieneu  # type: ignore[import-not-found]
+
+        logger.info("Loading VieNeu-TTS CPU engine...")
+        _VIENEU_SINGLETON = Vieneu()
+        logger.info("VieNeu-TTS CPU engine ready.")
+        return _VIENEU_SINGLETON
+    except Exception as exc:
+        _VIENEU_LOAD_FAILED = True
+        logger.warning("VieNeu-TTS unavailable on this runtime; falling back to Edge-TTS: %s", exc)
+        return None
+
+
+def _resolve_vieneu_preset_voice(tts: Any, voice_id: str) -> Any:
+    """Fuzzy-match our `vieneu:<name>` ID against installed VieNeu preset voices (v2 & v3 Turbo)."""
+    raw_name = voice_id.split(":", 1)[1].strip().lower() if ":" in voice_id else voice_id.strip().lower()
+    if not raw_name:
+        return None
+    try:
+        presets = tts.list_preset_voices() or []
+    except Exception:
+        presets = []
+
+    best_vid: Optional[str] = None
+    for entry in presets:
+        if isinstance(entry, (tuple, list)) and len(entry) >= 2:
+            desc, vid = str(entry[0]), str(entry[1])
+        else:
+            desc, vid = str(entry), str(entry)
+        low_vid = vid.lower()
+        low_desc = desc.lower()
+        if raw_name == low_vid:
+            best_vid = vid
+            break
+        if raw_name in low_vid or raw_name in low_desc:
+            best_vid = vid
+            break
+
+    if best_vid is not None:
+        try:
+            return tts.get_preset_voice(best_vid)
+        except Exception as exc:
+            logger.warning("Failed to load VieNeu preset '%s': %s", best_vid, exc)
+    try:
+        return tts.get_preset_voice(raw_name)
+    except Exception:
+        return None
+
+
+def _synthesize_vieneu_segment_wav(
+    tts: Any,
+    text: str,
+    preset_voice: Any,
+    out_wav: Path,
+) -> bool:
+    """Synthesize a single cue with VieNeu-TTS into a WAV file."""
+    try:
+        kwargs: dict[str, Any] = {"text": text}
+        if preset_voice is not None:
+            kwargs["voice"] = preset_voice
+        audio = tts.infer(**kwargs)
+        tts.save(audio, str(out_wav))
+        return out_wav.exists() and out_wav.stat().st_size > 44
+    except Exception as exc:
+        logger.warning("VieNeu-TTS segment failed (%s); will fallback to Edge-TTS", exc)
+        return False
 
 
 def format_edge_rate(rate_pct: int) -> str:
@@ -364,14 +603,29 @@ def synthesize_text_mp3_bytes(
     )
 
 
-def _decode_mp3_to_pcm(
-    mp3_path: Path,
+def _decode_audio_to_pcm(
+    audio_path: Path,
     ffmpeg_bin: str,
     atempo: float = 1.0,
+    rate_pct: int = 0,
+    pitch_hz: int = 0,
 ) -> bytes:
-    cmd = [ffmpeg_bin, "-v", "error", "-i", str(mp3_path)]
-    if atempo > 1.02:
-        cmd.extend(["-af", f"atempo={atempo:.3f}"])
+    """Decode MP3/WAV to 24kHz mono s16le PCM with optional speed/pitch adjustments."""
+    filters: list[str] = []
+    if pitch_hz != 0:
+        # Map pitch_hz (-15..+15) to gentle pitch ratio (0.85..1.15)
+        pitch_ratio = max(0.80, min(1.25, 1.0 + (pitch_hz * 0.01)))
+        filters.append(f"asetrate={SAMPLE_RATE}*{pitch_ratio:.4f}")
+        filters.append(f"aresample={SAMPLE_RATE}")
+        filters.append(f"atempo={max(0.5, min(2.0, 1.0 / pitch_ratio)):.4f}")
+
+    total_tempo = max(0.5, min(2.0, (1.0 + (rate_pct / 100.0)) * atempo))
+    if abs(total_tempo - 1.0) > 0.02:
+        filters.append(f"atempo={total_tempo:.3f}")
+
+    cmd = [ffmpeg_bin, "-v", "error", "-i", str(audio_path)]
+    if filters:
+        cmd.extend(["-af", ",".join(filters)])
     cmd.extend(["-f", "s16le", "-ac", "1", "-ar", str(SAMPLE_RATE), "pipe:1"])
     try:
         res = subprocess.run(cmd, capture_output=True, check=True)
@@ -379,7 +633,7 @@ def _decode_mp3_to_pcm(
         raise TTSError(f"FFmpeg binary '{ffmpeg_bin}' not found.") from exc
     except subprocess.CalledProcessError as exc:
         stderr = (exc.stderr or b"").decode("utf-8", errors="ignore").strip()
-        raise TTSError(f"FFmpeg PCM decode failed for {mp3_path.name}: {stderr}") from exc
+        raise TTSError(f"FFmpeg PCM decode failed for {audio_path.name}: {stderr}") from exc
     return res.stdout
 
 
@@ -390,6 +644,7 @@ def synthesize_segments_voiceover(
     target_language: str = "vi",
     rate_pct: int = 0,
     pitch_hz: int = 0,
+    engine: str = "edge",
     ffmpeg_path: Optional[str] = None,
     max_concurrency: int = 5,
 ) -> Path:
@@ -397,7 +652,12 @@ def synthesize_segments_voiceover(
     output_wav_path = Path(output_wav_path)
     output_wav_path.parent.mkdir(parents=True, exist_ok=True)
     ffmpeg_bin = ffmpeg_path or get_settings().ffmpeg_path
-    fallback_voice = default_voice_for_language(target_language)
+    resolved_engine = "vieneu" if (engine == "vieneu" or str(voice).startswith("vieneu:")) else "edge"
+    fallback_voice = (
+        _gender_fallback_edge_voice(voice, target_language)
+        if resolved_engine == "vieneu"
+        else default_voice_for_language(target_language)
+    )
 
     valid_segs: list[dict[str, Any]] = []
     for seg in segments:
@@ -414,33 +674,67 @@ def synthesize_segments_voiceover(
 
     with tempfile.TemporaryDirectory(prefix="tts_vo_") as tmp_dir:
         work_dir = Path(tmp_dir)
+        seg_audio_paths: list[tuple[Path, bool]] = []  # (path, is_vieneu_raw)
 
-        async def _batch_synthesize() -> list[Path]:
-            sem = asyncio.Semaphore(max(1, min(8, max_concurrency)))
-
-            async def _one(idx: int, txt: str) -> Path:
-                async with sem:
-                    mp3_bytes = await _synthesize_with_retry_async(
-                        text=txt,
-                        voice=voice,
-                        rate_pct=rate_pct,
-                        pitch_hz=pitch_hz,
-                        fallback_voice=fallback_voice,
+        vieneu_tts = _get_vieneu_instance() if resolved_engine == "vieneu" else None
+        if resolved_engine == "vieneu" and vieneu_tts is not None:
+            preset_voice = _resolve_vieneu_preset_voice(vieneu_tts, voice)
+            for idx, seg in enumerate(valid_segs):
+                wav_out = work_dir / f"seg_{idx:04d}.wav"
+                ok = _synthesize_vieneu_segment_wav(vieneu_tts, seg["text"], preset_voice, wav_out)
+                if ok:
+                    seg_audio_paths.append((wav_out, True))
+                else:
+                    mp3_bytes = _run_coro_sync(
+                        _synthesize_with_retry_async(
+                            text=seg["text"],
+                            voice=fallback_voice,
+                            rate_pct=rate_pct,
+                            pitch_hz=pitch_hz,
+                            fallback_voice=default_voice_for_language(target_language),
+                        )
                     )
-                    out_mp3 = work_dir / f"seg_{idx:04d}.mp3"
-                    out_mp3.write_bytes(mp3_bytes)
-                    return out_mp3
+                    mp3_out = work_dir / f"seg_{idx:04d}.mp3"
+                    mp3_out.write_bytes(mp3_bytes)
+                    seg_audio_paths.append((mp3_out, False))
+        else:
+            edge_voice = fallback_voice if resolved_engine == "vieneu" else voice
 
-            tasks = [_one(i, s["text"]) for i, s in enumerate(valid_segs)]
-            return await asyncio.gather(*tasks)
+            async def _batch_synthesize() -> list[Path]:
+                sem = asyncio.Semaphore(max(1, min(8, max_concurrency)))
 
-        mp3_paths: list[Path] = _run_coro_sync(_batch_synthesize())
+                async def _one(idx: int, txt: str) -> Path:
+                    async with sem:
+                        mp3_bytes = await _synthesize_with_retry_async(
+                            text=txt,
+                            voice=edge_voice,
+                            rate_pct=rate_pct,
+                            pitch_hz=pitch_hz,
+                            fallback_voice=default_voice_for_language(target_language),
+                        )
+                        out_mp3 = work_dir / f"seg_{idx:04d}.mp3"
+                        out_mp3.write_bytes(mp3_bytes)
+                        return out_mp3
+
+                tasks = [_one(i, s["text"]) for i, s in enumerate(valid_segs)]
+                return await asyncio.gather(*tasks)
+
+            mp3_paths: list[Path] = _run_coro_sync(_batch_synthesize())
+            seg_audio_paths = [(p, False) for p in mp3_paths]
 
         timeline = bytearray()
         cursor_sample = 0
 
-        for idx, (seg, mp3_path) in enumerate(zip(valid_segs, mp3_paths)):
-            pcm = _decode_mp3_to_pcm(mp3_path, ffmpeg_bin=ffmpeg_bin, atempo=1.0)
+        for idx, (seg, (audio_path, is_vieneu_raw)) in enumerate(zip(valid_segs, seg_audio_paths)):
+            seg_rate = rate_pct if is_vieneu_raw else 0
+            seg_pitch = pitch_hz if is_vieneu_raw else 0
+            pcm = _decode_audio_to_pcm(
+                audio_path,
+                ffmpeg_bin=ffmpeg_bin,
+                atempo=1.0,
+                rate_pct=seg_rate,
+                pitch_hz=seg_pitch,
+            )
             if not pcm:
                 continue
             dur = len(pcm) / (SAMPLE_RATE * BYTES_PER_SAMPLE)
@@ -453,7 +747,13 @@ def synthesize_segments_voiceover(
             if dur > available_sec:
                 atempo = min(1.35, dur / available_sec)
                 if atempo > 1.02:
-                    pcm = _decode_mp3_to_pcm(mp3_path, ffmpeg_bin=ffmpeg_bin, atempo=atempo)
+                    pcm = _decode_audio_to_pcm(
+                        audio_path,
+                        ffmpeg_bin=ffmpeg_bin,
+                        atempo=atempo,
+                        rate_pct=seg_rate,
+                        pitch_hz=seg_pitch,
+                    )
 
             # Ensure even byte alignment for s16le
             if len(pcm) % BYTES_PER_SAMPLE != 0:
@@ -478,10 +778,11 @@ def synthesize_segments_voiceover(
             wf.writeframes(timeline)
 
     logger.info(
-        "Voiceover WAV generated: %s (%.1fs, %d segments, voice=%s)",
+        "Voiceover WAV generated: %s (%.1fs, %d segments, engine=%s, voice=%s)",
         output_wav_path.name,
         cursor_sample / SAMPLE_RATE,
         len(valid_segs),
+        resolved_engine,
         voice,
     )
     return output_wav_path

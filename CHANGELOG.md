@@ -5,6 +5,10 @@ Mọi thay đổi quan trọng của **Sub-Pilot** đều được ghi nhận đ
 ## [0.0.8] - 2027-01-02
 
 ### Tính năng mới
+- **Tích hợp VieNeu-TTS Studio (chạy CPU trên GitHub Actions 16 GB RAM), nghe thử trước khi render & bộ chỉnh âm thanh chuyên nghiệp (`tts.py`, `editor.py`, `pipeline.py`, `jobs.py`, `worker.yml`, `review-voiceover-controls.tsx`, `review/page.tsx`):**
+  - Bổ sung động cơ giọng đọc **VieNeu-TTS (6 giọng Bắc/Nam tự nhiên)** song song với **Edge Neural (24 giọng phản hồi tức thì)**, tự cache trọng số HuggingFace trên GitHub Actions và tự động dự phòng sang Edge-TTS nếu cần.
+  - Thêm tác vụ `preview_voiceover` tạo sẵn bản âm thanh MP3 toàn video **trước khi render**, hỗ trợ **ghép thử đồng bộ với hình ảnh & EQ live qua Web Audio API** trên Review Studio; tự tái sử dụng file âm thanh đã tạo khi bấm Render để không phải tổng hợp lại.
+  - Nâng cấp bảng chỉnh âm thanh phòng thu: 7 hiệu ứng màu giọng (`Tự nhiên`, `Phòng thu ấm`, `Thuyết minh phim`, `Trầm quyền lực`, `Vang điện ảnh`, `Điện thoại`, `Vui nhộn`), `Auto Ducking` thông minh (`sidechaincompress`), `Normalize`, `Denoise`, `Fade In/Out`, chỉnh âm lượng giọng `20%–200%` và dịch mốc đồng bộ `±1.0s`.
 - **Khóa trang Phân tích cho gói dưới 1 tháng (`analytics.py`, `plans.ts`, `app-shell.tsx`, `analytics/page.tsx`):**
   - Chặn API `GET /api/analytics/me` trả HTTP `403` cho gói Ngày (`trial_1d`) và gói Tuần (`weekly_7d`); chỉ mở cho **Pro Tháng (`monthly_30d`)**, **Studio Quý (`studio_90d`)** và **Admin**.
   - Hiển thị biểu tượng khóa trên thanh menu cho tài khoản chưa đủ điều kiện và màn hình nâng cấp gọn gàng tích hợp thanh toán VietQR 1 chạm.

@@ -261,15 +261,91 @@ def execute_job_stage(
                 db=db,
                 storage=storage,
             )
+        if stage == "preview_voiceover":
+            return _stage_preview_voiceover(
+                job=job,
+                style_preset=style_preset,
+                target_language=target_language,
+                db=db,
+                storage=storage,
+            )
         raise ValueError(f"Unsupported pipeline stage: {stage!r}")
     except BaseException as exc:
         logger.exception("Job %s stage '%s' failed/cancelled: %s", job_id, stage, exc)
         try:
             err_text = str(exc).strip() or f"Worker interrupted ({type(exc).__name__})"
-            db.update_job(job_id, {"status": "FAILED", "error_message": err_text[:2000]})
+            if stage == "preview_voiceover":
+                cur_style = dict(job.get("subtitle_style") or {})
+                cur_style["voiceover_preview_status"] = "FAILED"
+                cur_style["voiceover_preview_error"] = err_text[:500]
+                db.update_job(job_id, {"subtitle_style": cur_style})
+            else:
+                db.update_job(job_id, {"status": "FAILED", "error_message": err_text[:2000]})
         except Exception:
             pass
         raise
+
+
+def _stage_preview_voiceover(
+    job: dict[str, Any],
+    style_preset: dict[str, Any],
+    target_language: TargetLanguage,
+    db: Database,
+    storage: R2Storage,
+) -> dict[str, Any]:
+    """Generate a full-track voiceover MP3 (e.g. VieNeu-TTS) for pre-render review & reuse."""
+    from backend.services.processor.editor import transform_segments_for_video_edits
+    from backend.services.processor.tts import (
+        compute_voiceover_cache_hash,
+        default_voice_for_language,
+        encode_wav_to_mp3,
+        synthesize_segments_voiceover,
+    )
+
+    job_id = str(job["id"])
+    raw_style = job.get("subtitle_style") if isinstance(job.get("subtitle_style"), dict) else {}
+    merged_style: dict[str, Any] = {**style_preset, **raw_style}
+    video_edits = merged_style.get("video_edits") if isinstance(merged_style.get("video_edits"), dict) else {}
+    segments = job.get("vi_segments_json") or []
+    render_segments = transform_segments_for_video_edits(segments, video_edits) if segments else []
+    if not render_segments:
+        raise ValueError("Chưa có dòng phụ đề nào để tạo giọng đọc.")
+
+    voiceover_cfg = merged_style.get("voiceover") if isinstance(merged_style.get("voiceover"), dict) else {}
+    vo_voice = str(voiceover_cfg.get("voice") or default_voice_for_language(target_language))
+    vo_engine = str(voiceover_cfg.get("engine") or ("vieneu" if vo_voice.startswith("vieneu:") else "edge"))
+    vo_rate = int(voiceover_cfg.get("rate_pct", -4))
+    vo_pitch = int(voiceover_cfg.get("pitch_hz", 0))
+    cache_hash = compute_voiceover_cache_hash(
+        segments=render_segments,
+        voice=vo_voice,
+        engine=vo_engine,
+        rate_pct=vo_rate,
+        pitch_hz=vo_pitch,
+    )
+
+    with tempfile.TemporaryDirectory(prefix=f"vo_prev_{job_id[:8]}_") as tmp_dir:
+        work_dir = Path(tmp_dir)
+        wav_path = synthesize_segments_voiceover(
+            segments=render_segments,
+            output_wav_path=work_dir / "voiceover_preview.wav",
+            voice=vo_voice,
+            target_language=target_language,
+            rate_pct=vo_rate,
+            pitch_hz=vo_pitch,
+            engine=vo_engine,
+        )
+        mp3_path = encode_wav_to_mp3(wav_path, work_dir / "voiceover_preview.mp3")
+        r2_key = f"jobs/{job_id}/voiceover_preview.mp3"
+        storage.upload_file(mp3_path, r2_key, content_type="audio/mpeg")
+
+    updated_style = dict(raw_style)
+    updated_style["voiceover_preview_r2_key"] = r2_key
+    updated_style["voiceover_preview_hash"] = cache_hash
+    updated_style["voiceover_preview_status"] = "READY"
+    updated_style["voiceover_preview_error"] = None
+    updated = db.update_job(job_id, {"subtitle_style": updated_style})
+    return updated or {"id": job_id, "subtitle_style": updated_style}
 
 
 def _stage_ingest_and_translate(
@@ -458,30 +534,66 @@ def _stage_render_final(
                     play_res_y=play_res_y,
                 )
 
-            # Optional free Edge-TTS AI Voiceover / Movie Narration (aligned to trimmed/speed-adjusted cues)
+            # Optional AI Voiceover / Movie Narration (Edge Neural or VieNeu-TTS Studio)
             vo_path: Optional[Path] = None
             orig_audio_vol = 0.18
             vo_vol = 1.0
+            vo_fx: Optional[dict[str, Any]] = None
             voiceover_cfg = merged_style.get("voiceover")
             if render_segments and isinstance(voiceover_cfg, dict) and voiceover_cfg.get("enabled"):
                 from backend.services.processor.tts import (
+                    compute_voiceover_cache_hash,
                     default_voice_for_language,
                     synthesize_segments_voiceover,
                 )
 
                 vo_voice = str(voiceover_cfg.get("voice") or default_voice_for_language(target_language))
+                vo_engine = str(
+                    voiceover_cfg.get("engine")
+                    or ("vieneu" if vo_voice.startswith("vieneu:") else "edge")
+                )
                 vo_rate = int(voiceover_cfg.get("rate_pct", -4))
                 vo_pitch = int(voiceover_cfg.get("pitch_hz", 0))
                 orig_audio_vol = max(0.0, min(1.0, float(voiceover_cfg.get("original_volume", 18)) / 100.0))
                 vo_vol = max(0.2, min(2.0, float(voiceover_cfg.get("voice_volume", 100)) / 100.0))
-                vo_path = synthesize_segments_voiceover(
+                vo_fx = {
+                    "voice_fx": str(voiceover_cfg.get("voice_fx") or "none"),
+                    "normalize": bool(voiceover_cfg.get("normalize", False)),
+                    "denoise": bool(voiceover_cfg.get("denoise", False)),
+                    "fade_in": float(voiceover_cfg.get("fade_in") or 0.0),
+                    "fade_out": float(voiceover_cfg.get("fade_out") or 0.0),
+                    "offset_sec": float(voiceover_cfg.get("offset_sec") or 0.0),
+                    "auto_ducking": bool(voiceover_cfg.get("auto_ducking", False)),
+                }
+
+                # Reuse identical pre-rendered voiceover preview MP3 from storage if available
+                expected_hash = compute_voiceover_cache_hash(
                     segments=render_segments,
-                    output_wav_path=work_dir / "voiceover.wav",
                     voice=vo_voice,
-                    target_language=target_language,
+                    engine=vo_engine,
                     rate_pct=vo_rate,
                     pitch_hz=vo_pitch,
                 )
+                cached_key = merged_style.get("voiceover_preview_r2_key")
+                cached_hash = merged_style.get("voiceover_preview_hash")
+                if cached_key and cached_hash == expected_hash:
+                    try:
+                        vo_path = storage.download_file(str(cached_key), work_dir / "voiceover_cached.mp3")
+                        logger.info("Reusing cached voiceover preview for job %s (hash=%s)", job_id, expected_hash[:8])
+                    except Exception as cache_exc:
+                        logger.warning("Could not reuse cached voiceover preview: %s", cache_exc)
+                        vo_path = None
+
+                if vo_path is None:
+                    vo_path = synthesize_segments_voiceover(
+                        segments=render_segments,
+                        output_wav_path=work_dir / "voiceover.wav",
+                        voice=vo_voice,
+                        target_language=target_language,
+                        rate_pct=vo_rate,
+                        pitch_hz=vo_pitch,
+                        engine=vo_engine,
+                    )
 
             blur_y_pct = merged_style.get("pos_y_pct")
             blur_visibility = str(merged_style.get("blur_visibility") or "with_subtitle")
@@ -504,6 +616,7 @@ def _stage_render_final(
                 voiceover_path=vo_path,
                 original_audio_volume=orig_audio_vol,
                 voiceover_volume=vo_vol,
+                voiceover_fx=vo_fx,
                 video_edits=video_edits,
             )
         else:

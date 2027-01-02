@@ -27,7 +27,7 @@ def build_parser() -> argparse.ArgumentParser:
     job_parser.add_argument(
         "--stage",
         required=True,
-        choices=("ingest_and_translate", "render_final"),
+        choices=("ingest_and_translate", "render_final", "preview_voiceover"),
         help="Pipeline stage to execute",
     )
 

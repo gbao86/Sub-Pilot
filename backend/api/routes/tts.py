@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field
 from backend.core.auth import get_current_user
 from backend.services.processor.tts import (
     NARRATION_PRESETS,
+    VOICE_FX_PRESETS,
     TTSError,
     default_voice_for_language,
     list_voices,
@@ -29,10 +30,11 @@ class TTSPreviewRequest(BaseModel):
 def get_tts_voices(
     lang: Optional[Literal["vi", "en"]] = Query(default=None),
 ) -> dict[str, Any]:
-    """List curated Vietnamese/English Edge-TTS voices and movie narration presets."""
+    """List curated Vietnamese/English voices (Edge Neural + VieNeu-TTS) and narration/FX presets."""
     return {
         "voices": list_voices(lang),
         "presets": NARRATION_PRESETS,
+        "fx_presets": VOICE_FX_PRESETS,
     }
 
 

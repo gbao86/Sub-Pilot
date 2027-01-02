@@ -29,14 +29,38 @@ export interface SubtitleSegment {
   text: string;
 }
 
+export type TTSEngine = "edge" | "vieneu";
+export type VoiceFXPreset =
+  | "none"
+  | "studio_warm"
+  | "broadcast"
+  | "deep_narrator"
+  | "echo_hall"
+  | "telephone"
+  | "chipmunk";
+
+export interface VoiceFXOption {
+  id: VoiceFXPreset;
+  label_vi: string;
+  label_en: string;
+}
+
 export interface VoiceoverConfig {
   enabled: boolean;
+  engine?: TTSEngine;
   voice: string;
   preset?: string;
+  voice_fx?: VoiceFXPreset;
   rate_pct: number;
   pitch_hz: number;
   original_volume: number;
   voice_volume?: number;
+  normalize?: boolean;
+  denoise?: boolean;
+  fade_in?: number;
+  fade_out?: number;
+  offset_sec?: number;
+  auto_ducking?: boolean;
 }
 
 export interface TTSVoiceOption {
@@ -45,6 +69,7 @@ export interface TTSVoiceOption {
   gender: "male" | "female";
   locale: string;
   languages: TargetLanguage[];
+  engine?: TTSEngine;
   style_vi: string;
   style_en: string;
   is_multilingual: boolean;
@@ -109,6 +134,10 @@ export interface SubtitleStyle {
   uppercase?: boolean;
   blur_visibility?: BlurVisibilityMode;
   voiceover?: VoiceoverConfig;
+  voiceover_preview_r2_key?: string | null;
+  voiceover_preview_hash?: string | null;
+  voiceover_preview_status?: "GENERATING" | "READY" | "FAILED" | null;
+  voiceover_preview_error?: string | null;
   video_edits?: VideoEditConfig;
   text_overlays?: TextOverlayItem[];
 }
@@ -152,6 +181,7 @@ export interface VideoJob {
   final_video_r2_key?: string | null;
   raw_video_url?: string | null;
   final_video_url?: string | null;
+  voiceover_preview_url?: string | null;
   raw_segments_json?: SubtitleSegment[] | null;
   vi_segments_json?: SubtitleSegment[] | null;
   caption_options_json?: string[] | null;

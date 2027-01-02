@@ -23,6 +23,7 @@ on:
         options:
           - ingest_and_translate
           - render_final
+          - preview_voiceover
 
 permissions:
   contents: read
@@ -43,16 +44,29 @@ jobs:
           cache: "pip"
           cache-dependency-path: backend/requirements.txt
 
-      - name: Install FFmpeg and bundled Vietnamese/English fonts
+      - name: Install FFmpeg, fonts, and eSpeak NG
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends ffmpeg fontconfig
+          sudo apt-get install -y --no-install-recommends ffmpeg fontconfig espeak-ng
           sudo mkdir -p /usr/share/fonts/custom
           sudo cp -r backend/services/processor/presets/fonts/. /usr/share/fonts/custom/
           sudo fc-cache -f -v
 
       - name: Install Python worker dependencies
         run: pip install -r backend/requirements.txt
+
+      - name: Cache VieNeu-TTS HuggingFace weights
+        if: inputs.action == 'job' && (inputs.stage == 'render_final' || inputs.stage == 'preview_voiceover')
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/huggingface
+          key: vieneu-tts-hf-${{ runner.os }}-v1
+          restore-keys: vieneu-tts-hf-${{ runner.os }}-
+
+      - name: Install VieNeu-TTS CPU runtime (render/preview voiceover)
+        if: inputs.action == 'job' && (inputs.stage == 'render_final' || inputs.stage == 'preview_voiceover')
+        run: |
+          pip install --no-cache-dir vieneu --extra-index-url https://pnnbao97.github.io/llama-cpp-python-v0.3.16/cpu/ || echo "WARN: vieneu install failed, Edge-TTS fallback active"
 
       - name: Install Playwright Chromium (scheduler only)
         if: inputs.action == 'scheduler'

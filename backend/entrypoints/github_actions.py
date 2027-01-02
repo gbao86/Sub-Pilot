@@ -50,9 +50,17 @@ def _dispatch_workflow(inputs: dict[str, str], *, timeout: float = DISPATCH_TIME
         )
 
 
-def _mark_job_failed(job_id: str, error_message: str) -> None:
+def _mark_job_failed(job_id: str, error_message: str, stage: Optional[str] = None) -> None:
     try:
-        get_db().update_job(
+        db = get_db()
+        if stage == "preview_voiceover":
+            job = db.get_job(str(job_id)) or {}
+            cur_style = dict(job.get("subtitle_style") or {})
+            cur_style["voiceover_preview_status"] = "FAILED"
+            cur_style["voiceover_preview_error"] = error_message[:500]
+            db.update_job(str(job_id), {"subtitle_style": cur_style})
+            return
+        db.update_job(
             str(job_id),
             {
                 "status": "FAILED",
@@ -77,7 +85,7 @@ def dispatch_job_to_github_actions(job_id: str, stage: str) -> None:
     except Exception as exc:
         err_msg = f"Không thể kích hoạt GitHub Actions worker: {exc}"
         logger.error("Job %s stage '%s' dispatch failed: %s", job_id, stage, exc)
-        _mark_job_failed(job_id, err_msg)
+        _mark_job_failed(job_id, err_msg, stage=stage)
         raise RuntimeError(err_msg) from exc
 
 

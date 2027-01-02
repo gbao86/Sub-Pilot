@@ -37,6 +37,7 @@ import { StatusBadge } from "@/components/app-shell";
 import { SubtitleTimeline } from "@/components/subtitle-timeline";
 import { ReviewVideoControls } from "@/components/review-video-controls";
 import { ReviewOverlayControls } from "@/components/review-overlay-controls";
+import { ReviewVoiceoverControls } from "@/components/review-voiceover-controls";
 import { api, getApiBaseUrl } from "@/lib/api";
 import { isJobActive, useAdaptivePoll } from "@/lib/use-adaptive-poll";
 import type {
@@ -46,10 +47,13 @@ import type {
   SubtitleSegment,
   SubtitleStyle,
   TextOverlayItem,
+  TTSEngine,
   TTSPresetOption,
   TTSVoiceOption,
   VideoEditConfig,
   VideoJob,
+  VoiceFXOption,
+  VoiceFXPreset,
 } from "@/lib/types";
 
 type AspectMode = "auto" | "9:16" | "16:9";
@@ -413,20 +417,39 @@ function ReviewStudioContent() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [pollResetTick, setPollResetTick] = useState(0);
 
-  // Free Edge-TTS AI Voiceover / Movie Narration
+  // AI Voiceover / Movie Narration (Edge Neural + VieNeu-TTS Studio)
   const [ttsVoices, setTtsVoices] = useState<TTSVoiceOption[]>([]);
   const [ttsPresets, setTtsPresets] = useState<TTSPresetOption[]>([]);
+  const [ttsFxPresets, setTtsFxPresets] = useState<VoiceFXOption[]>([]);
   const [voEnabled, setVoEnabled] = useState<boolean>(false);
+  const [voEngine, setVoEngine] = useState<TTSEngine>("edge");
   const [voVoice, setVoVoice] = useState<string>("vi-VN-NamMinhNeural");
   const [voPreset, setVoPreset] = useState<string>("movie_narrator");
+  const [voFx, setVoFx] = useState<VoiceFXPreset>("none");
   const [voRatePct, setVoRatePct] = useState<number>(-4);
   const [voPitchHz, setVoPitchHz] = useState<number>(0);
   const [voOriginalVol, setVoOriginalVol] = useState<number>(18);
   const [voVoiceVol, setVoVoiceVol] = useState<number>(100);
+  const [voOffsetSec, setVoOffsetSec] = useState<number>(0);
+  const [voFadeIn, setVoFadeIn] = useState<number>(0);
+  const [voFadeOut, setVoFadeOut] = useState<number>(0);
+  const [voAutoDucking, setVoAutoDucking] = useState<boolean>(true);
+  const [voNormalize, setVoNormalize] = useState<boolean>(false);
+  const [voDenoise, setVoDenoise] = useState<boolean>(false);
+  const [voPreviewRequesting, setVoPreviewRequesting] = useState<boolean>(false);
+  const [voLastPreviewSig, setVoLastPreviewSig] = useState<string>("");
   const [voPreviewLoading, setVoPreviewLoading] = useState<boolean>(false);
   const [voPreviewPlaying, setVoPreviewPlaying] = useState<boolean>(false);
   const previewAudioRef = useRef<HTMLAudioElement | null>(null);
   const previewAudioUrlRef = useRef<string | null>(null);
+  const voFullAudioRef = useRef<HTMLAudioElement | null>(null);
+  const voAudioCtxRef = useRef<AudioContext | null>(null);
+  const voGainNodeRef = useRef<GainNode | null>(null);
+  const voFilterNodesRef = useRef<BiquadFilterNode[]>([]);
+  const voEngineRef = useRef<TTSEngine>(voEngine);
+  voEngineRef.current = voEngine;
+  const voOffsetSecRef = useRef<number>(voOffsetSec);
+  voOffsetSecRef.current = voOffsetSec;
 
   // CapCut-style live Video + Voiceover sync preview
   const [voSyncActive, setVoSyncActive] = useState<boolean>(false);
@@ -458,6 +481,9 @@ function ReviewStudioContent() {
     if (voCueAudioRef.current) {
       voCueAudioRef.current.pause();
       voCueAudioRef.current = null;
+    }
+    if (voFullAudioRef.current) {
+      voFullAudioRef.current.pause();
     }
   };
 
@@ -514,6 +540,7 @@ function ReviewStudioContent() {
       .then((data) => {
         setTtsVoices(data.voices);
         setTtsPresets(data.presets);
+        if (Array.isArray(data.fx_presets)) setTtsFxPresets(data.fx_presets);
       })
       .catch(() => {});
   }, [backendOnline, requestedJobId]);
@@ -606,15 +633,33 @@ function ReviewStudioContent() {
       selectedJob.target_language === "en"
         ? "en-US-AndrewMultilingualNeural"
         : "vi-VN-NamMinhNeural";
+    const resolvedVoice = typeof vo?.voice === "string" && vo.voice ? vo.voice : defaultVoice;
+    const resolvedEngine: TTSEngine =
+      vo?.engine === "vieneu" || resolvedVoice.startsWith("vieneu:") ? "vieneu" : "edge";
     setVoEnabled(Boolean(vo?.enabled));
-    setVoVoice(typeof vo?.voice === "string" && vo.voice ? vo.voice : defaultVoice);
+    setVoEngine(resolvedEngine);
+    setVoVoice(resolvedVoice);
     setVoPreset(typeof vo?.preset === "string" && vo.preset ? vo.preset : "movie_narrator");
+    setVoFx(typeof vo?.voice_fx === "string" && vo.voice_fx ? vo.voice_fx : "none");
     setVoRatePct(typeof vo?.rate_pct === "number" ? vo.rate_pct : -4);
     setVoPitchHz(typeof vo?.pitch_hz === "number" ? vo.pitch_hz : 0);
     setVoOriginalVol(typeof vo?.original_volume === "number" ? vo.original_volume : 18);
     setVoVoiceVol(typeof vo?.voice_volume === "number" ? vo.voice_volume : 100);
+    setVoOffsetSec(typeof vo?.offset_sec === "number" ? vo.offset_sec : 0);
+    setVoFadeIn(typeof vo?.fade_in === "number" ? vo.fade_in : 0);
+    setVoFadeOut(typeof vo?.fade_out === "number" ? vo.fade_out : 0);
+    setVoAutoDucking(typeof vo?.auto_ducking === "boolean" ? vo.auto_ducking : true);
+    setVoNormalize(typeof vo?.normalize === "boolean" ? vo.normalize : false);
+    setVoDenoise(typeof vo?.denoise === "boolean" ? vo.denoise : false);
+    setVoLastPreviewSig("");
     stopVoicePreview();
     stopSyncCueAudio();
+    if (voFullAudioRef.current) {
+      voFullAudioRef.current.pause();
+      voFullAudioRef.current = null;
+      voGainNodeRef.current = null;
+      voFilterNodesRef.current = [];
+    }
     setVoSyncActive(false);
     voLastPlayedIdxRef.current = -1;
 
@@ -770,12 +815,20 @@ function ReviewStudioContent() {
     blur_visibility: blurVisibility,
     voiceover: {
       enabled: voEnabled,
+      engine: voEngine,
       voice: voVoice,
       preset: voPreset,
+      voice_fx: voFx,
       rate_pct: voRatePct,
       pitch_hz: voPitchHz,
       original_volume: voOriginalVol,
       voice_volume: voVoiceVol,
+      normalize: voNormalize,
+      denoise: voDenoise,
+      fade_in: voFadeIn,
+      fade_out: voFadeOut,
+      offset_sec: voOffsetSec,
+      auto_ducking: voAutoDucking,
     },
     video_edits: videoEdits,
     text_overlays: textOverlays,
@@ -990,9 +1043,85 @@ function ReviewStudioContent() {
 
   const filteredTtsVoices = useMemo(() => {
     const lang = selectedJob?.target_language || "vi";
-    const matched = ttsVoices.filter((v) => v.languages.includes(lang));
-    return matched.length > 0 ? matched : ttsVoices;
-  }, [ttsVoices, selectedJob?.target_language]);
+    const byEngine = ttsVoices.filter((v) => (v.engine || "edge") === voEngine);
+    const pool = byEngine.length > 0 ? byEngine : ttsVoices;
+    const matched = pool.filter((v) => v.languages.includes(lang));
+    return matched.length > 0 ? matched : pool;
+  }, [ttsVoices, selectedJob?.target_language, voEngine]);
+
+  const currentVoPreviewSig = useMemo(
+    () =>
+      JSON.stringify({
+        engine: voEngine,
+        voice: voVoice,
+        rate: voRatePct,
+        pitch: voPitchHz,
+        segs: segments.map((s) => `${s.start.toFixed(2)}:${s.end.toFixed(2)}:${s.text.trim()}`).join("|"),
+      }),
+    [voEngine, voVoice, voRatePct, voPitchHz, segments]
+  );
+
+  const handleChangeVoEngine = (next: TTSEngine) => {
+    if (next === voEngine) return;
+    stopVoicePreview();
+    stopSyncCueAudio();
+    setVoSyncActive(false);
+    setVoEngine(next);
+    const lang = selectedJob?.target_language || "vi";
+    const match = ttsVoices.find((v) => (v.engine || "edge") === next && v.languages.includes(lang));
+    if (match) {
+      setVoVoice(match.id);
+    } else if (next === "vieneu") {
+      setVoVoice("vieneu:Binh");
+    } else {
+      setVoVoice(lang === "en" ? "en-US-AndrewMultilingualNeural" : "vi-VN-NamMinhNeural");
+    }
+  };
+
+  const handleResetAudioFx = () => {
+    setVoFx("none");
+    setVoRatePct(-4);
+    setVoPitchHz(0);
+    setVoVoiceVol(100);
+    setVoOriginalVol(18);
+    setVoOffsetSec(0);
+    setVoFadeIn(0);
+    setVoFadeOut(0);
+    setVoAutoDucking(true);
+    setVoNormalize(false);
+    setVoDenoise(false);
+  };
+
+  const handleRequestFullVoPreview = async () => {
+    if (!selectedJob || !segments.length) return;
+    setVoPreviewRequesting(true);
+    setErrorMsg(null);
+    try {
+      const stylePayload = currentSubtitleStyle();
+      const updated = await api.requestVoiceoverPreview(selectedJob.id, {
+        vi_segments_json: segments,
+        subtitle_style: stylePayload,
+      });
+      setVoLastPreviewSig(currentVoPreviewSig);
+      setJobs((prev) => prev.map((j) => (j.id === updated.id ? updated : j)));
+      setPollResetTick((n) => n + 1);
+      showToast(
+        isVi
+          ? "Đã gửi yêu cầu tạo giọng VieNeu-TTS lên worker 16GB RAM (~45–90s)."
+          : "Dispatched VieNeu-TTS preview generation to worker (~45–90s)."
+      );
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error
+          ? err.message
+          : isVi
+            ? "Không thể tạo bản nghe thử giọng đọc."
+            : "Failed to request voiceover preview."
+      );
+    } finally {
+      setVoPreviewRequesting(false);
+    }
+  };
 
   const handleApplyVoicePreset = (preset: TTSPresetOption) => {
     setVoPreset(preset.id);
@@ -1194,15 +1323,20 @@ function ReviewStudioContent() {
     });
   };
 
-  // Real-time Audio Ducking on <video> during CapCut-style live voiceover preview
+  // Dynamic Audio Ducking on <video> during live voiceover preview
   useEffect(() => {
     const video = videoRef.current;
     if (voSyncActive && !showingBurnedFinal && video) {
       if (!voSavedVideoVolRef.current) {
         voSavedVideoVolRef.current = { volume: video.volume, muted: video.muted };
       }
-      video.muted = voOriginalVol <= 0;
-      video.volume = Math.max(0, Math.min(1, voOriginalVol / 100));
+      const speakingNow = liveCueIndex >= 0;
+      const targetVolPct =
+        voAutoDucking && !speakingNow && voOriginalVol > 0
+          ? Math.min(100, Math.max(voOriginalVol, 65))
+          : voOriginalVol;
+      video.muted = targetVolPct <= 0;
+      video.volume = Math.max(0, Math.min(1, targetVolPct / 100));
     } else if (!voSyncActive || showingBurnedFinal) {
       stopSyncCueAudio();
       voLastPlayedIdxRef.current = -1;
@@ -1212,7 +1346,26 @@ function ReviewStudioContent() {
         voSavedVideoVolRef.current = null;
       }
     }
-  }, [voSyncActive, voOriginalVol, showingBurnedFinal, activeVideoUrl]);
+  }, [voSyncActive, voOriginalVol, voAutoDucking, liveCueIndex, showingBurnedFinal, activeVideoUrl]);
+
+  // Apply live Gain & EQ preview on full-track VieNeu-TTS audio element
+  useEffect(() => {
+    const gain = voGainNodeRef.current;
+    const filters = voFilterNodesRef.current;
+    if (gain) {
+      gain.gain.value = Math.max(0.2, Math.min(2.0, voVoiceVol / 100));
+    } else if (voFullAudioRef.current) {
+      voFullAudioRef.current.volume = Math.max(0, Math.min(1, voVoiceVol / 100));
+    }
+    if (filters.length === 3) {
+      const [hp, lowShelf, highShelf] = filters;
+      hp.frequency.value = voFx === "telephone" ? 300 : voDenoise || voFx === "broadcast" ? 85 : 20;
+      lowShelf.gain.value =
+        voFx === "studio_warm" || voFx === "deep_narrator" ? 5 : voFx === "telephone" ? -10 : 0;
+      highShelf.gain.value =
+        voFx === "studio_warm" ? 2.5 : voFx === "broadcast" ? 4 : voFx === "telephone" ? -14 : 0;
+    }
+  }, [voVoiceVol, voFx, voDenoise]);
 
   // Auto-exit sync preview if voiceover is disabled or user switches to burned final video
   useEffect(() => {
@@ -1233,8 +1386,9 @@ function ReviewStudioContent() {
     }
   }, [voVoice, voRatePct, voPitchHz, selectedJobId]);
 
-  // Drive synchronized cue playback + lookahead prefetch as video advances
+  // Drive synchronized cue playback + lookahead prefetch as video advances (Edge live cue mode)
   useEffect(() => {
+    if (voEngine === "vieneu") return;
     if (voSyncActive && isPlaying && !showingBurnedFinal && liveCueIndex >= 0) {
       if (liveCueIndex !== voLastPlayedIdxRef.current) {
         voLastPlayedIdxRef.current = liveCueIndex;
@@ -1242,7 +1396,74 @@ function ReviewStudioContent() {
         void prefetchCuesFrom(liveCueIndex + 1, 3);
       }
     }
-  }, [voSyncActive, isPlaying, liveCueIndex, showingBurnedFinal]);
+  }, [voSyncActive, isPlaying, liveCueIndex, showingBurnedFinal, voEngine]);
+
+  const ensureFullPreviewAudio = (url: string): HTMLAudioElement => {
+    if (voFullAudioRef.current && voFullAudioRef.current.src === url) {
+      return voFullAudioRef.current;
+    }
+    if (voFullAudioRef.current) {
+      voFullAudioRef.current.pause();
+    }
+    const audio = new Audio(url);
+    audio.preload = "auto";
+    audio.crossOrigin = "anonymous";
+    audio.volume = Math.max(0, Math.min(1, voVoiceVol / 100));
+    voFullAudioRef.current = audio;
+    voGainNodeRef.current = null;
+    voFilterNodesRef.current = [];
+    try {
+      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      if (AudioCtx) {
+        const ctx = voAudioCtxRef.current || new AudioCtx();
+        voAudioCtxRef.current = ctx;
+        const src = ctx.createMediaElementSource(audio);
+        const hp = ctx.createBiquadFilter();
+        hp.type = "highpass";
+        hp.frequency.value = voFx === "telephone" ? 300 : voDenoise || voFx === "broadcast" ? 85 : 20;
+        const lowShelf = ctx.createBiquadFilter();
+        lowShelf.type = "lowshelf";
+        lowShelf.frequency.value = 180;
+        lowShelf.gain.value = voFx === "studio_warm" || voFx === "deep_narrator" ? 5 : voFx === "telephone" ? -10 : 0;
+        const highShelf = ctx.createBiquadFilter();
+        highShelf.type = "highshelf";
+        highShelf.frequency.value = 3500;
+        highShelf.gain.value = voFx === "studio_warm" ? 2.5 : voFx === "broadcast" ? 4 : voFx === "telephone" ? -14 : 0;
+        const gain = ctx.createGain();
+        gain.gain.value = Math.max(0.2, Math.min(2.0, voVoiceVol / 100));
+        src.connect(hp);
+        hp.connect(lowShelf);
+        lowShelf.connect(highShelf);
+        highShelf.connect(gain);
+        gain.connect(ctx.destination);
+        voGainNodeRef.current = gain;
+        voFilterNodesRef.current = [hp, lowShelf, highShelf];
+      }
+    } catch {
+      // Fallback to plain HTMLAudioElement if CORS blocks Web Audio graph
+    }
+    return audio;
+  };
+
+  const syncFullPreviewToVideoTime = (videoTime: number, shouldPlay: boolean) => {
+    const url = selectedJob?.voiceover_preview_url;
+    if (!url) return;
+    const audio = ensureFullPreviewAudio(url);
+    const targetAudioTime = Math.max(0, videoTime - voOffsetSecRef.current);
+    if (Math.abs(audio.currentTime - targetAudioTime) > 0.15) {
+      try {
+        audio.currentTime = targetAudioTime;
+      } catch {
+        // ignore before metadata
+      }
+    }
+    if (shouldPlay) {
+      void voAudioCtxRef.current?.resume().catch(() => {});
+      void audio.play().catch(() => {});
+    } else {
+      audio.pause();
+    }
+  };
 
   const handleToggleVoSync = async () => {
     if (voSyncActive) {
@@ -1258,6 +1479,27 @@ function ReviewStudioContent() {
     if (videoSource === "final") {
       setVideoSource("raw");
       setShowSubOverlay(true);
+    }
+
+    // Full-track VieNeu-TTS preview sync mode
+    if (voEngine === "vieneu" && selectedJob?.voiceover_preview_url) {
+      voSyncActiveRef.current = true;
+      setVoSyncActive(true);
+      const video = videoRef.current;
+      if (video) {
+        if (!voSavedVideoVolRef.current) {
+          voSavedVideoVolRef.current = { volume: video.volume, muted: video.muted };
+        }
+        video.muted = voOriginalVol <= 0;
+        video.volume = Math.max(0, Math.min(1, voOriginalVol / 100));
+        syncFullPreviewToVideoTime(video.currentTime, true);
+        try {
+          await video.play();
+        } catch {
+          // autoplay blocked
+        }
+      }
+      return;
     }
 
     const startTime = videoRef.current?.currentTime ?? 0;
@@ -1584,21 +1826,42 @@ function ReviewStudioContent() {
     setTimeout(() => setToast(null), 3500);
   };
 
+  const voPreviewGenerating =
+    selectedJob?.subtitle_style?.voiceover_preview_status === "GENERATING";
+
   const { intervalSec } = useAdaptivePoll({
-    enabled: Boolean(selectedJob?.id) && selectedJobIsActive && Boolean(backendOnline),
+    enabled:
+      Boolean(selectedJob?.id) &&
+      (selectedJobIsActive || voPreviewGenerating) &&
+      Boolean(backendOnline),
     resetKey: pollResetTick,
     onPoll: async () => {
       if (!selectedJob?.id) return false;
       const detail = await api.getJob(selectedJob.id);
+      const prevPreviewStatus = selectedJob.subtitle_style?.voiceover_preview_status;
+      const nextPreviewStatus = detail.subtitle_style?.voiceover_preview_status;
       const changed =
         detail.status !== selectedJob.status ||
-        detail.final_video_r2_key !== selectedJob.final_video_r2_key;
+        detail.final_video_r2_key !== selectedJob.final_video_r2_key ||
+        nextPreviewStatus !== prevPreviewStatus ||
+        detail.voiceover_preview_url !== selectedJob.voiceover_preview_url;
       setJobs((prev) => prev.map((j) => (j.id === detail.id ? detail : j)));
       if (detail.status === "READY" && selectedJob.status !== "READY") {
         showToast(
           isVi
             ? "Render hoàn tất! Bạn có thể xem bản thành phẩm hoặc tải về."
             : "Render complete! You can now preview or download the final MP4."
+        );
+      } else if (nextPreviewStatus === "READY" && prevPreviewStatus === "GENERATING") {
+        showToast(
+          isVi
+            ? "Đã tạo xong giọng VieNeu-TTS! Bấm \"Ghép thử video\" để nghe khớp hình."
+            : "VieNeu-TTS preview is ready! Click \"Sync video\" to audition."
+        );
+      } else if (nextPreviewStatus === "FAILED" && prevPreviewStatus === "GENERATING") {
+        setErrorMsg(
+          detail.subtitle_style?.voiceover_preview_error ||
+            (isVi ? "Tạo giọng VieNeu-TTS thất bại." : "VieNeu-TTS preview generation failed.")
         );
       } else if (detail.status === "FAILED" && detail.error_message) {
         setErrorMsg(detail.error_message);
@@ -1912,12 +2175,16 @@ function ReviewStudioContent() {
                       stopSyncCueAudio();
                       voLastPlayedIdxRef.current = -1;
                       if (voSyncActiveRef.current && !showingBurnedFinal) {
-                        const seekIdx = segmentsRef.current.findIndex((s) => s.end >= tNow);
-                        if (seekIdx >= 0) {
-                          void prefetchCuesFrom(seekIdx, 3);
-                          if (!e.currentTarget.paused && tNow >= segmentsRef.current[seekIdx].start) {
-                            voLastPlayedIdxRef.current = seekIdx;
-                            playSyncCue(seekIdx, tNow);
+                        if (voEngineRef.current === "vieneu" && selectedJob?.voiceover_preview_url) {
+                          syncFullPreviewToVideoTime(tNow, !e.currentTarget.paused);
+                        } else {
+                          const seekIdx = segmentsRef.current.findIndex((s) => s.end >= tNow);
+                          if (seekIdx >= 0) {
+                            void prefetchCuesFrom(seekIdx, 3);
+                            if (!e.currentTarget.paused && tNow >= segmentsRef.current[seekIdx].start) {
+                              voLastPlayedIdxRef.current = seekIdx;
+                              playSyncCue(seekIdx, tNow);
+                            }
                           }
                         }
                       }
@@ -1932,17 +2199,22 @@ function ReviewStudioContent() {
                       }
                       setIsPlaying(true);
                       if (voSyncActiveRef.current && !showingBurnedFinal) {
-                        const a = voCueAudioRef.current;
-                        if (a && !a.ended && voLastPlayedIdxRef.current === liveCueIndex) {
-                          void a.play().catch(() => {});
+                        if (voEngineRef.current === "vieneu" && selectedJob?.voiceover_preview_url) {
+                          syncFullPreviewToVideoTime(v.currentTime, true);
                         } else {
-                          voLastPlayedIdxRef.current = -1;
+                          const a = voCueAudioRef.current;
+                          if (a && !a.ended && voLastPlayedIdxRef.current === liveCueIndex) {
+                            void a.play().catch(() => {});
+                          } else {
+                            voLastPlayedIdxRef.current = -1;
+                          }
                         }
                       }
                     }}
                     onPause={() => {
                       setIsPlaying(false);
                       voCueAudioRef.current?.pause();
+                      voFullAudioRef.current?.pause();
                     }}
                     className={`relative z-[1] h-full w-full transition-[filter] duration-100 ${
                       !showingBurnedFinal && outputAspect !== "original" && aspectFit === "crop"
@@ -2706,228 +2978,68 @@ function ReviewStudioContent() {
                 />
               )}
 
-              {/* TAB: Free Edge Neural TTS Voiceover / Movie Narration */}
+              {/* TAB: Pro AI Voiceover & Audio Studio (Edge Neural + VieNeu-TTS) */}
               {studioTab === "voiceover" && (
-              <div className="rounded-lg border border-zinc-200/80 bg-zinc-50/70 p-3 space-y-3 dark:border-zinc-800 dark:bg-[#0F1115]">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <Volume2 className="h-4 w-4 shrink-0 text-[#D94A27] dark:text-[#F06441]" />
-                    <div className="min-w-0">
-                      <div className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
-                        {isVi ? "Thuyết minh AI (Edge Neural)" : "AI Voiceover (Edge Neural)"}
-                      </div>
-                      <div className="text-[11px] text-zinc-500 dark:text-zinc-400">
-                        {isVi ? "Miễn phí 100% · Không tốn quota Gemini" : "100% free · Unlimited"}
-                      </div>
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={voEnabled}
-                    onClick={() => setVoEnabled((v) => !v)}
-                    className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full transition-colors ${
-                      voEnabled ? "bg-[#D94A27]" : "bg-zinc-300 dark:bg-zinc-700"
-                    }`}
-                  >
-                    <span
-                      className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow transition-transform ${
-                        voEnabled ? "translate-x-[18px]" : "translate-x-[3px]"
-                      }`}
-                    />
-                  </button>
-                </div>
-
-                {voEnabled && (
-                  <div className="space-y-3 pt-2 border-t border-zinc-200/70 dark:border-zinc-800">
-                    {/* Voice Style Presets */}
-                    {ttsPresets.length > 0 && (
-                      <div className="flex flex-wrap gap-1">
-                        {ttsPresets.map((preset) => {
-                          const active = voPreset === preset.id;
-                          return (
-                            <button
-                              key={preset.id}
-                              type="button"
-                              onClick={() => handleApplyVoicePreset(preset)}
-                              className={`rounded-md border px-2 py-1 text-[11px] font-medium transition-colors ${
-                                active
-                                  ? "border-[#121212] bg-[#121212] text-white dark:border-[#F3F3F1] dark:bg-[#F3F3F1] dark:text-[#0B0C0E]"
-                                  : "border-zinc-200 bg-white text-zinc-600 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300"
-                              }`}
-                            >
-                              {isVi ? preset.label_vi : preset.label_en}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    )}
-
-                    {/* Voice Picker + Audition Preview */}
-                    <div className="flex items-end gap-2">
-                      <div className="flex-1 min-w-0 space-y-1">
-                        <label className="block text-[11px] font-medium text-zinc-600 dark:text-zinc-400">
-                          {isVi ? "Giọng đọc" : "Voice"} ({selectedJob.target_language.toUpperCase()})
-                        </label>
-                        <select
-                          value={voVoice}
-                          onChange={(e) => setVoVoice(e.target.value)}
-                          className="input-field py-1.5 text-xs"
-                        >
-                          {filteredTtsVoices.length > 0 ? (
-                            filteredTtsVoices.map((v) => (
-                              <option key={v.id} value={v.id}>
-                                {v.name} — {isVi ? v.style_vi : v.style_en}
-                              </option>
-                            ))
-                          ) : (
-                            <>
-                              <option value="vi-VN-NamMinhNeural">Nam Minh (VI)</option>
-                              <option value="vi-VN-HoaiMyNeural">Hoài My (VI)</option>
-                              <option value="en-US-AndrewMultilingualNeural">Andrew (Multilingual)</option>
-                            </>
-                          )}
-                        </select>
-                      </div>
-
-                      <button
-                        type="button"
-                        disabled={voPreviewLoading}
-                        onClick={() => void handlePreviewVoice()}
-                        className="btn-secondary shrink-0 py-1.5 text-xs"
-                      >
-                        {voPreviewLoading ? (
-                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                        ) : voPreviewPlaying ? (
-                          <Square className="h-3.5 w-3.5 fill-current" />
-                        ) : (
-                          <Play className="h-3.5 w-3.5" />
-                        )}
-                        {voPreviewPlaying ? (isVi ? "Dừng" : "Stop") : isVi ? "Nghe thử" : "Preview"}
-                      </button>
-                    </div>
-
-                    {/* CapCut-style Live Video + Voiceover Sync Preview */}
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <button
-                        type="button"
-                        disabled={voSyncBuffering || !segments.length || !activeVideoUrl}
-                        onClick={() => void handleToggleVoSync()}
-                        className={`inline-flex flex-1 items-center justify-center gap-2 rounded-md border px-3 py-1.5 text-xs font-medium transition-colors disabled:opacity-50 ${
-                          voSyncActive
-                            ? "border-[#D94A27] bg-[#D94A27] text-white hover:bg-[#c13f1f]"
-                            : "border-[#121212] bg-[#121212] text-white hover:bg-zinc-800 dark:border-[#F3F3F1] dark:bg-[#F3F3F1] dark:text-[#0B0C0E] dark:hover:bg-zinc-200"
-                        }`}
-                      >
-                        {voSyncBuffering ? (
-                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                        ) : voSyncActive ? (
-                          <Square className="h-3.5 w-3.5 fill-current" />
-                        ) : (
-                          <Clapperboard className="h-3.5 w-3.5" />
-                        )}
-                        {voSyncBuffering
-                          ? isVi
-                            ? "Đang đệm giọng đọc..."
-                            : "Buffering voiceover..."
-                          : voSyncActive
-                          ? isVi
-                            ? "Đang ghép thử · Dừng"
-                            : "Live Sync Active · Stop"
-                          : isVi
-                          ? "Ghép thử vào video"
-                          : "Preview with Video"}
-                      </button>
-
-                      {(voSyncActive || voCachedCount > 0) && (
-                        <span className="font-mono text-[10px] text-zinc-500 dark:text-zinc-400">
-                          {isVi
-                            ? `Đã đệm ${voCachedCount}/${segments.length} · Gốc ${voOriginalVol}%`
-                            : `Cached ${voCachedCount}/${segments.length} · Orig ${voOriginalVol}%`}
-                        </span>
-                      )}
-                    </div>
-
-                    {/* Speed, Pitch & Original Audio Ducking */}
-                    <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                      <div className="space-y-1">
-                        <div className="flex items-center justify-between text-[11px]">
-                          <span className="text-zinc-600 dark:text-zinc-400">
-                            {isVi ? "Tốc độ đọc" : "Speed"}
-                          </span>
-                          <span className="font-mono font-medium text-zinc-700 dark:text-zinc-300">
-                            {voRatePct >= 0 ? `+${voRatePct}%` : `${voRatePct}%`}
-                          </span>
-                        </div>
-                        <input
-                          type="range"
-                          min={-20}
-                          max={35}
-                          step={1}
-                          value={voRatePct}
-                          onChange={(e) => {
-                            setVoRatePct(Number(e.target.value));
-                            setVoPreset("custom");
-                          }}
-                          className="w-full accent-[#D94A27]"
-                        />
-                      </div>
-
-                      <div className="space-y-1">
-                        <div className="flex items-center justify-between text-[11px]">
-                          <span className="text-zinc-600 dark:text-zinc-400">
-                            {isVi ? "Cao độ (Trầm/Bổng)" : "Pitch"}
-                          </span>
-                          <span className="font-mono font-medium text-zinc-700 dark:text-zinc-300">
-                            {voPitchHz >= 0 ? `+${voPitchHz}Hz` : `${voPitchHz}Hz`}
-                          </span>
-                        </div>
-                        <input
-                          type="range"
-                          min={-15}
-                          max={15}
-                          step={1}
-                          value={voPitchHz}
-                          onChange={(e) => {
-                            setVoPitchHz(Number(e.target.value));
-                            setVoPreset("custom");
-                          }}
-                          className="w-full accent-[#D94A27]"
-                        />
-                      </div>
-                    </div>
-
-                    <div className="space-y-1">
-                      <div className="flex items-center justify-between text-[11px]">
-                        <span className="text-zinc-600 dark:text-zinc-400">
-                          {isVi ? "Âm lượng tiếng gốc (Audio Ducking)" : "Original Audio Volume"}
-                        </span>
-                        <span className="font-mono font-medium text-zinc-700 dark:text-zinc-300">
-                          {voOriginalVol}%
-                        </span>
-                      </div>
-                      <input
-                        type="range"
-                        min={0}
-                        max={50}
-                        step={2}
-                        value={voOriginalVol}
-                        onChange={(e) => setVoOriginalVol(Number(e.target.value))}
-                        className="w-full accent-[#D94A27]"
-                      />
-                      <p className="text-[10px] text-zinc-500 dark:text-zinc-400">
-                        {voOriginalVol === 0
-                          ? isVi
-                            ? "Tắt hoàn toàn âm thanh gốc, chỉ giữ giọng thuyết minh."
-                            : "Original audio muted; voiceover only."
-                          : isVi
-                          ? "Hạ nhỏ tiếng gốc để giữ hiệu ứng/nhạc phim phía sau giọng đọc."
-                          : "Ducks original audio underneath the AI narration."}
-                      </p>
-                    </div>
-                  </div>
-                )}
-              </div>
+                <ReviewVoiceoverControls
+                  isVi={isVi}
+                  targetLanguage={selectedJob.target_language}
+                  hasSegments={segments.length > 0}
+                  segmentCount={segments.length}
+                  hasVideo={Boolean(activeVideoUrl)}
+                  enabled={voEnabled}
+                  onToggleEnabled={setVoEnabled}
+                  engine={voEngine}
+                  onChangeEngine={handleChangeVoEngine}
+                  voices={filteredTtsVoices}
+                  presets={ttsPresets}
+                  fxPresets={ttsFxPresets}
+                  voice={voVoice}
+                  onChangeVoice={setVoVoice}
+                  preset={voPreset}
+                  onApplyPreset={handleApplyVoicePreset}
+                  voiceFx={voFx}
+                  onChangeVoiceFx={setVoFx}
+                  ratePct={voRatePct}
+                  onChangeRatePct={(v) => {
+                    setVoRatePct(v);
+                    setVoPreset("custom");
+                  }}
+                  pitchHz={voPitchHz}
+                  onChangePitchHz={(v) => {
+                    setVoPitchHz(v);
+                    setVoPreset("custom");
+                  }}
+                  voiceVol={voVoiceVol}
+                  onChangeVoiceVol={setVoVoiceVol}
+                  originalVol={voOriginalVol}
+                  onChangeOriginalVol={setVoOriginalVol}
+                  offsetSec={voOffsetSec}
+                  onChangeOffsetSec={setVoOffsetSec}
+                  fadeIn={voFadeIn}
+                  onChangeFadeIn={setVoFadeIn}
+                  fadeOut={voFadeOut}
+                  onChangeFadeOut={setVoFadeOut}
+                  autoDucking={voAutoDucking}
+                  onToggleAutoDucking={setVoAutoDucking}
+                  normalize={voNormalize}
+                  onToggleNormalize={setVoNormalize}
+                  denoise={voDenoise}
+                  onToggleDenoise={setVoDenoise}
+                  edgePreviewLoading={voPreviewLoading}
+                  edgePreviewPlaying={voPreviewPlaying}
+                  onPreviewEdgeSample={() => void handlePreviewVoice()}
+                  voSyncActive={voSyncActive}
+                  voSyncBuffering={voSyncBuffering}
+                  voCachedCount={voCachedCount}
+                  onToggleVoSync={() => void handleToggleVoSync()}
+                  previewStatus={selectedJob.subtitle_style?.voiceover_preview_status}
+                  previewError={selectedJob.subtitle_style?.voiceover_preview_error}
+                  previewUrl={selectedJob.voiceover_preview_url}
+                  previewRequesting={voPreviewRequesting}
+                  previewIsStale={Boolean(voLastPreviewSig) && voLastPreviewSig !== currentVoPreviewSig}
+                  onRequestFullPreview={() => void handleRequestFullVoPreview()}
+                  onResetAudioFx={handleResetAudioFx}
+                />
               )}
             </div>
           </div>

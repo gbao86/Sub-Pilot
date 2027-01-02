@@ -507,11 +507,27 @@ def test_fastapi_milestone2_end_to_end_routes(monkeypatch: pytest.MonkeyPatch) -
         assert admin_stats.json()["overview"]["total_users"] == 2
         assert admin_stats.json()["overview"]["total_jobs"] == 2
 
-        # 9. Edge-TTS voices catalog & live audio preview endpoint
+        # 9. AI TTS voices catalog (Edge + VieNeu-TTS + Studio FX), preview sample & full-track job preview
         voices_resp = client.get("/api/tts/voices?lang=vi")
         assert voices_resp.status_code == 200
-        assert len(voices_resp.json()["voices"]) >= 8
-        assert len(voices_resp.json()["presets"]) >= 4
+        voices_data = voices_resp.json()
+        assert len(voices_data["voices"]) >= 12
+        assert any(v.get("engine") == "edge" for v in voices_data["voices"])
+        assert any(v.get("engine") == "vieneu" for v in voices_data["voices"])
+        assert len(voices_data["presets"]) >= 4
+        assert len(voices_data["fx_presets"]) >= 6
+
+        vo_prev_resp = client.post(
+            f"/api/jobs/{job['id']}/voiceover-preview",
+            headers=h1,
+            json={
+                "vi_segments_json": [{"id": 1, "start": 0.0, "end": 2.0, "text": "Xin chào"}],
+                "subtitle_style": {"voiceover": {"enabled": True, "engine": "vieneu", "voice": "vieneu:Binh", "rate_pct": 0, "pitch_hz": 0, "original_volume": 18}},
+            },
+        )
+        assert vo_prev_resp.status_code == 200
+        assert vo_prev_resp.json()["subtitle_style"]["voiceover_preview_status"] == "GENERATING"
+        assert dispatched[-1] == (job["id"], "preview_voiceover")
 
         assert (
             client.post(

@@ -56,6 +56,11 @@ class JobApproveRequest(BaseModel):
     subtitle_style: Optional[dict[str, Any]] = None
 
 
+class JobVoiceoverPreviewRequest(BaseModel):
+    vi_segments_json: Optional[list[dict[str, Any]]] = None
+    subtitle_style: Optional[dict[str, Any]] = None
+
+
 def _attach_media_urls(job: dict[str, Any]) -> dict[str, Any]:
     """Attach presigned R2 preview URLs if R2 is configured."""
     enriched = dict(job)
@@ -65,6 +70,11 @@ def _attach_media_urls(job: dict[str, Any]) -> dict[str, Any]:
             enriched["raw_video_url"] = storage.get_presigned_url(job["raw_video_r2_key"])
         if job.get("final_video_r2_key"):
             enriched["final_video_url"] = storage.get_presigned_url(job["final_video_r2_key"])
+        style = job.get("subtitle_style")
+        if isinstance(style, dict) and style.get("voiceover_preview_r2_key"):
+            enriched["voiceover_preview_url"] = storage.get_presigned_url(
+                str(style["voiceover_preview_r2_key"])
+            )
     except StorageError:
         pass
     return enriched
@@ -263,6 +273,32 @@ def update_job(
     if not updated:
         raise HTTPException(status_code=404, detail="Job not found")
     return updated
+
+
+@router.post("/{job_id}/voiceover-preview")
+def generate_voiceover_preview(
+    job_id: str,
+    payload: JobVoiceoverPreviewRequest,
+    background_tasks: BackgroundTasks,
+    current_user: dict[str, Any] = Depends(get_current_user),
+    db: Database = Depends(get_db),
+) -> dict[str, Any]:
+    """Save current edits and dispatch `preview_voiceover` to generate a full-track preview MP3."""
+    job = _get_owned_job(job_id, current_user["id"], db)
+    existing_style = job.get("subtitle_style") if isinstance(job.get("subtitle_style"), dict) else {}
+    merged_style = dict(existing_style)
+    if isinstance(payload.subtitle_style, dict):
+        merged_style.update(payload.subtitle_style)
+    merged_style["voiceover_preview_status"] = "GENERATING"
+    merged_style["voiceover_preview_error"] = None
+
+    updates: dict[str, Any] = {"subtitle_style": merged_style}
+    if payload.vi_segments_json is not None:
+        updates["vi_segments_json"] = payload.vi_segments_json
+
+    updated = db.update_job(job_id, updates) or {**job, **updates}
+    dispatch_job_stage(job_id, "preview_voiceover", background_tasks=background_tasks)
+    return _attach_media_urls(updated)
 
 
 @router.post("/{job_id}/approve")

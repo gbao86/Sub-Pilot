@@ -24,6 +24,7 @@ import type {
   UserAnalyticsResponse,
   UserProfile,
   VideoJob,
+  VoiceFXOption,
 } from "./types";
 
 const DEFAULT_API_BASE = (process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000")
@@ -239,9 +240,20 @@ export const api = {
   },
   listFonts: () => apiFetch<FontOption[]>("/api/fonts"),
   listTTSVoices: (lang?: TargetLanguage) =>
-    apiFetch<{ voices: TTSVoiceOption[]; presets: TTSPresetOption[] }>(
+    apiFetch<{ voices: TTSVoiceOption[]; presets: TTSPresetOption[]; fx_presets?: VoiceFXOption[] }>(
       `/api/tts/voices${lang ? `?lang=${encodeURIComponent(lang)}` : ""}`
     ),
+  requestVoiceoverPreview: (
+    jobId: string,
+    payload: {
+      vi_segments_json?: SubtitleSegment[];
+      subtitle_style?: SubtitleStyle;
+    }
+  ) =>
+    apiFetch<VideoJob>(`/api/jobs/${jobId}/voiceover-preview`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
   previewTTSVoice: async (payload: {
     text: string;
     voice: string;

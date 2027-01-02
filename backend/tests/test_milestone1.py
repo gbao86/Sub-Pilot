@@ -884,6 +884,99 @@ def test_blur_visibility_timed_vs_always(tmp_path: Path) -> None:
     assert "enable=" not in fc_always
 
 
+def test_voiceover_pro_fx_and_auto_ducking(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from backend.services.processor.editor import build_voiceover_filter_chain
+    from backend.services.processor import tts as tts_mod
+
+    chain = build_voiceover_filter_chain(
+        voiceover_volume=1.25,
+        voice_fx="studio_warm",
+        normalize=True,
+        denoise=True,
+        fade_in=0.5,
+        fade_out=0.8,
+        offset_sec=0.25,
+        audio_duration_sec=10.0,
+    )
+    assert "highpass=f=85" in chain
+    assert "bass=g=4:f=140" in chain
+    assert "acompressor=" in chain
+    assert "dynaudnorm=" in chain
+    assert "afade=t=in:st=0:d=0.50" in chain
+    assert "afade=t=out:st=9.20:d=0.80" in chain
+    assert "adelay=250|250" in chain
+    assert "volume=1.25,apad" in chain
+
+    # Negative sync offset trims audio start
+    neg_chain = build_voiceover_filter_chain(offset_sec=-0.4)
+    assert "atrim=start=0.400,asetpts=PTS-STARTPTS" in neg_chain
+
+    # Sidechain Auto Ducking in full FFmpeg command
+    inp = tmp_path / "in.mp4"
+    vo = tmp_path / "vo.mp3"
+    ass = tmp_path / "sub.ass"
+    out = tmp_path / "out.mp4"
+    for f in (inp, vo):
+        f.write_bytes(b"data")
+    ass.write_text("[Events]\n", encoding="utf-8")
+    cmd = build_ffmpeg_render_command(
+        input_video=inp,
+        ass_path=ass,
+        output_video=out,
+        hardsub_mode="box_overlay",
+        probe=VideoProbeInfo(width=1080, height=1920, fps=30.0, audio_codec="aac", duration=12.0),
+        voiceover_path=vo,
+        original_audio_volume=0.2,
+        voiceover_volume=1.1,
+        voiceover_fx={
+            "voice_fx": "broadcast",
+            "normalize": True,
+            "denoise": True,
+            "fade_in": 0.3,
+            "fade_out": 0.5,
+            "offset_sec": 0.2,
+            "auto_ducking": True,
+        },
+    )
+    fc = cmd[cmd.index("-filter_complex") + 1]
+    assert "sidechaincompress=" in fc
+    assert "asplit=2[vo_mix][vo_sc]" in fc
+    assert "equalizer=f=2800" in fc
+
+    # Cache hash stability & differentiation
+    segs = [{"start": 0.0, "end": 2.0, "text": "Xin chào"}]
+    h1 = tts_mod.compute_voiceover_cache_hash(segs, "vieneu:Binh", "vieneu", 0, 0)
+    h2 = tts_mod.compute_voiceover_cache_hash(segs, "vieneu:Binh", "vieneu", 0, 0)
+    h3 = tts_mod.compute_voiceover_cache_hash(segs, "vieneu:Ngoc", "vieneu", 0, 0)
+    assert h1 == h2 and h1 != h3
+
+    # VieNeu voice catalog & automatic Edge-TTS fallback when vieneu is unavailable
+    all_vi = tts_mod.list_voices("vi")
+    assert any(v.get("engine") == "vieneu" for v in all_vi)
+    assert any(v.get("engine") == "edge" for v in all_vi)
+    assert tts_mod._gender_fallback_edge_voice("vieneu:Ngoc", "vi") == "vi-VN-HoaiMyNeural"
+    assert tts_mod._gender_fallback_edge_voice("vieneu:Binh", "vi") == "vi-VN-NamMinhNeural"
+
+    monkeypatch.setattr(tts_mod, "_get_vieneu_instance", lambda: None)
+    called_voices: list[str] = []
+
+    async def fake_edge(text: str, voice: str, rate_pct: int, pitch_hz: int, fallback_voice=None) -> bytes:
+        called_voices.append(voice)
+        return b"ID3-fake"
+
+    monkeypatch.setattr(tts_mod, "_synthesize_with_retry_async", fake_edge)
+    monkeypatch.setattr(tts_mod, "_decode_audio_to_pcm", lambda *a, **kw: b"\x00\x00" * 2400)
+    out_wav = tts_mod.synthesize_segments_voiceover(
+        segments=segs,
+        output_wav_path=tmp_path / "vo_out.wav",
+        voice="vieneu:Ngoc",
+        target_language="vi",
+        engine="vieneu",
+    )
+    assert out_wav.exists()
+    assert called_voices == ["vi-VN-HoaiMyNeural"]
+
+
 
 
 
