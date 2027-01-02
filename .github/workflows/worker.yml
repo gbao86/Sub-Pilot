@@ -52,7 +52,7 @@ jobs:
           sudo fc-cache -f -v
 
       - name: Install Python worker dependencies
-        run: pip install --no-cache-dir -r backend/requirements.txt
+        run: pip install -r backend/requirements.txt
 
       - name: Install Playwright Chromium (scheduler only)
         if: inputs.action == 'scheduler'
