@@ -410,8 +410,15 @@ def test_fastapi_milestone2_end_to_end_routes(monkeypatch: pytest.MonkeyPatch) -
         assert login2.json()["user"]["role"] == "user"
         h2 = {"Authorization": f"Bearer {login2.json()['access_token']}"}
 
-        # Non-admin blocked from /api/admin/users
+        # Non-admin blocked from /api/admin/users and /api/providers
         assert client.get("/api/admin/users", headers=h2).status_code == 403
+        assert client.get("/api/providers", headers=h2).status_code == 403
+        assert client.get("/api/providers", headers=h1).status_code == 200
+
+        # Fail-closed default plan when DB plan is missing/null
+        from backend.core.auth import sanitize_user
+
+        assert sanitize_user({"id": "u", "email": "x@y.com", "role": "user", "plan": None})["plan"] == "trial_1d"
 
         # Strict isolation: User 2 cannot see or touch User 1's data
         assert client.get("/api/jobs", headers=h2).json() == []
@@ -689,6 +696,11 @@ def test_sepay_auto_checkout_new_user_and_renewal(monkeypatch: pytest.MonkeyPatc
         assert r_wh2.json()["is_renewal"] is True
         assert sent_emails[1]["plain_password"] is None
         assert sent_emails[1]["is_renewal"] is True
+
+        # Active monthly_30d buyer renewing with shorter weekly_7d keeps higher plan rank
+        renewed_user = fake_db.get_user_by_email("buyer@example.com")
+        assert renewed_user is not None
+        assert renewed_user["plan"] == "monthly_30d"
 
         # Status endpoint now shows PAID + email_sent
         r_final = client.get(f"/api/payments/orders/{code2}")

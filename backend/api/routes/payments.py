@@ -249,6 +249,17 @@ def _extract_sepay_token(authorization: Optional[str]) -> str:
     return raw
 
 
+PLAN_RANK: dict[str, int] = {
+    "trial_1d": 1,
+    "weekly_7d": 2,
+    "monthly_30d": 3,
+    "pro": 3,
+    "studio_90d": 4,
+    "lifetime": 5,
+    "admin": 99,
+}
+
+
 def _fulfill_payment_order(
     *,
     db: Database,
@@ -276,8 +287,14 @@ def _fulfill_payment_order(
     if existing_user:
         is_renewal = True
         current_exp = _parse_iso_utc(existing_user.get("expires_at"))
-        base_dt = current_exp if (current_exp and current_exp > now_utc) else now_utc
+        is_still_active = bool(current_exp and current_exp > now_utc)
+        base_dt = current_exp if is_still_active else now_utc
         new_expires_iso = (base_dt + timedelta(days=duration_days)).isoformat()
+        existing_plan = str(existing_user.get("plan") or "trial_1d")
+        if is_still_active and PLAN_RANK.get(existing_plan, 0) > PLAN_RANK.get(plan_id, 0):
+            resolved_plan = existing_plan
+        else:
+            resolved_plan = plan_id
         current_limit = int(existing_user.get("monthly_job_limit") or 0)
         new_limit = (
             0
@@ -289,7 +306,7 @@ def _fulfill_payment_order(
                 str(existing_user["id"]),
                 {
                     "is_active": True,
-                    "plan": existing_user.get("plan") if existing_user.get("role") == "admin" else plan_id,
+                    "plan": existing_plan if existing_user.get("role") == "admin" else resolved_plan,
                     "expires_at": None if existing_user.get("role") == "admin" else new_expires_iso,
                     "monthly_job_limit": new_limit,
                 },

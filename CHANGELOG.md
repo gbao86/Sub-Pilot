@@ -19,6 +19,10 @@ Mọi thay đổi quan trọng của **Sub-Pilot** đều được ghi nhận đ
   - Thêm CLI worker (`backend/entrypoints/cli_worker.py`) và workflow `.github/workflows/worker.yml` chạy FFmpeg (đủ 19 font VI/EN) + Playwright (chỉ cài khi chạy `scheduler`).
 
 ### Sửa lỗi
+- **Siết chặt bảo mật Backend (`auth.py`, `providers.py`, `payments.py`):**
+  - Áp dụng nguyên tắc *fail-closed*: kiểm tra tường minh `alg == "HS256"` trong JWT header và đổi fallback `plan` rỗng trong `sanitize_user()` từ `"pro"` sang `"trial_1d"`.
+  - Khóa `GET /api/providers` chỉ cho tài khoản **Admin** (`require_admin`), đồng bộ với `PATCH`/`PUT` và giao diện Cài đặt.
+  - Khi khách còn hạn gói cao (vd. `monthly_30d`) mua thêm gói ngắn hơn (`weekly_7d`/`trial_1d`), hệ thống tự cộng thêm ngày và **giữ nguyên bậc gói cao hơn** (không bị hạ bậc mất quyền Phân tích).
 - **Sửa nút `Kiểm tra kết nối` Backend API trong Cài đặt (`api.ts`):** Chuyển sang `GET /health` đơn giản không gửi kèm header gây CORS preflight, tự thử lại 1 lần khi Render vừa khởi động lại, thêm fallback `/api/auth/public-config` và hiển thị rõ độ trễ `ms` / mã lỗi HTTP.
 - **Ẩn thông báo kỹ thuật Offline khỏi khách chưa đăng nhập & user thường (`app-shell.tsx`, `api.ts`, `providers.tsx`):**
   - Chỉ hiển thị thanh cảnh báo `Không kết nối được Backend API` và chấm trạng thái `Trực tuyến / Offline` ở sidebar cho tài khoản **Admin** đang đăng nhập.

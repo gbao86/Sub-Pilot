@@ -92,6 +92,15 @@ def decode_access_token(token: str) -> dict[str, Any]:
         raise AuthError("Invalid token signature")
 
     try:
+        header = json.loads(_b64url_decode(header_b64).decode("utf-8"))
+        if header.get("alg") != "HS256":
+            raise AuthError("Unsupported token algorithm")
+    except AuthError:
+        raise
+    except Exception as exc:
+        raise AuthError("Invalid token header") from exc
+
+    try:
         payload = json.loads(_b64url_decode(payload_b64).decode("utf-8"))
     except Exception as exc:
         raise AuthError("Invalid token payload") from exc
@@ -143,7 +152,7 @@ def sanitize_user(row: dict[str, Any]) -> dict[str, Any]:
         "display_name": str(row.get("display_name") or row["email"].split("@")[0]),
         "role": role,
         "is_active": True if row.get("is_active") is None else bool(row.get("is_active")),
-        "plan": str(row.get("plan") or ("admin" if is_admin else "pro")),
+        "plan": str(row.get("plan") or ("admin" if is_admin else "trial_1d")),
         "expires_at": None if is_admin else row.get("expires_at"),
         "monthly_job_limit": 0 if is_admin else monthly_limit,
         "is_expired": is_user_expired(row),

@@ -5,7 +5,7 @@ from typing import Any, Optional
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
-from backend.core.auth import get_current_user
+from backend.core.auth import require_admin
 from backend.core.database import Database, get_db
 
 router = APIRouter(prefix="/providers", tags=["providers"])
@@ -28,7 +28,7 @@ class ProviderReorderRequest(BaseModel):
 
 @router.get("")
 def list_providers(
-    _current_user: dict[str, Any] = Depends(get_current_user),
+    _admin: dict[str, Any] = Depends(require_admin),
     db: Database = Depends(get_db),
 ) -> list[dict[str, Any]]:
     return db.list_providers()
@@ -38,11 +38,9 @@ def list_providers(
 def update_provider(
     provider_id: str,
     payload: ProviderUpdateRequest,
-    current_user: dict[str, Any] = Depends(get_current_user),
+    _admin: dict[str, Any] = Depends(require_admin),
     db: Database = Depends(get_db),
 ) -> dict[str, Any]:
-    if current_user.get("role") != "admin":
-        raise HTTPException(status_code=403, detail="Admin role required to modify global providers")
     updates = payload.model_dump(exclude_none=True)
     if not updates:
         raise HTTPException(status_code=400, detail="No fields provided for update")
@@ -56,11 +54,9 @@ def update_provider(
 @router.put("/reorder")
 def reorder_providers(
     payload: ProviderReorderRequest,
-    current_user: dict[str, Any] = Depends(get_current_user),
+    _admin: dict[str, Any] = Depends(require_admin),
     db: Database = Depends(get_db),
 ) -> list[dict[str, Any]]:
-    if current_user.get("role") != "admin":
-        raise HTTPException(status_code=403, detail="Admin role required to reorder global providers")
     for item in payload.items:
         db.update_provider(item.id, {"priority": item.priority})
     return db.list_providers()
