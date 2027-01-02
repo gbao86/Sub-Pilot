@@ -261,7 +261,7 @@ export default function SchedulePage() {
       )}
 
       {/* Flat Hairline Metric Bar (click to quick-filter by status) */}
-      <div className="grid grid-cols-2 md:grid-cols-4 divide-y md:divide-y-0 md:divide-x divide-[var(--border)] border-y border-[var(--border)]">
+      <div className="grid grid-cols-2 gap-px border-y border-[var(--border)] bg-[var(--border)] md:grid-cols-4">
         {[
           { status: "PENDING" as ScheduleStatus, label: t.schedule.stats.pending, value: stats.pending, tone: "text-amber-600 dark:text-amber-400" },
           { status: "PUBLISHED" as ScheduleStatus, label: t.schedule.stats.published, value: stats.published, tone: "text-emerald-700 dark:text-emerald-400" },
@@ -274,8 +274,10 @@ export default function SchedulePage() {
               key={kpi.status}
               type="button"
               onClick={() => setStatusFilter((prev) => (prev === kpi.status ? "ALL" : kpi.status))}
-              className={`px-4 py-3.5 text-left transition-colors duration-150 first:pl-0 md:first:pl-4 hover:bg-[var(--surface)] ${
-                active ? "bg-[var(--surface)] ring-1 ring-inset ring-[#121212]/15 dark:ring-[#F3F3F1]/25" : ""
+              className={`px-3.5 py-3.5 text-left transition-colors duration-150 sm:px-4 hover:bg-[var(--surface)] ${
+                active
+                  ? "bg-[var(--surface)] ring-1 ring-inset ring-[#121212]/15 dark:ring-[#F3F3F1]/25"
+                  : "bg-[var(--bg)]"
               }`}
             >
               <div className="flex items-center justify-between gap-2 text-xs font-medium text-[var(--muted)]">

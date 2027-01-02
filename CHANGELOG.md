@@ -26,6 +26,9 @@ Mọi thay đổi quan trọng của **Sub-Pilot** đều được ghi nhận đ
   - Không tự xóa token đăng nhập khi server tạm gián đoạn/503 (chỉ đăng xuất khi backend thực sự trả `401`).
 
 ### Cải tiến
+- **Tối ưu giao diện Mobile triệt để, hết đè chữ (`app-shell.tsx`, `zalo-float.tsx`, `globals.css`, `settings/page.tsx`, `analytics/page.tsx`, `schedule/page.tsx`, `review/page.tsx`, `landing-page.tsx`):**
+  - Thay thanh menu đáy 6–7 cột bị đè chữ trên điện thoại bằng **5 cột thoáng (`Thêm`, `Review`, `Lịch`, `Cài đặt`, `Menu`)** kèm **ngăn kéo trượt (Slide-over Drawer)** hiển thị đầy đủ mọi mục, khóa Phân tích và bảng tài khoản/gia hạn.
+  - Chuyển các thanh tab trên Cài đặt & Phân tích sang cuộn ngang 1 dòng mượt (`.no-scrollbar`), đồng bộ lưới KPI 2×2 viền `1px` đều 4 góc, xếp dọc icon+chữ trên 4 tab Review Studio khi màn hình hẹp, thu gọn nút Zalo thành icon tròn trên mobile và khóa tràn ngang (`overflow-x: clip`).
 - **Điều chỉnh bảng giá mới dễ tiếp cận & tối ưu hạn mức video (`plans.ts`, `vietqr-modal.tsx`, `payments.py`, `admin.py`, `admin/page.tsx`):** `5.000đ/ngày (8 video)`, `15.000đ/7 ngày (25 video)`, `49.000đ/30 ngày (80 video)`, `119.000đ/90 ngày (600 video · 200/tháng)`.
 - **Gỡ bỏ toàn bộ tên thương hiệu bên thứ ba (`CapCut`) khỏi giao diện & `README.md`**, thay bằng mô tả trung lập chuyên nghiệp.
 

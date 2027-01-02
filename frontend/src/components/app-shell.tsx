@@ -11,12 +11,14 @@ import {
   Lock,
   LogIn,
   LogOut,
+  Menu,
   Moon,
   PlusCircle,
   QrCode,
   Settings,
   Sun,
   Users,
+  X,
 } from "lucide-react";
 import { useApp } from "./providers";
 import { AuthGate } from "./auth-gate";
@@ -58,6 +60,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const { locale, setLocale, theme, toggleTheme, t, backendOnline, user, authLoading, logout, confirm } = useApp();
   const isVi = locale === "vi";
   const [renewOpen, setRenewOpen] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const handleLogout = async () => {
     const ok = await confirm({
@@ -256,12 +259,20 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </aside>
 
       {/* Main Workspace */}
-      <div className="flex-1 flex flex-col md:pl-56 pb-16 md:pb-0">
+      <div className="flex-1 flex flex-col min-w-0 md:pl-56 pb-24 md:pb-0">
         {/* Compact Top Utility Bar */}
         <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-[var(--border)] bg-[var(--bg)]/90 px-4 md:px-10 backdrop-blur-sm">
-          <div className="flex items-center gap-2 md:hidden">
-            <span className="h-2.5 w-2.5 rounded-sm bg-[#D94A27] dark:bg-[#F06441]" />
-            <span className="text-base font-bold tracking-[-0.03em] text-[var(--text)]">
+          <div className="flex items-center gap-2 md:hidden min-w-0">
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen(true)}
+              aria-label={isVi ? "Mở menu" : "Open menu"}
+              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-[var(--border)] bg-[var(--bg)] text-[var(--text)] transition-colors duration-150 hover:bg-[var(--surface)]"
+            >
+              <Menu className="h-4 w-4" />
+            </button>
+            <span className="h-2.5 w-2.5 shrink-0 rounded-sm bg-[#D94A27] dark:bg-[#F06441]" />
+            <span className="truncate text-base font-bold tracking-[-0.03em] text-[var(--text)]">
               {t.brand.name}
             </span>
           </div>
@@ -380,34 +391,215 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </footer>
       </div>
 
-      {/* Mobile Bottom Navigation */}
+      {/* Mobile Bottom Navigation (spacious 5 columns + Menu drawer) */}
       <nav
-        className={`fixed inset-x-0 bottom-0 z-40 grid border-t border-[var(--border)] bg-[var(--bg)]/95 backdrop-blur-sm md:hidden ${
-          navItems.length > 6 ? "grid-cols-7" : "grid-cols-6"
-        }`}
+        aria-label={isVi ? "Điều hướng chính" : "Primary navigation"}
+        className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-[var(--border)] bg-[var(--bg)]/95 pb-[max(0.5rem,env(safe-area-inset-bottom))] backdrop-blur-sm md:hidden"
       >
-        {navItems.map((item) => {
+        {[
+          { href: "/", label: isVi ? "Thêm" : "Add", icon: PlusCircle },
+          { href: "/review", label: "Review", icon: Film },
+          { href: "/schedule", label: isVi ? "Lịch" : "Schedule", icon: CalendarClock },
+          { href: "/settings", label: isVi ? "Cài đặt" : "Settings", icon: Settings },
+        ].map((item) => {
           const active = pathname === item.href;
           const Icon = item.icon;
           return (
             <Link
               key={item.href}
               href={item.href}
-              className={`flex flex-col items-center justify-center gap-1 py-2 text-[11px] font-medium transition-colors duration-150 ${
+              className={`flex min-w-0 flex-col items-center justify-center gap-1 px-1 pt-2 text-[11px] font-medium leading-tight transition-colors duration-150 ${
                 active ? "text-[#D94A27] dark:text-[#F06441]" : "text-[var(--muted)]"
               }`}
             >
-              <span className="relative inline-flex">
-                <Icon className="h-4 w-4" />
-                {"locked" in item && item.locked && (
-                  <Lock className="absolute -right-2 -top-1 h-2.5 w-2.5 text-[var(--muted)]" />
-                )}
-              </span>
-              <span className="truncate">{item.label}</span>
+              <Icon className="h-4 w-4 shrink-0" />
+              <span className="w-full truncate text-center">{item.label}</span>
             </Link>
           );
         })}
+        <button
+          type="button"
+          onClick={() => setMobileMenuOpen(true)}
+          className={`flex min-w-0 flex-col items-center justify-center gap-1 px-1 pt-2 text-[11px] font-medium leading-tight transition-colors duration-150 ${
+            mobileMenuOpen ? "text-[#D94A27] dark:text-[#F06441]" : "text-[var(--muted)]"
+          }`}
+        >
+          <Menu className="h-4 w-4 shrink-0" />
+          <span className="w-full truncate text-center">Menu</span>
+        </button>
       </nav>
+
+      {/* Mobile Slide-Over Drawer */}
+      {mobileMenuOpen && (
+        <div className="fixed inset-0 z-50 md:hidden">
+          <div
+            className="absolute inset-0 bg-black/40 backdrop-blur-[1px]"
+            onClick={() => setMobileMenuOpen(false)}
+          />
+          <aside className="absolute inset-y-0 left-0 flex w-[min(84vw,300px)] flex-col border-r border-[var(--border)] bg-[var(--surface)] shadow-2xl">
+            <div className="flex h-14 items-center justify-between border-b border-[var(--border)] px-4">
+              <Link
+                href="/"
+                onClick={() => setMobileMenuOpen(false)}
+                className="flex items-center gap-2.5"
+              >
+                <span className="h-2.5 w-2.5 rounded-sm bg-[#D94A27] dark:bg-[#F06441]" />
+                <span className="text-base font-bold tracking-[-0.03em] text-[var(--text)]">
+                  {t.brand.name}
+                </span>
+              </Link>
+              <button
+                type="button"
+                onClick={() => setMobileMenuOpen(false)}
+                aria-label={isVi ? "Đóng menu" : "Close menu"}
+                className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-[var(--border)] bg-[var(--bg)] text-[var(--muted)] transition-colors duration-150 hover:text-[var(--text)]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-3">
+              {navItems.map((item) => {
+                const active = pathname === item.href;
+                const Icon = item.icon;
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    onClick={() => setMobileMenuOpen(false)}
+                    className={`flex min-h-[44px] items-center gap-3 rounded-md border px-3 py-2.5 text-sm transition-colors duration-150 ${
+                      active
+                        ? "border-[var(--border)] bg-[var(--bg)] font-semibold text-[var(--text)] shadow-[0_1px_2px_rgba(0,0,0,0.05)]"
+                        : "border-transparent font-medium text-[var(--muted)] hover:bg-black/[0.04] hover:text-[var(--text)] dark:hover:bg-white/[0.05]"
+                    }`}
+                  >
+                    <Icon
+                      className={`h-4 w-4 shrink-0 ${
+                        active ? "text-[#D94A27] dark:text-[#F06441]" : ""
+                      }`}
+                    />
+                    <span className="flex-1 truncate">{item.label}</span>
+                    {"locked" in item && item.locked && (
+                      <Lock className="h-3.5 w-3.5 shrink-0 text-[var(--muted)]" />
+                    )}
+                  </Link>
+                );
+              })}
+            </nav>
+
+            <div className="space-y-3 border-t border-[var(--border)] p-4">
+              {user ? (
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="truncate text-sm font-semibold text-[var(--text)]">
+                        {user.display_name}
+                      </div>
+                      <div className="truncate text-[13px] text-[var(--muted)]">
+                        {user.email}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMobileMenuOpen(false);
+                        void handleLogout();
+                      }}
+                      title={isVi ? "Đăng xuất" : "Sign out"}
+                      className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-[var(--border)] bg-[var(--bg)] text-[var(--muted)] transition-colors duration-150 hover:text-rose-600 dark:hover:text-rose-400"
+                    >
+                      <LogOut className="h-4 w-4" />
+                    </button>
+                  </div>
+
+                  <div className="space-y-2 border-t border-[var(--border)] pt-3">
+                    <div className="flex items-center justify-between gap-2 text-[13px]">
+                      <span className="truncate font-semibold text-[var(--text)]">
+                        {getPlanDisplayName(user.plan, isVi)}
+                      </span>
+                      <span className="shrink-0 tabular-nums text-[var(--muted)]">
+                        {isAdmin ? (isVi ? "Không giới hạn" : "Unlimited") : expiryLabel}
+                      </span>
+                    </div>
+                    {!isAdmin && quotaLimit > 0 && (
+                      <div className="space-y-1">
+                        <div className="flex items-center justify-between text-[13px] text-[var(--muted)]">
+                          <span>{isVi ? "Hạn mức tháng" : "Monthly quota"}</span>
+                          <span className="font-semibold text-[var(--text)] tabular-nums">
+                            {quotaUsed}/{quotaLimit}
+                          </span>
+                        </div>
+                        <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--bg)]">
+                          <div
+                            className={`h-full rounded-full transition-[width] duration-300 ${
+                              quotaPct >= 90 ? "bg-rose-600" : "bg-[#D94A27] dark:bg-[#F06441]"
+                            }`}
+                            style={{ width: `${Math.max(2, quotaPct)}%` }}
+                          />
+                        </div>
+                      </div>
+                    )}
+                    {!isAdmin && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMobileMenuOpen(false);
+                          setRenewOpen(true);
+                        }}
+                        className="btn-primary w-full py-2 text-sm"
+                      >
+                        <QrCode className="h-4 w-4" />
+                        {isVi ? "Gia hạn / Nâng gói" : "Renew / Upgrade"}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ) : (
+                <Link
+                  href="/login"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="btn-primary w-full text-sm"
+                >
+                  <LogIn className="h-4 w-4" />
+                  {isVi ? "Đăng nhập" : "Sign In"}
+                </Link>
+              )}
+
+              <div className="flex items-center justify-between text-[13px] text-[var(--muted)]">
+                {user?.role === "admin" ? (
+                  <span className="inline-flex items-center gap-1.5">
+                    <span
+                      className={`h-1.5 w-1.5 rounded-full ${
+                        backendOnline ? "bg-emerald-600" : "bg-rose-500"
+                      }`}
+                    />
+                    {backendOnline ? (isVi ? "Trực tuyến" : "Online") : "Offline"}
+                  </span>
+                ) : (
+                  <span>Sub-Pilot</span>
+                )}
+                <div className="flex items-center gap-2">
+                  <Link
+                    href="/terms"
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="transition-colors duration-150 hover:text-[var(--text)]"
+                  >
+                    Terms
+                  </Link>
+                  <span>·</span>
+                  <Link
+                    href="/privacy"
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="transition-colors duration-150 hover:text-[var(--text)]"
+                  >
+                    Privacy
+                  </Link>
+                </div>
+              </div>
+            </div>
+          </aside>
+        </div>
+      )}
 
       <ZaloFloat />
       <VietQRModal

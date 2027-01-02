@@ -539,7 +539,7 @@ export default function SettingsPage() {
 
       {/* Role-scoped Tabs */}
       <div
-        className="flex flex-wrap gap-6 border-b border-[var(--border)]"
+        className="no-scrollbar -mx-4 flex gap-5 overflow-x-auto whitespace-nowrap border-b border-[var(--border)] px-4 sm:mx-0 sm:px-0"
         role="tablist"
         aria-label={isVi ? "Mục cài đặt" : "Settings sections"}
       >
@@ -585,7 +585,7 @@ export default function SettingsPage() {
               />
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div>
                 <label className="mb-1.5 block text-[13px] font-medium text-[var(--muted)]">
                   {t.settings.platform}
@@ -687,7 +687,7 @@ export default function SettingsPage() {
                       value={zernioApiKey}
                       onChange={(e) => setZernioApiKey(e.target.value)}
                       placeholder="sk_..."
-                      className="input-field font-mono text-[13px]"
+                      className="input-field min-w-0 flex-1 font-mono text-[13px]"
                     />
                     <button
                       type="button"
@@ -938,11 +938,11 @@ export default function SettingsPage() {
           {user && (
             <section className="space-y-4">
               <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-                <div className="space-y-1">
+                <div className="min-w-0 space-y-1">
                   <h2 className="text-base font-semibold text-[var(--text)]">
                     {isVi ? "Thông tin tài khoản & gói dịch vụ" : "Account & subscription"}
                   </h2>
-                  <p className="text-sm text-[var(--muted)]">
+                  <p className="truncate text-sm text-[var(--muted)]">
                     {user.display_name} · {user.email}
                   </p>
                 </div>
@@ -1259,10 +1259,10 @@ export default function SettingsPage() {
               </span>
             </div>
             <div className="flex flex-col gap-1 py-4 sm:flex-row sm:items-center sm:justify-between">
-              <span className="text-[13px] font-medium text-[var(--muted)]">
+              <span className="shrink-0 text-[13px] font-medium text-[var(--muted)]">
                 {isVi ? "Địa chỉ mặc định" : "Default endpoint"}
               </span>
-              <span className="truncate font-mono text-[13px] text-[var(--text)]">
+              <span className="break-all font-mono text-[13px] text-[var(--text)] sm:text-right">
                 {defaultApiUrl || "https://sub-pilot-api.onrender.com"}
               </span>
             </div>

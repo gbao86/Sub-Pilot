@@ -492,8 +492,8 @@ export default function AnalyticsPage() {
       {scope === "user" && userStats && (
         <div className="space-y-10">
           {/* 4-column hairline KPI strip */}
-          <div className="grid grid-cols-2 md:grid-cols-4 divide-y md:divide-y-0 md:divide-x divide-[var(--border)] border-y border-[var(--border)]">
-            <div className="px-4 py-4 first:pl-0">
+          <div className="grid grid-cols-2 gap-px border-y border-[var(--border)] bg-[var(--border)] md:grid-cols-4">
+            <div className="bg-[var(--bg)] p-3.5 sm:p-4">
               <div className="text-xs font-medium text-[var(--muted)]">
                 {isVi ? "Tổng video" : "Total videos"}
               </div>
@@ -506,7 +506,7 @@ export default function AnalyticsPage() {
               </div>
             </div>
 
-            <div className="px-4 py-4">
+            <div className="bg-[var(--bg)] p-3.5 sm:p-4">
               <div className="text-xs font-medium text-[var(--muted)]">
                 {isVi ? "Tỷ lệ thành công" : "Success rate"}
               </div>
@@ -518,7 +518,7 @@ export default function AnalyticsPage() {
               </div>
             </div>
 
-            <div className="px-4 py-4">
+            <div className="bg-[var(--bg)] p-3.5 sm:p-4">
               <div className="text-xs font-medium text-[var(--muted)]">
                 {isVi ? "Kênh đã kết nối" : "Connected channels"}
               </div>
@@ -530,7 +530,7 @@ export default function AnalyticsPage() {
               </div>
             </div>
 
-            <div className="px-4 py-4">
+            <div className="bg-[var(--bg)] p-3.5 sm:p-4">
               <div className="text-xs font-medium text-[var(--muted)]">
                 {isVi ? "Đã đăng / Chờ đăng" : "Published / Pending"}
               </div>
@@ -643,7 +643,7 @@ export default function AnalyticsPage() {
       {scope === "admin" && isAdmin && adminStats && (
         <div className="space-y-8">
           {/* Underline Section Tabs */}
-          <div className="flex flex-wrap gap-6 border-b border-[var(--border)]">
+          <div className="no-scrollbar -mx-4 flex gap-5 overflow-x-auto whitespace-nowrap border-b border-[var(--border)] px-4 sm:mx-0 sm:px-0">
             {(
               [
                 { id: "overview", label: isVi ? "Tổng quan" : "Overview" },
@@ -677,8 +677,8 @@ export default function AnalyticsPage() {
           {adminSection === "overview" && (
             <div className="space-y-10">
               {/* 6-KPI Hairline Grid */}
-              <div className="grid grid-cols-2 lg:grid-cols-3 border-y border-[var(--border)] divide-y divide-[var(--border)]">
-                <div className="p-4 lg:pr-6">
+              <div className="grid grid-cols-2 gap-px border-y border-[var(--border)] bg-[var(--border)] lg:grid-cols-3">
+                <div className="bg-[var(--bg)] p-3.5 sm:p-4">
                   <div className="text-xs font-medium text-[var(--muted)]">
                     {isVi ? "Người dùng" : "Total users"}
                   </div>
@@ -690,7 +690,7 @@ export default function AnalyticsPage() {
                   </div>
                 </div>
 
-                <div className="p-4 lg:border-l lg:border-[var(--border)]">
+                <div className="bg-[var(--bg)] p-3.5 sm:p-4">
                   <div className="text-xs font-medium text-[var(--muted)]">
                     {isVi ? "Tổng video đã xử lý" : "Total videos"}
                   </div>
@@ -702,7 +702,7 @@ export default function AnalyticsPage() {
                   </div>
                 </div>
 
-                <div className="p-4 lg:border-l lg:border-[var(--border)]">
+                <div className="bg-[var(--bg)] p-3.5 sm:p-4">
                   <div className="text-xs font-medium text-[var(--muted)]">
                     {isVi ? "Tỷ lệ dịch/render thành công" : "Pipeline success rate"}
                   </div>
@@ -715,7 +715,7 @@ export default function AnalyticsPage() {
                   </div>
                 </div>
 
-                <div className="p-4 lg:pr-6">
+                <div className="bg-[var(--bg)] p-3.5 sm:p-4">
                   <div className="text-xs font-medium text-[var(--muted)]">
                     {isVi ? "Kênh đăng toàn hệ thống" : "Total channels"}
                   </div>
@@ -727,7 +727,7 @@ export default function AnalyticsPage() {
                   </div>
                 </div>
 
-                <div className="p-4 lg:border-l lg:border-[var(--border)]">
+                <div className="bg-[var(--bg)] p-3.5 sm:p-4">
                   <div className="text-xs font-medium text-[var(--muted)]">
                     {isVi ? "Bài đã đăng / gửi nháp" : "Published / drafted posts"}
                   </div>
@@ -740,7 +740,7 @@ export default function AnalyticsPage() {
                   </div>
                 </div>
 
-                <div className="p-4 lg:border-l lg:border-[var(--border)]">
+                <div className="bg-[var(--bg)] p-3.5 sm:p-4">
                   <div className="text-xs font-medium text-[var(--muted)]">
                     {isVi ? "Tổng lỗi" : "Total failures"}
                   </div>

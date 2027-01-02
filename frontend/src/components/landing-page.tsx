@@ -136,7 +136,7 @@ export function LandingPage() {
             </Link>
           </nav>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-2">
             <div className="inline-flex items-center rounded-md border border-[var(--border)] bg-[var(--surface)] p-0.5 text-xs font-medium">
               <button
                 type="button"
@@ -194,7 +194,7 @@ export function LandingPage() {
               : "Auto Subtitles · AI Voiceover · Multi-Platform Scheduler"}
           </div>
 
-          <h1 className="text-4xl font-bold tracking-[-0.035em] leading-[1.1] md:text-6xl">
+          <h1 className="text-3xl font-bold tracking-[-0.035em] leading-[1.12] sm:text-4xl md:text-6xl">
             {isVi
               ? "Dán link video. Nhận ngay bản Vietsub thuyết minh sẵn sàng đăng."
               : "Paste a link. Get a dubbed, subtitled video ready to post."}
@@ -227,15 +227,15 @@ export function LandingPage() {
         </div>
 
         {/* Clean editorial stats strip */}
-        <div className="mt-14 grid grid-cols-2 md:grid-cols-4 divide-y md:divide-y-0 md:divide-x divide-[var(--border)] border-y border-[var(--border)]">
+        <div className="mt-14 grid grid-cols-2 gap-px border-y border-[var(--border)] bg-[var(--border)] md:grid-cols-4">
           {[
             { k: "6+", v: isVi ? "Nền tảng hỗ trợ" : "Supported platforms" },
             { k: "24+", v: isVi ? "Giọng thuyết minh VI/EN" : "VI/EN neural voices" },
             { k: "CRF 18", v: isVi ? "Chất lượng xuất BT.709" : "BT.709 HD export" },
             { k: "5.000đ", v: isVi ? "Bắt đầu trải nghiệm / ngày" : "Daily trial starting price" },
           ].map((item) => (
-            <div key={item.k} className="px-4 py-5 first:pl-0">
-              <div className="font-mono text-2xl font-bold tracking-tight text-[var(--text)]">
+            <div key={item.k} className="bg-[var(--bg)] p-4">
+              <div className="text-2xl font-bold tracking-tight tabular-nums text-[var(--text)]">
                 {item.k}
               </div>
               <div className="mt-1 text-xs text-[var(--muted)]">{item.v}</div>

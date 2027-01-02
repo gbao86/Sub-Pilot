@@ -2248,14 +2248,14 @@ function ReviewStudioContent() {
                       key={tab.id}
                       type="button"
                       onClick={() => setStudioTab(tab.id)}
-                      className={`inline-flex items-center justify-center gap-1 rounded px-1.5 py-1.5 transition-colors ${
+                      className={`inline-flex min-w-0 flex-col items-center justify-center gap-0.5 rounded px-1 py-1.5 transition-colors duration-150 sm:flex-row sm:gap-1 sm:px-1.5 ${
                         active
                           ? "bg-[#121212] text-white dark:bg-[#F3F3F1] dark:text-[#0B0C0E]"
                           : "text-[var(--muted)] hover:text-[var(--text)]"
                       }`}
                     >
-                      <Icon className="h-3 w-3 shrink-0" />
-                      <span className="truncate">{isVi ? tab.labelVi : tab.labelEn}</span>
+                      <Icon className="h-3.5 w-3.5 shrink-0 sm:h-3 sm:w-3" />
+                      <span className="w-full truncate text-center sm:w-auto">{isVi ? tab.labelVi : tab.labelEn}</span>
                     </button>
                   );
                 })}

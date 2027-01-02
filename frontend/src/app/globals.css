@@ -23,6 +23,11 @@
     --accent: #f06441;
   }
 
+  html,
+  body {
+    overflow-x: clip;
+  }
+
   body {
     background-color: var(--bg);
     color: var(--text);
@@ -75,5 +80,14 @@
     border: 1px solid var(--border);
     color: var(--text);
     @apply inline-flex items-center justify-center gap-2 rounded-md px-3.5 py-2 text-sm font-medium transition-[background-color,border-color,transform] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-[#F6F6F4] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-45 dark:hover:bg-[#191C22];
+  }
+
+  .no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
   }
 }
