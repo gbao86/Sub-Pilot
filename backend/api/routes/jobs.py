@@ -59,6 +59,15 @@ class JobApproveRequest(BaseModel):
 class JobVoiceoverPreviewRequest(BaseModel):
     vi_segments_json: Optional[list[dict[str, Any]]] = None
     subtitle_style: Optional[dict[str, Any]] = None
+    mode: Literal["single_cue", "full"] = "full"
+    sample_text: Optional[str] = Field(default=None, max_length=400)
+
+
+def _append_cache_buster(url: str, ts: Any) -> str:
+    if not ts:
+        return url
+    sep = "&" if "?" in url else "?"
+    return f"{url}{sep}v={ts}"
 
 
 def _attach_media_urls(job: dict[str, Any]) -> dict[str, Any]:
@@ -71,10 +80,17 @@ def _attach_media_urls(job: dict[str, Any]) -> dict[str, Any]:
         if job.get("final_video_r2_key"):
             enriched["final_video_url"] = storage.get_presigned_url(job["final_video_r2_key"])
         style = job.get("subtitle_style")
-        if isinstance(style, dict) and style.get("voiceover_preview_r2_key"):
-            enriched["voiceover_preview_url"] = storage.get_presigned_url(
-                str(style["voiceover_preview_r2_key"])
-            )
+        if isinstance(style, dict):
+            if style.get("voiceover_preview_r2_key"):
+                url = storage.get_presigned_url(str(style["voiceover_preview_r2_key"]))
+                enriched["voiceover_preview_url"] = _append_cache_buster(
+                    url, style.get("voiceover_preview_ts")
+                )
+            if style.get("voiceover_sample_r2_key"):
+                surl = storage.get_presigned_url(str(style["voiceover_sample_r2_key"]))
+                enriched["voiceover_sample_url"] = _append_cache_buster(
+                    surl, style.get("voiceover_sample_ts")
+                )
     except StorageError:
         pass
     return enriched
@@ -283,14 +299,36 @@ def generate_voiceover_preview(
     current_user: dict[str, Any] = Depends(get_current_user),
     db: Database = Depends(get_db),
 ) -> dict[str, Any]:
-    """Save current edits and dispatch `preview_voiceover` to generate a full-track preview MP3."""
+    """Save current edits and dispatch `preview_voiceover` (single cue or full track)."""
     job = _get_owned_job(job_id, current_user["id"], db)
     existing_style = job.get("subtitle_style") if isinstance(job.get("subtitle_style"), dict) else {}
     merged_style = dict(existing_style)
     if isinstance(payload.subtitle_style, dict):
-        merged_style.update(payload.subtitle_style)
-    merged_style["voiceover_preview_status"] = "GENERATING"
-    merged_style["voiceover_preview_error"] = None
+        for k, v in payload.subtitle_style.items():
+            # Preserve server-managed preview/sample metadata against stale client payloads
+            if k.startswith("voiceover_preview_") or k.startswith("voiceover_sample_"):
+                continue
+            merged_style[k] = v
+
+    merged_style["voiceover_preview_request_mode"] = payload.mode
+
+    if payload.mode == "single_cue":
+        clean_sample = " ".join((payload.sample_text or "").strip().split())[:400]
+        if not clean_sample:
+            candidate_segs = payload.vi_segments_json or job.get("vi_segments_json") or []
+            for seg in candidate_segs:
+                txt = " ".join(str(seg.get("text") or "").strip().split())
+                if txt:
+                    clean_sample = txt[:400]
+                    break
+        if not clean_sample:
+            raise HTTPException(status_code=400, detail="Chưa có câu phụ đề nào để nghe thử.")
+        merged_style["voiceover_sample_text"] = clean_sample
+        merged_style["voiceover_sample_status"] = "GENERATING"
+        merged_style["voiceover_sample_error"] = None
+    else:
+        merged_style["voiceover_preview_status"] = "GENERATING"
+        merged_style["voiceover_preview_error"] = None
 
     updates: dict[str, Any] = {"subtitle_style": merged_style}
     if payload.vi_segments_json is not None:

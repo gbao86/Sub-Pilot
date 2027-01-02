@@ -56,8 +56,12 @@ def _mark_job_failed(job_id: str, error_message: str, stage: Optional[str] = Non
         if stage == "preview_voiceover":
             job = db.get_job(str(job_id)) or {}
             cur_style = dict(job.get("subtitle_style") or {})
-            cur_style["voiceover_preview_status"] = "FAILED"
-            cur_style["voiceover_preview_error"] = error_message[:500]
+            if cur_style.get("voiceover_preview_request_mode") == "single_cue":
+                cur_style["voiceover_sample_status"] = "FAILED"
+                cur_style["voiceover_sample_error"] = error_message[:500]
+            else:
+                cur_style["voiceover_preview_status"] = "FAILED"
+                cur_style["voiceover_preview_error"] = error_message[:500]
             db.update_job(str(job_id), {"subtitle_style": cur_style})
             return
         db.update_job(

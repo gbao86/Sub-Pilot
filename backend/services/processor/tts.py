@@ -452,6 +452,16 @@ VIENEU_VOICE_CATALOG: list[dict[str, Any]] = [
     },
 ]
 
+
+def voice_sample_slug(voice_id: str) -> str:
+    """Return URL-safe slug for a VieNeu voice sample MP3 (e.g. 'vieneu:Trúc Ly' -> 'truc-ly')."""
+    raw = voice_id.split(":", 1)[1].strip() if ":" in (voice_id or "") else (voice_id or "").strip()
+    return _normalize_vi_key(raw).replace(" ", "-")
+
+
+for _vv in VIENEU_VOICE_CATALOG:
+    _vv["sample_url"] = f"/voice-samples/{voice_sample_slug(_vv['id'])}.mp3"
+
 VOICE_FX_PRESETS: list[dict[str, str]] = [
     {"id": "none", "label_vi": "Tự nhiên", "label_en": "Clean"},
     {"id": "studio_warm", "label_vi": "Phòng thu ấm", "label_en": "Studio Warm"},

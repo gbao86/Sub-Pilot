@@ -7,6 +7,7 @@ from pathlib import Path
 import re
 import shutil
 import tempfile
+import time
 from typing import Any, Literal, Optional, cast
 import unicodedata
 
@@ -308,8 +309,12 @@ def execute_job_stage(
                     "Không thể tạo bản nghe thử giọng đọc lúc này. Vui lòng thử lại sau ít phút.",
                 )
                 cur_style = dict(job.get("subtitle_style") or {})
-                cur_style["voiceover_preview_status"] = "FAILED"
-                cur_style["voiceover_preview_error"] = safe_msg
+                if cur_style.get("voiceover_preview_request_mode") == "single_cue":
+                    cur_style["voiceover_sample_status"] = "FAILED"
+                    cur_style["voiceover_sample_error"] = safe_msg
+                else:
+                    cur_style["voiceover_preview_status"] = "FAILED"
+                    cur_style["voiceover_preview_error"] = safe_msg
                 db.update_job(job_id, {"subtitle_style": cur_style})
             else:
                 safe_msg = _sanitize_user_error(
@@ -329,7 +334,7 @@ def _stage_preview_voiceover(
     db: Database,
     storage: R2Storage,
 ) -> dict[str, Any]:
-    """Generate a full-track voiceover MP3 (e.g. VieNeu-TTS) for pre-render review & reuse."""
+    """Generate either a single-cue audition MP3 or full-track voiceover MP3 for review & reuse."""
     from backend.services.processor.tts import (
         compute_voiceover_cache_hash,
         default_voice_for_language,
@@ -343,14 +348,48 @@ def _stage_preview_voiceover(
     video_edits = merged_style.get("video_edits") if isinstance(merged_style.get("video_edits"), dict) else {}
     segments = job.get("vi_segments_json") or []
     render_segments = transform_segments_for_video_edits(segments, video_edits) if segments else []
-    if not render_segments:
-        raise ValueError("Chưa có dòng phụ đề nào để tạo giọng đọc.")
 
+    request_mode = str(raw_style.get("voiceover_preview_request_mode") or "full")
     voiceover_cfg = merged_style.get("voiceover") if isinstance(merged_style.get("voiceover"), dict) else {}
     vo_voice = str(voiceover_cfg.get("voice") or default_voice_for_language(target_language))
     vo_engine = str(voiceover_cfg.get("engine") or ("vieneu" if vo_voice.startswith("vieneu:") else "edge"))
-    vo_rate = int(voiceover_cfg.get("rate_pct", -4))
+    vo_rate = int(voiceover_cfg.get("rate_pct", 0 if vo_engine == "vieneu" else -4))
     vo_pitch = int(voiceover_cfg.get("pitch_hz", 0))
+
+    if request_mode == "single_cue":
+        sample_text = " ".join(str(raw_style.get("voiceover_sample_text") or "").strip().split())
+        if not sample_text and render_segments:
+            sample_text = " ".join(str(render_segments[0].get("text") or "").strip().split())
+        if not sample_text:
+            raise ValueError("Chưa có câu phụ đề nào để nghe thử.")
+
+        with tempfile.TemporaryDirectory(prefix=f"vo_smp_{job_id[:8]}_") as tmp_dir:
+            work_dir = Path(tmp_dir)
+            wav_path = synthesize_segments_voiceover(
+                segments=[{"start": 0.0, "end": 5.0, "text": sample_text}],
+                output_wav_path=work_dir / "voiceover_sample.wav",
+                voice=vo_voice,
+                target_language=target_language,
+                rate_pct=vo_rate,
+                pitch_hz=vo_pitch,
+                engine=vo_engine,
+            )
+            mp3_path = encode_wav_to_mp3(wav_path, work_dir / "voiceover_sample.mp3")
+            r2_key = f"jobs/{job_id}/voiceover_sample.mp3"
+            storage.upload_file(mp3_path, r2_key, content_type="audio/mpeg")
+
+        updated_style = dict(raw_style)
+        updated_style["voiceover_sample_r2_key"] = r2_key
+        updated_style["voiceover_sample_status"] = "READY"
+        updated_style["voiceover_sample_error"] = None
+        updated_style["voiceover_sample_voice"] = vo_voice
+        updated_style["voiceover_sample_ts"] = int(time.time())
+        updated = db.update_job(job_id, {"subtitle_style": updated_style})
+        return updated or {"id": job_id, "subtitle_style": updated_style}
+
+    if not render_segments:
+        raise ValueError("Chưa có dòng phụ đề nào để tạo giọng đọc.")
+
     cache_hash = compute_voiceover_cache_hash(
         segments=render_segments,
         voice=vo_voice,
@@ -379,6 +418,7 @@ def _stage_preview_voiceover(
     updated_style["voiceover_preview_hash"] = cache_hash
     updated_style["voiceover_preview_status"] = "READY"
     updated_style["voiceover_preview_error"] = None
+    updated_style["voiceover_preview_ts"] = int(time.time())
     updated = db.update_job(job_id, {"subtitle_style": updated_style})
     return updated or {"id": job_id, "subtitle_style": updated_style}
 

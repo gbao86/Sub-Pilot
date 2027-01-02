@@ -63,7 +63,19 @@ interface ReviewVoiceoverControlsProps {
   voCachedCount: number;
   onToggleVoSync: () => void;
 
-  // VieNeu-TTS full-track preview (GitHub Actions 16GB RAM worker)
+  // VieNeu-TTS 2-step audition (instant sample + single cue + full track)
+  activeSubtitleText: string;
+  activeCueNumber: number;
+  selectedVoiceSampleUrl?: string | null;
+  vieneuSamplePlaying: boolean;
+  onPreviewVieneuSample: () => void;
+  sampleStatus?: "GENERATING" | "READY" | "FAILED" | null;
+  sampleError?: string | null;
+  sampleUrl?: string | null;
+  sampleText?: string | null;
+  sampleVoice?: string | null;
+  sampleRequesting: boolean;
+  onRequestSingleCuePreview: () => void;
   previewStatus?: "GENERATING" | "READY" | "FAILED" | null;
   previewError?: string | null;
   previewUrl?: string | null;
@@ -97,7 +109,13 @@ export function ReviewVoiceoverControls(props: ReviewVoiceoverControlsProps) {
   const { isVi, enabled, engine } = props;
   const fxList = props.fxPresets.length > 0 ? props.fxPresets : DEFAULT_FX_PRESETS;
   const isGenerating = props.previewStatus === "GENERATING" || props.previewRequesting;
+  const isSampleGenerating = props.sampleStatus === "GENERATING" || props.sampleRequesting;
   const hasFullPreviewReady = Boolean(props.previewUrl) && props.previewStatus !== "GENERATING";
+  const hasSampleReady = Boolean(props.sampleUrl) && props.sampleStatus !== "GENERATING";
+  const cueQuote = (props.activeSubtitleText || "").trim();
+  const sampleVoiceLabel = props.sampleVoice
+    ? props.sampleVoice.replace(/^vieneu:/i, "")
+    : "";
 
   return (
     <div className="rounded-lg border border-[var(--border)] bg-[var(--surface)]/70 p-3 space-y-3.5">
@@ -226,7 +244,7 @@ export function ReviewVoiceoverControls(props: ReviewVoiceoverControlsProps) {
               </select>
             </div>
 
-            {engine === "edge" && (
+            {engine === "edge" ? (
               <button
                 type="button"
                 disabled={props.edgePreviewLoading}
@@ -241,6 +259,20 @@ export function ReviewVoiceoverControls(props: ReviewVoiceoverControlsProps) {
                   <Play className="h-3.5 w-3.5" />
                 )}
                 {props.edgePreviewPlaying ? (isVi ? "Dừng" : "Stop") : isVi ? "Nghe thử" : "Sample"}
+              </button>
+            ) : (
+              <button
+                type="button"
+                disabled={!props.selectedVoiceSampleUrl}
+                onClick={props.onPreviewVieneuSample}
+                className="btn-secondary shrink-0 py-1.5 text-xs disabled:opacity-50"
+              >
+                {props.vieneuSamplePlaying ? (
+                  <Square className="h-3.5 w-3.5 fill-current" />
+                ) : (
+                  <Play className="h-3.5 w-3.5" />
+                )}
+                {props.vieneuSamplePlaying ? (isVi ? "Dừng" : "Stop") : isVi ? "Nghe mẫu" : "Sample"}
               </button>
             )}
           </div>
@@ -287,85 +319,157 @@ export function ReviewVoiceoverControls(props: ReviewVoiceoverControlsProps) {
               )}
             </div>
           ) : (
-            <div className="space-y-2 rounded-md border border-[var(--border)] bg-[var(--bg)] p-2.5">
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  disabled={isGenerating || !props.hasSegments}
-                  onClick={props.onRequestFullPreview}
-                  className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-md bg-[#D94A27] px-3 py-1.5 text-xs font-medium text-white transition-colors duration-150 hover:bg-[#C03E1E] disabled:opacity-50"
-                >
-                  {isGenerating ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  ) : (
-                    <Sparkles className="h-3.5 w-3.5" />
-                  )}
-                  {isGenerating
-                    ? isVi
-                      ? "Đang tạo giọng VieNeu-TTS..."
-                      : "Generating VieNeu-TTS..."
-                    : hasFullPreviewReady
+            <div className="space-y-2.5 rounded-md border border-[var(--border)] bg-[var(--bg)] p-2.5">
+              {/* Step 1: Audition 1 selected subtitle cue */}
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between gap-2 text-[11px] text-[var(--muted)]">
+                  <span className="truncate">
+                    {cueQuote
                       ? isVi
-                        ? "Tạo lại bản nghe thử"
-                        : "Regenerate preview"
+                        ? `Câu #${props.activeCueNumber || 1} đang chọn: "${cueQuote}"`
+                        : `Selected cue #${props.activeCueNumber || 1}: "${cueQuote}"`
                       : isVi
-                        ? "Tạo bản nghe thử VieNeu-TTS"
-                        : "Generate VieNeu-TTS preview"}
-                </button>
+                        ? "Chọn 1 câu phụ đề để thử nhanh trước khi tạo cả video."
+                        : "Select a subtitle cue to audition before generating all cues."}
+                  </span>
+                </div>
 
-                {hasFullPreviewReady && (
+                <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
-                    disabled={!props.hasVideo}
-                    onClick={props.onToggleVoSync}
-                    className={`inline-flex items-center justify-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-medium transition-colors duration-150 ${
-                      props.voSyncActive
-                        ? "border-[#121212] bg-[#121212] text-white dark:border-[#F3F3F1] dark:bg-[#F3F3F1] dark:text-[#0B0C0E]"
-                        : "border-[var(--border)] bg-[var(--surface)] text-[var(--text)] hover:bg-[var(--bg)]"
-                    }`}
+                    disabled={isSampleGenerating || !props.hasSegments}
+                    onClick={props.onRequestSingleCuePreview}
+                    className="btn-secondary flex-1 justify-center py-1.5 text-xs disabled:opacity-50"
                   >
-                    {props.voSyncActive ? (
-                      <Square className="h-3 w-3 fill-current" />
+                    {isSampleGenerating ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
                     ) : (
-                      <Clapperboard className="h-3.5 w-3.5" />
+                      <Play className="h-3.5 w-3.5" />
                     )}
-                    {props.voSyncActive
+                    {isSampleGenerating
                       ? isVi
-                        ? "Dừng ghép"
-                        : "Stop sync"
+                        ? "Đang tạo câu thử..."
+                        : "Generating cue..."
                       : isVi
-                        ? "Ghép thử video"
-                        : "Sync video"}
+                        ? "Thử câu đang chọn"
+                        : "Audition selected cue"}
                   </button>
+                </div>
+
+                {isSampleGenerating && (
+                  <p className="text-[11px] leading-snug text-[var(--muted)]">
+                    {isVi
+                      ? "Đang tổng hợp thử 1 câu đang chọn (~30–45 giây). Khi ưng giọng hãy bấm tạo toàn bộ bên dưới."
+                      : "Synthesizing 1 selected cue (~30–45s). Generate full track below once satisfied."}
+                  </p>
+                )}
+
+                {props.sampleStatus === "FAILED" && props.sampleError && (
+                  <p className="text-[11px] font-medium text-rose-600 dark:text-rose-400">
+                    {sanitizePreviewError(props.sampleError, isVi)}
+                  </p>
+                )}
+
+                {hasSampleReady && props.sampleUrl && (
+                  <div className="space-y-1 rounded border border-[var(--border)] bg-[var(--surface)] p-2">
+                    <div className="flex items-center justify-between gap-2 text-[10.5px] text-[var(--muted)]">
+                      <span className="truncate font-medium text-[var(--text)]">
+                        {isVi
+                          ? `Câu thử${sampleVoiceLabel ? ` · ${sampleVoiceLabel}` : ""}`
+                          : `Cue audition${sampleVoiceLabel ? ` · ${sampleVoiceLabel}` : ""}`}
+                      </span>
+                      {props.sampleText && (
+                        <span className="max-w-[60%] truncate italic">
+                          &ldquo;{props.sampleText}&rdquo;
+                        </span>
+                      )}
+                    </div>
+                    <audio controls src={props.sampleUrl} className="h-8 w-full" />
+                  </div>
                 )}
               </div>
 
-              {isGenerating && (
-                <p className="text-[11px] leading-snug text-[var(--muted)]">
-                  {isVi
-                    ? "Đang tạo bản giọng đọc AI cho toàn bộ phụ đề (~45–90 giây). Bản này sẽ tự động được giữ lại khi bấm Render."
-                    : "Generating AI voiceover track (~45–90s). It will be reused on final render."}
-                </p>
-              )}
+              {/* Step 2: Generate full track once voice sounds right */}
+              <div className="space-y-2 border-t border-[var(--border)] pt-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={isGenerating || !props.hasSegments}
+                    onClick={props.onRequestFullPreview}
+                    className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-md bg-[#D94A27] px-3 py-1.5 text-xs font-medium text-white transition-colors duration-150 hover:bg-[#C03E1E] disabled:opacity-50"
+                  >
+                    {isGenerating ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Sparkles className="h-3.5 w-3.5" />
+                    )}
+                    {isGenerating
+                      ? isVi
+                        ? "Đang tạo giọng..."
+                        : "Generating..."
+                      : hasFullPreviewReady
+                        ? isVi
+                          ? `Tạo lại toàn bộ (${props.segmentCount} câu)`
+                          : `Regenerate all (${props.segmentCount})`
+                        : isVi
+                          ? `Tạo toàn bộ phụ đề (${props.segmentCount} câu)`
+                          : `Generate all cues (${props.segmentCount})`}
+                  </button>
 
-              {props.previewStatus === "FAILED" && props.previewError && (
-                <p className="text-[11px] font-medium text-rose-600 dark:text-rose-400">
-                  {sanitizePreviewError(props.previewError, isVi)}
-                </p>
-              )}
-
-              {hasFullPreviewReady && props.previewUrl && (
-                <div className="space-y-1.5">
-                  {props.previewIsStale && (
-                    <p className="text-[11px] text-amber-700 dark:text-amber-400">
-                      {isVi
-                        ? "Phụ đề hoặc giọng đọc đã thay đổi. Bấm \"Tạo lại bản nghe thử\" để cập nhật."
-                        : "Subtitles or voice changed. Regenerate preview to hear the latest version."}
-                    </p>
+                  {hasFullPreviewReady && (
+                    <button
+                      type="button"
+                      disabled={!props.hasVideo}
+                      onClick={props.onToggleVoSync}
+                      className={`inline-flex items-center justify-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-medium transition-colors duration-150 ${
+                        props.voSyncActive
+                          ? "border-[#121212] bg-[#121212] text-white dark:border-[#F3F3F1] dark:bg-[#F3F3F1] dark:text-[#0B0C0E]"
+                          : "border-[var(--border)] bg-[var(--surface)] text-[var(--text)] hover:bg-[var(--bg)]"
+                      }`}
+                    >
+                      {props.voSyncActive ? (
+                        <Square className="h-3 w-3 fill-current" />
+                      ) : (
+                        <Clapperboard className="h-3.5 w-3.5" />
+                      )}
+                      {props.voSyncActive
+                        ? isVi
+                          ? "Dừng ghép"
+                          : "Stop sync"
+                        : isVi
+                          ? "Ghép thử video"
+                          : "Sync video"}
+                    </button>
                   )}
-                  <audio controls src={props.previewUrl} className="h-8 w-full" />
                 </div>
-              )}
+
+                {isGenerating && (
+                  <p className="text-[11px] leading-snug text-[var(--muted)]">
+                    {isVi
+                      ? "Đang tạo giọng cho toàn bộ phụ đề (~45–90 giây). Bản này sẽ được dùng lại khi bấm Render."
+                      : "Generating AI voiceover track (~45–90s). It will be reused on final render."}
+                  </p>
+                )}
+
+                {props.previewStatus === "FAILED" && props.previewError && (
+                  <p className="text-[11px] font-medium text-rose-600 dark:text-rose-400">
+                    {sanitizePreviewError(props.previewError, isVi)}
+                  </p>
+                )}
+
+                {hasFullPreviewReady && props.previewUrl && (
+                  <div className="space-y-1.5">
+                    {props.previewIsStale && (
+                      <p className="text-[11px] text-amber-700 dark:text-amber-400">
+                        {isVi
+                          ? "Phụ đề hoặc giọng đọc đã thay đổi. Bấm \"Tạo lại toàn bộ\" để cập nhật."
+                          : "Subtitles or voice changed. Regenerate to hear the latest version."}
+                      </p>
+                    )}
+                    <audio controls src={props.previewUrl} className="h-8 w-full" />
+                  </div>
+                )}
+              </div>
             </div>
           )}
 

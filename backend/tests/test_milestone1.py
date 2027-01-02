@@ -1137,6 +1137,87 @@ def test_vieneu_preset_voice_resolution_gender_safe_and_48khz(
         assert wf.getframerate() == 48000
 
 
+def test_vieneu_sample_urls_and_single_cue_stage(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from backend.services import pipeline as pipe_mod
+    from backend.services.processor import tts as tts_mod
+
+    # Every curated VieNeu voice has a unique static sample_url
+    urls = [v.get("sample_url") for v in tts_mod.VIENEU_VOICE_CATALOG]
+    assert len(urls) == 21
+    assert all(isinstance(u, str) and u.startswith("/voice-samples/") and u.endswith(".mp3") for u in urls)
+    assert len(set(urls)) == len(urls)
+
+    class FakeDB:
+        def __init__(self, job: dict[str, Any]) -> None:
+            self.job = dict(job)
+
+        def get_job(self, job_id: str) -> dict[str, Any]:
+            return dict(self.job)
+
+        def get_channel(self, channel_id: str) -> Optional[dict[str, Any]]:
+            return None
+
+        def update_job(self, job_id: str, updates: dict[str, Any]) -> dict[str, Any]:
+            self.job.update(updates)
+            return dict(self.job)
+
+    class FakeStorage:
+        def __init__(self) -> None:
+            self.uploaded: list[str] = []
+
+        def upload_file(self, path: Path, key: str, content_type: str = "") -> str:
+            self.uploaded.append(key)
+            return key
+
+    captured_segments: list[list[dict[str, Any]]] = []
+
+    def fake_synth(segments, output_wav_path, **kwargs):
+        captured_segments.append(list(segments))
+        Path(output_wav_path).write_bytes(b"RIFF-wav")
+        return Path(output_wav_path)
+
+    def fake_encode(wav_path, mp3_path, **kwargs):
+        Path(mp3_path).write_bytes(b"ID3-mp3")
+        return Path(mp3_path)
+
+    monkeypatch.setattr(tts_mod, "synthesize_segments_voiceover", fake_synth)
+    monkeypatch.setattr(tts_mod, "encode_wav_to_mp3", fake_encode)
+
+    single_job = {
+        "id": "job-smp-1",
+        "status": "WAITING_REVIEW",
+        "target_language": "vi",
+        "vi_segments_json": [
+            {"id": 1, "start": 0.0, "end": 2.0, "text": "Câu thứ nhất"},
+            {"id": 2, "start": 2.5, "end": 5.0, "text": "Câu thứ hai"},
+        ],
+        "subtitle_style": {
+            "voiceover": {"enabled": True, "engine": "vieneu", "voice": "vieneu:Trúc Ly", "rate_pct": 0, "pitch_hz": 0},
+            "voiceover_preview_status": "READY",
+            "voiceover_preview_r2_key": "jobs/job-smp-1/voiceover_preview.mp3",
+            "voiceover_preview_request_mode": "single_cue",
+            "voiceover_sample_text": "Câu thứ hai",
+        },
+    }
+    fake_db = FakeDB(single_job)
+    fake_storage = FakeStorage()
+    res = pipe_mod.execute_job_stage("job-smp-1", "preview_voiceover", db=fake_db, storage=fake_storage)
+
+    assert len(captured_segments) == 1
+    assert len(captured_segments[0]) == 1
+    assert captured_segments[0][0]["text"] == "Câu thứ hai"
+    assert fake_storage.uploaded == ["jobs/job-smp-1/voiceover_sample.mp3"]
+    st = res["subtitle_style"]
+    assert st["voiceover_sample_status"] == "READY"
+    assert st["voiceover_sample_voice"] == "vieneu:Trúc Ly"
+    assert st["voiceover_sample_ts"] > 0
+    # Must NOT clobber existing full-track preview state
+    assert st["voiceover_preview_status"] == "READY"
+    assert st["voiceover_preview_r2_key"] == "jobs/job-smp-1/voiceover_preview.mp3"
+
+
 
 
 

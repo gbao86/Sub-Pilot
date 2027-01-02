@@ -451,9 +451,11 @@ function ReviewStudioContent() {
   const [voNormalize, setVoNormalize] = useState<boolean>(false);
   const [voDenoise, setVoDenoise] = useState<boolean>(false);
   const [voPreviewRequesting, setVoPreviewRequesting] = useState<boolean>(false);
+  const [voSampleRequesting, setVoSampleRequesting] = useState<boolean>(false);
   const [voLastPreviewSig, setVoLastPreviewSig] = useState<string>("");
   const [voPreviewLoading, setVoPreviewLoading] = useState<boolean>(false);
   const [voPreviewPlaying, setVoPreviewPlaying] = useState<boolean>(false);
+  const [vieneuSamplePlaying, setVieneuSamplePlaying] = useState<boolean>(false);
   const previewAudioRef = useRef<HTMLAudioElement | null>(null);
   const previewAudioUrlRef = useRef<string | null>(null);
   const voFullAudioRef = useRef<HTMLAudioElement | null>(null);
@@ -518,6 +520,7 @@ function ReviewStudioContent() {
       previewAudioUrlRef.current = null;
     }
     setVoPreviewPlaying(false);
+    setVieneuSamplePlaying(false);
   };
 
   useEffect(() => {
@@ -1253,25 +1256,114 @@ function ReviewStudioContent() {
       const updated = await api.requestVoiceoverPreview(selectedJob.id, {
         vi_segments_json: segments,
         subtitle_style: stylePayload,
+        mode: "full",
       });
       setVoLastPreviewSig(currentVoPreviewSig);
       setJobs((prev) => prev.map((j) => (j.id === updated.id ? updated : j)));
       setPollResetTick((n) => n + 1);
       showToast(
         isVi
-          ? "Đang tạo bản nghe thử giọng đọc AI (~45–90 giây)..."
-          : "Generating AI voiceover preview (~45–90s)..."
+          ? "Đang tạo giọng cho toàn bộ phụ đề (~45–90 giây)..."
+          : "Generating full AI voiceover track (~45–90s)..."
       );
     } catch (err) {
       setErrorMsg(
         err instanceof Error
           ? err.message
           : isVi
-            ? "Không thể tạo bản nghe thử giọng đọc."
-            : "Failed to request voiceover preview."
+            ? "Không thể tạo bản giọng đọc."
+            : "Failed to request voiceover track."
       );
     } finally {
       setVoPreviewRequesting(false);
+    }
+  };
+
+  const toVieneuSampleSlug = (voiceId: string): string => {
+    const raw = voiceId.includes(":") ? voiceId.split(":", 2)[1] : voiceId;
+    return raw
+      .replace(/đ/g, "d")
+      .replace(/Đ/g, "d")
+      .normalize("NFKD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "");
+  };
+
+  const selectedVoiceSampleUrl = useMemo(() => {
+    if (voEngine !== "vieneu") return null;
+    const matched = ttsVoices.find((v) => v.id === voVoice);
+    if (matched?.sample_url) return matched.sample_url;
+    const slug = toVieneuSampleSlug(voVoice);
+    return slug ? `/voice-samples/${slug}.mp3` : null;
+  }, [voEngine, voVoice, ttsVoices]);
+
+  const handlePreviewVieneuVoiceSample = async () => {
+    if (vieneuSamplePlaying) {
+      stopVoicePreview();
+      return;
+    }
+    const url = selectedVoiceSampleUrl;
+    if (!url) return;
+    stopVoicePreview();
+    setErrorMsg(null);
+    const audio = new Audio(url);
+    previewAudioRef.current = audio;
+    audio.onended = () => stopVoicePreview();
+    audio.onerror = () => {
+      stopVoicePreview();
+      showToast(
+        isVi
+          ? "Mẫu giọng nhanh chưa sẵn sàng. Bạn có thể bấm \"Thử câu đang chọn\" bên dưới."
+          : "Quick sample unavailable. Try \"Audition selected cue\" below."
+      );
+    };
+    setVieneuSamplePlaying(true);
+    try {
+      await audio.play();
+    } catch {
+      stopVoicePreview();
+      showToast(
+        isVi
+          ? "Không phát được mẫu giọng nhanh. Bạn hãy bấm \"Thử câu đang chọn\"."
+          : "Could not play quick sample. Try \"Audition selected cue\"."
+      );
+    }
+  };
+
+  const handleRequestSingleCuePreview = async () => {
+    if (!selectedJob || !segments.length) return;
+    const targetText = activeSubtitleText.trim() || segments[0]?.text?.trim() || "";
+    if (!targetText) return;
+    stopVoicePreview();
+    setVoSampleRequesting(true);
+    setErrorMsg(null);
+    try {
+      const stylePayload = currentSubtitleStyle();
+      const updated = await api.requestVoiceoverPreview(selectedJob.id, {
+        vi_segments_json: segments,
+        subtitle_style: stylePayload,
+        mode: "single_cue",
+        sample_text: targetText.slice(0, 400),
+      });
+      setJobs((prev) => prev.map((j) => (j.id === updated.id ? updated : j)));
+      setPollResetTick((n) => n + 1);
+      showToast(
+        isVi
+          ? "Đang tạo giọng nghe thử cho 1 câu đang chọn (~30–45 giây)..."
+          : "Generating audition for the selected cue (~30–45s)..."
+      );
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error
+          ? err.message
+          : isVi
+            ? "Không thể tạo câu nghe thử."
+            : "Failed to audition selected cue."
+      );
+    } finally {
+      setVoSampleRequesting(false);
     }
   };
 
@@ -1980,11 +2072,13 @@ function ReviewStudioContent() {
 
   const voPreviewGenerating =
     selectedJob?.subtitle_style?.voiceover_preview_status === "GENERATING";
+  const voSampleGenerating =
+    selectedJob?.subtitle_style?.voiceover_sample_status === "GENERATING";
 
   const { intervalSec } = useAdaptivePoll({
     enabled:
       Boolean(selectedJob?.id) &&
-      (selectedJobIsActive || voPreviewGenerating) &&
+      (selectedJobIsActive || voPreviewGenerating || voSampleGenerating) &&
       Boolean(backendOnline),
     resetKey: pollResetTick,
     onPoll: async () => {
@@ -1992,11 +2086,17 @@ function ReviewStudioContent() {
       const detail = await api.getJob(selectedJob.id);
       const prevPreviewStatus = selectedJob.subtitle_style?.voiceover_preview_status;
       const nextPreviewStatus = detail.subtitle_style?.voiceover_preview_status;
+      const prevSampleStatus = selectedJob.subtitle_style?.voiceover_sample_status;
+      const nextSampleStatus = detail.subtitle_style?.voiceover_sample_status;
       const changed =
         detail.status !== selectedJob.status ||
         detail.final_video_r2_key !== selectedJob.final_video_r2_key ||
         nextPreviewStatus !== prevPreviewStatus ||
-        detail.voiceover_preview_url !== selectedJob.voiceover_preview_url;
+        nextSampleStatus !== prevSampleStatus ||
+        detail.subtitle_style?.voiceover_preview_ts !== selectedJob.subtitle_style?.voiceover_preview_ts ||
+        detail.subtitle_style?.voiceover_sample_ts !== selectedJob.subtitle_style?.voiceover_sample_ts ||
+        detail.voiceover_preview_url !== selectedJob.voiceover_preview_url ||
+        detail.voiceover_sample_url !== selectedJob.voiceover_sample_url;
       setJobs((prev) => prev.map((j) => (j.id === detail.id ? detail : j)));
       if (detail.status === "READY" && selectedJob.status !== "READY") {
         showToast(
@@ -2004,11 +2104,27 @@ function ReviewStudioContent() {
             ? "Render hoàn tất! Bạn có thể xem bản thành phẩm hoặc tải về."
             : "Render complete! You can now preview or download the final MP4."
         );
+      } else if (nextSampleStatus === "READY" && prevSampleStatus === "GENERATING") {
+        showToast(
+          isVi
+            ? "Đã tạo xong câu nghe thử! Bấm phát ngay bên dưới để kiểm tra."
+            : "Selected cue audition is ready! Play it below."
+        );
+      } else if (nextSampleStatus === "FAILED" && prevSampleStatus === "GENERATING") {
+        const rawErr = detail.subtitle_style?.voiceover_sample_error || "";
+        const isTechErr = /\/home\/|\/usr\/|backend\.|traceback|cannot import|github|modal|render|worker|supabase|http\s*5\d\d/i.test(rawErr);
+        setErrorMsg(
+          !rawErr || isTechErr
+            ? isVi
+              ? "Không thể tạo câu nghe thử lúc này. Vui lòng thử lại sau ít phút."
+              : "Could not generate cue audition right now. Please try again shortly."
+            : rawErr
+        );
       } else if (nextPreviewStatus === "READY" && prevPreviewStatus === "GENERATING") {
         showToast(
           isVi
-            ? "Đã tạo xong giọng VieNeu-TTS! Bấm \"Ghép thử video\" để nghe khớp hình."
-            : "VieNeu-TTS preview is ready! Click \"Sync video\" to audition."
+            ? "Đã tạo xong giọng đọc toàn bộ phụ đề! Bấm \"Ghép thử video\" để nghe khớp hình."
+            : "Full AI voiceover is ready! Click \"Sync video\" to audition."
         );
       } else if (nextPreviewStatus === "FAILED" && prevPreviewStatus === "GENERATING") {
         const rawErr = detail.subtitle_style?.voiceover_preview_error || "";
@@ -3151,7 +3267,10 @@ function ReviewStudioContent() {
                   presets={ttsPresets}
                   fxPresets={ttsFxPresets}
                   voice={voVoice}
-                  onChangeVoice={setVoVoice}
+                  onChangeVoice={(next) => {
+                    stopVoicePreview();
+                    setVoVoice(next);
+                  }}
                   preset={voPreset}
                   onApplyPreset={handleApplyVoicePreset}
                   voiceFx={voFx}
@@ -3195,6 +3314,18 @@ function ReviewStudioContent() {
                   previewRequesting={voPreviewRequesting}
                   previewIsStale={Boolean(voLastPreviewSig) && voLastPreviewSig !== currentVoPreviewSig}
                   onRequestFullPreview={() => void handleRequestFullVoPreview()}
+                  activeSubtitleText={activeSubtitleText}
+                  activeCueNumber={activeCueIndex >= 0 ? activeCueIndex + 1 : segments.length > 0 ? 1 : 0}
+                  selectedVoiceSampleUrl={selectedVoiceSampleUrl}
+                  vieneuSamplePlaying={vieneuSamplePlaying}
+                  onPreviewVieneuSample={() => void handlePreviewVieneuVoiceSample()}
+                  sampleStatus={selectedJob.subtitle_style?.voiceover_sample_status}
+                  sampleError={selectedJob.subtitle_style?.voiceover_sample_error}
+                  sampleUrl={selectedJob.voiceover_sample_url}
+                  sampleText={selectedJob.subtitle_style?.voiceover_sample_text}
+                  sampleVoice={selectedJob.subtitle_style?.voiceover_sample_voice}
+                  sampleRequesting={voSampleRequesting}
+                  onRequestSingleCuePreview={() => void handleRequestSingleCuePreview()}
                   onResetAudioFx={handleResetAudioFx}
                 />
               )}

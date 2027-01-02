@@ -49,7 +49,9 @@ class R2Storage:
         )
         self.bucket_name = bucket_name or settings.s3_bucket_name or settings.r2_bucket_name
         self.public_base_url = (
-            public_base_url or settings.s3_public_base_url or settings.r2_public_base_url or ""
+            public_base_url
+            if public_base_url is not None
+            else (settings.s3_public_base_url or settings.r2_public_base_url or "")
         ).rstrip("/")
         self._client = client
         self.local_root = local_root or LOCAL_STORAGE_ROOT

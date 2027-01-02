@@ -70,6 +70,7 @@ export interface TTSVoiceOption {
   locale: string;
   languages: TargetLanguage[];
   engine?: TTSEngine;
+  sample_url?: string;
   style_vi: string;
   style_en: string;
   is_multilingual: boolean;
@@ -138,6 +139,13 @@ export interface SubtitleStyle {
   voiceover_preview_hash?: string | null;
   voiceover_preview_status?: "GENERATING" | "READY" | "FAILED" | null;
   voiceover_preview_error?: string | null;
+  voiceover_preview_ts?: number | null;
+  voiceover_sample_r2_key?: string | null;
+  voiceover_sample_text?: string | null;
+  voiceover_sample_status?: "GENERATING" | "READY" | "FAILED" | null;
+  voiceover_sample_error?: string | null;
+  voiceover_sample_voice?: string | null;
+  voiceover_sample_ts?: number | null;
   video_edits?: VideoEditConfig;
   text_overlays?: TextOverlayItem[];
 }
@@ -182,6 +190,7 @@ export interface VideoJob {
   raw_video_url?: string | null;
   final_video_url?: string | null;
   voiceover_preview_url?: string | null;
+  voiceover_sample_url?: string | null;
   raw_segments_json?: SubtitleSegment[] | null;
   vi_segments_json?: SubtitleSegment[] | null;
   caption_options_json?: string[] | null;

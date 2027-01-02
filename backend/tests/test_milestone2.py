@@ -269,6 +269,7 @@ def test_fastapi_milestone2_end_to_end_routes(monkeypatch: pytest.MonkeyPatch) -
     monkeypatch.setattr("backend.core.config.get_settings", lambda: isolated_settings)
     monkeypatch.setattr("backend.core.crypto.get_settings", lambda: isolated_settings)
     monkeypatch.setattr("backend.core.auth.get_settings", lambda: isolated_settings)
+    monkeypatch.setattr("backend.core.storage.get_settings", lambda: isolated_settings)
     monkeypatch.setattr("backend.api.routes.auth.get_settings", lambda: isolated_settings)
     monkeypatch.setattr("backend.api.routes.jobs.get_settings", lambda: isolated_settings)
     app.dependency_overrides[get_db] = lambda: fake_db
@@ -527,6 +528,31 @@ def test_fastapi_milestone2_end_to_end_routes(monkeypatch: pytest.MonkeyPatch) -
         )
         assert vo_prev_resp.status_code == 200
         assert vo_prev_resp.json()["subtitle_style"]["voiceover_preview_status"] == "GENERATING"
+        assert dispatched[-1] == (job["id"], "preview_voiceover")
+
+        vo_sample_resp = client.post(
+            f"/api/jobs/{job['id']}/voiceover-preview",
+            headers=h1,
+            json={
+                "vi_segments_json": [
+                    {"id": 1, "start": 0.0, "end": 2.0, "text": "Câu một"},
+                    {"id": 2, "start": 2.0, "end": 4.0, "text": "Câu hai nghe thử"},
+                ],
+                "subtitle_style": {
+                    "voiceover": {"enabled": True, "engine": "vieneu", "voice": "vieneu:Trúc Ly", "rate_pct": 0, "pitch_hz": 0, "original_volume": 18},
+                    "voiceover_preview_status": "STALE_CLIENT_VALUE",
+                },
+                "mode": "single_cue",
+                "sample_text": "Câu hai nghe thử",
+            },
+        )
+        assert vo_sample_resp.status_code == 200
+        smp_style = vo_sample_resp.json()["subtitle_style"]
+        assert smp_style["voiceover_sample_status"] == "GENERATING"
+        assert smp_style["voiceover_sample_text"] == "Câu hai nghe thử"
+        assert smp_style["voiceover_preview_request_mode"] == "single_cue"
+        # Existing full-track status preserved (not clobbered by stale client payload)
+        assert smp_style["voiceover_preview_status"] == "GENERATING"
         assert dispatched[-1] == (job["id"], "preview_voiceover")
 
         assert (

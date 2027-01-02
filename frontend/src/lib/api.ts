@@ -248,6 +248,8 @@ export const api = {
     payload: {
       vi_segments_json?: SubtitleSegment[];
       subtitle_style?: SubtitleStyle;
+      mode?: "single_cue" | "full";
+      sample_text?: string;
     }
   ) =>
     apiFetch<VideoJob>(`/api/jobs/${jobId}/voiceover-preview`, {
