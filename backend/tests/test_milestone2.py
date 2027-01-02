@@ -838,3 +838,12 @@ def test_github_actions_dispatcher(monkeypatch: pytest.MonkeyPatch) -> None:
     set_job_dispatcher(None)
     gha.set_scheduler_dispatcher(None)
 
+    # 5. Blank env vars (e.g. unset GitHub Actions secrets) fall back cleanly to defaults
+    monkeypatch.setenv("SMTP_PORT", "")
+    monkeypatch.setenv("ALLOW_PUBLIC_REGISTRATION", "")
+    monkeypatch.setenv("GEMINI_MODEL", "")
+    blank_env_settings = Settings(_env_file=None)
+    assert blank_env_settings.smtp_port == 587
+    assert blank_env_settings.allow_public_registration is False
+    assert blank_env_settings.gemini_model == "gemini-3.8-flash"
+

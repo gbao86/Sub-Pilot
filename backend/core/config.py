@@ -2,7 +2,7 @@
 
 from functools import lru_cache
 from pathlib import Path
-from typing import Optional
+from typing import Any, Optional
 
 from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -112,6 +112,14 @@ class Settings(BaseSettings):
     github_actions_repo: Optional[str] = Field(default=None, alias="GITHUB_ACTIONS_REPO")
     github_actions_ref: str = Field(default="main", alias="GITHUB_ACTIONS_REF")
     github_actions_workflow: str = Field(default="worker.yml", alias="GITHUB_ACTIONS_WORKFLOW")
+
+    @model_validator(mode="before")
+    @classmethod
+    def _empty_strings_use_defaults(cls, data: Any) -> Any:
+        """Drop blank env values (e.g., unset GitHub Actions secrets) so field defaults apply."""
+        if isinstance(data, dict):
+            return {k: v for k, v in data.items() if not (isinstance(v, str) and v.strip() == "")}
+        return data
 
     @model_validator(mode="after")
     def _decrypt_encrypted_secrets(self) -> "Settings":
