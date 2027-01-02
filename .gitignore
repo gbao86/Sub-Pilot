@@ -20,6 +20,7 @@ tmp/
 output/
 *.mp4
 *.mp3
+!frontend/public/voice-samples/*.mp3
 *.wav
 *.ass
 *.srt
