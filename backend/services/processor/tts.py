@@ -1,5 +1,6 @@
 """Free, unlimited AI Voiceover / Movie Narration using Microsoft Edge Neural TTS (edge-tts)."""
 
+import array
 import asyncio
 from concurrent.futures import ThreadPoolExecutor
 import hashlib
@@ -902,6 +903,33 @@ def synthesize_text_mp3_bytes(
     )
 
 
+def _trim_pcm_silence(
+    pcm: bytes,
+    sample_rate: int,
+    threshold: int = 260,
+    pad_ms: int = 15,
+) -> bytes:
+    """Strip leading/trailing silence from 16-bit mono PCM while preserving a small natural pad."""
+    if len(pcm) < BYTES_PER_SAMPLE * 2:
+        return pcm
+    even_len = len(pcm) - (len(pcm) % BYTES_PER_SAMPLE)
+    samples = array.array("h")
+    samples.frombytes(pcm[:even_len])
+    first = -1
+    last = -1
+    for i, s in enumerate(samples):
+        if s >= threshold or s <= -threshold:
+            if first == -1:
+                first = i
+            last = i
+    if first == -1:
+        return pcm
+    pad = max(0, int(sample_rate * pad_ms / 1000))
+    start_idx = max(0, first - pad)
+    end_idx = min(len(samples), last + pad + 1)
+    return samples[start_idx:end_idx].tobytes()
+
+
 def _decode_audio_to_pcm(
     audio_path: Path,
     ffmpeg_bin: str,
@@ -1041,15 +1069,17 @@ def synthesize_segments_voiceover(
             )
             if not pcm:
                 continue
+            pcm = _trim_pcm_silence(pcm, out_sample_rate)
             dur = len(pcm) / (out_sample_rate * BYTES_PER_SAMPLE)
 
+            actual_start = max(seg["start"], cursor_sample / out_sample_rate)
             if idx + 1 < len(valid_segs):
-                available_sec = max(0.35, valid_segs[idx + 1]["start"] - seg["start"] - 0.04)
+                available_sec = max(0.30, valid_segs[idx + 1]["start"] - actual_start - 0.03)
             else:
-                available_sec = max(dur, (seg["end"] - seg["start"]) + 1.5)
+                available_sec = max(dur, (seg["end"] - actual_start) + 1.5)
 
-            overrun_grace = 0.22 if is_vieneu_raw else 0.0
-            max_atempo = 1.18 if is_vieneu_raw else 1.35
+            overrun_grace = 0.06 if is_vieneu_raw else 0.0
+            max_atempo = 1.28 if is_vieneu_raw else 1.35
             if dur > available_sec + overrun_grace:
                 atempo = min(max_atempo, dur / available_sec)
                 if atempo > 1.02:
@@ -1061,6 +1091,7 @@ def synthesize_segments_voiceover(
                         pitch_hz=seg_pitch,
                         sample_rate=out_sample_rate,
                     )
+                    pcm = _trim_pcm_silence(pcm, out_sample_rate)
 
             # Ensure even byte alignment for s16le
             if len(pcm) % BYTES_PER_SAMPLE != 0:

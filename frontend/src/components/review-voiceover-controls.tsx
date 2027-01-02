@@ -82,6 +82,7 @@ interface ReviewVoiceoverControlsProps {
   previewRequesting: boolean;
   previewIsStale: boolean;
   onRequestFullPreview: () => void;
+  onInlineAudioPlay?: () => void;
   onResetAudioFx: () => void;
 }
 
@@ -384,7 +385,12 @@ export function ReviewVoiceoverControls(props: ReviewVoiceoverControlsProps) {
                         </span>
                       )}
                     </div>
-                    <audio controls src={props.sampleUrl} className="h-8 w-full" />
+                    <audio
+                      controls
+                      src={props.sampleUrl}
+                      onPlay={props.onInlineAudioPlay}
+                      className="h-8 w-full"
+                    />
                   </div>
                 )}
               </div>
@@ -419,26 +425,32 @@ export function ReviewVoiceoverControls(props: ReviewVoiceoverControlsProps) {
                   {hasFullPreviewReady && (
                     <button
                       type="button"
-                      disabled={!props.hasVideo}
+                      disabled={!props.hasVideo || props.voSyncBuffering}
                       onClick={props.onToggleVoSync}
-                      className={`inline-flex items-center justify-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-medium transition-colors duration-150 ${
+                      className={`inline-flex items-center justify-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-medium transition-colors duration-150 disabled:opacity-60 ${
                         props.voSyncActive
                           ? "border-[#121212] bg-[#121212] text-white dark:border-[#F3F3F1] dark:bg-[#F3F3F1] dark:text-[#0B0C0E]"
                           : "border-[var(--border)] bg-[var(--surface)] text-[var(--text)] hover:bg-[var(--bg)]"
                       }`}
                     >
-                      {props.voSyncActive ? (
+                      {props.voSyncBuffering ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : props.voSyncActive ? (
                         <Square className="h-3 w-3 fill-current" />
                       ) : (
                         <Clapperboard className="h-3.5 w-3.5" />
                       )}
-                      {props.voSyncActive
+                      {props.voSyncBuffering
                         ? isVi
-                          ? "Dừng ghép"
-                          : "Stop sync"
-                        : isVi
-                          ? "Ghép thử video"
-                          : "Sync video"}
+                          ? "Đang tải âm thanh..."
+                          : "Loading audio..."
+                        : props.voSyncActive
+                          ? isVi
+                            ? "Dừng ghép"
+                            : "Stop sync"
+                          : isVi
+                            ? "Ghép thử video"
+                            : "Sync video"}
                     </button>
                   )}
                 </div>
@@ -466,7 +478,12 @@ export function ReviewVoiceoverControls(props: ReviewVoiceoverControlsProps) {
                           : "Subtitles or voice changed. Regenerate to hear the latest version."}
                       </p>
                     )}
-                    <audio controls src={props.previewUrl} className="h-8 w-full" />
+                    <audio
+                      controls
+                      src={props.previewUrl}
+                      onPlay={props.onInlineAudioPlay}
+                      className="h-8 w-full"
+                    />
                   </div>
                 )}
               </div>

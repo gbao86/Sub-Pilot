@@ -466,6 +466,8 @@ function ReviewStudioContent() {
   voEngineRef.current = voEngine;
   const voOffsetSecRef = useRef<number>(voOffsetSec);
   voOffsetSecRef.current = voOffsetSec;
+  const trimStartRef = useRef<number>(0);
+  const videoSpeedRef = useRef<number>(1);
 
   // CapCut-style live Video + Voiceover sync preview
   const [voSyncActive, setVoSyncActive] = useState<boolean>(false);
@@ -725,6 +727,8 @@ function ReviewStudioContent() {
   const trimStart = Number(videoEdits.trim_start ?? 0);
   const trimEnd = videoEdits.trim_end ?? null;
   const videoSpeed = Number(videoEdits.speed ?? 1);
+  trimStartRef.current = trimStart;
+  videoSpeedRef.current = videoSpeed;
   const videoRotate = Number(videoEdits.rotate ?? 0);
   const videoZoom = Number(videoEdits.zoom ?? 1);
   const videoFlipH = Boolean(videoEdits.flip_h);
@@ -1689,25 +1693,74 @@ function ReviewStudioContent() {
     return audio;
   };
 
+  const computeTargetVoAudioTime = (videoTime: number): number => {
+    const speed = Math.max(0.5, Math.min(2.0, videoSpeedRef.current || 1));
+    const editedTime = Math.max(0, (videoTime - (trimStartRef.current || 0)) / speed);
+    return Math.max(0, editedTime - voOffsetSecRef.current);
+  };
+
+  const waitForAudioReady = (audio: HTMLAudioElement, timeoutMs = 8000): Promise<void> => {
+    if (audio.readyState >= 2) return Promise.resolve();
+    return new Promise((resolve) => {
+      let settled = false;
+      const done = () => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        audio.removeEventListener("canplay", done);
+        audio.removeEventListener("loadeddata", done);
+        audio.removeEventListener("error", done);
+        resolve();
+      };
+      const timer = setTimeout(done, timeoutMs);
+      audio.addEventListener("canplay", done);
+      audio.addEventListener("loadeddata", done);
+      audio.addEventListener("error", done);
+      audio.load();
+    });
+  };
+
   const syncFullPreviewToVideoTime = (videoTime: number, shouldPlay: boolean) => {
     const url = selectedJob?.voiceover_preview_url;
     if (!url) return;
     const audio = ensureFullPreviewAudio(url);
-    const targetAudioTime = Math.max(0, videoTime - voOffsetSecRef.current);
-    if (Math.abs(audio.currentTime - targetAudioTime) > 0.15) {
-      try {
-        audio.currentTime = targetAudioTime;
-      } catch {
-        // ignore before metadata
+    audio.playbackRate = Math.max(0.5, Math.min(2.0, videoSpeedRef.current || 1));
+    const targetAudioTime = computeTargetVoAudioTime(videoTime);
+    if (audio.readyState >= 1) {
+      if (Number.isFinite(audio.duration) && targetAudioTime >= audio.duration - 0.05) {
+        if (!audio.paused) audio.pause();
+        return;
+      }
+      if (Math.abs(audio.currentTime - targetAudioTime) > 0.12) {
+        try {
+          audio.currentTime = targetAudioTime;
+        } catch {
+          // ignore transient seek errors
+        }
       }
     }
     if (shouldPlay) {
       void voAudioCtxRef.current?.resume().catch(() => {});
-      void audio.play().catch(() => {});
-    } else {
+      if (audio.paused) {
+        void audio.play().catch(() => {});
+      }
+    } else if (!audio.paused) {
       audio.pause();
     }
   };
+
+  // Live re-sync when user adjusts sync offset, speed, or trim start during active preview
+  useEffect(() => {
+    if (
+      voSyncActive &&
+      !showingBurnedFinal &&
+      voEngine === "vieneu" &&
+      selectedJob?.voiceover_preview_url &&
+      videoRef.current
+    ) {
+      syncFullPreviewToVideoTime(videoRef.current.currentTime, !videoRef.current.paused);
+    }
+  }, [voOffsetSec, videoSpeed, trimStart]);
 
   const handleToggleVoSync = async () => {
     if (voSyncActive) {
@@ -1725,22 +1778,41 @@ function ReviewStudioContent() {
       setShowSubOverlay(true);
     }
 
-    // Full-track VieNeu-TTS preview sync mode
+    // Full-track VieNeu-TTS preview sync mode (wait for audio buffer before starting clock)
     if (voEngine === "vieneu" && selectedJob?.voiceover_preview_url) {
+      const video = videoRef.current;
+      const audio = ensureFullPreviewAudio(selectedJob.voiceover_preview_url);
+      setVoSyncBuffering(true);
+      await waitForAudioReady(audio);
+      setVoSyncBuffering(false);
+
       voSyncActiveRef.current = true;
       setVoSyncActive(true);
-      const video = videoRef.current;
       if (video) {
         if (!voSavedVideoVolRef.current) {
           voSavedVideoVolRef.current = { volume: video.volume, muted: video.muted };
         }
         video.muted = voOriginalVol <= 0;
         video.volume = Math.max(0, Math.min(1, voOriginalVol / 100));
-        syncFullPreviewToVideoTime(video.currentTime, true);
+        audio.playbackRate = Math.max(0.5, Math.min(2.0, videoSpeedRef.current || 1));
+        const target = computeTargetVoAudioTime(video.currentTime);
+        if (audio.readyState >= 1) {
+          try {
+            audio.currentTime = target;
+          } catch {
+            // ignore
+          }
+        }
+        void voAudioCtxRef.current?.resume().catch(() => {});
         try {
-          await video.play();
+          await Promise.all([
+            video.play(),
+            Number.isFinite(audio.duration) && target >= audio.duration - 0.05
+              ? Promise.resolve()
+              : audio.play(),
+          ]);
         } catch {
-          // autoplay blocked
+          // autoplay or abort
         }
       }
       return;
@@ -2433,6 +2505,14 @@ function ReviewStudioContent() {
                       const tNow = e.currentTarget.currentTime;
                       setCurrentTime(tNow);
                       if (
+                        voSyncActiveRef.current &&
+                        !showingBurnedFinal &&
+                        voEngineRef.current === "vieneu" &&
+                        selectedJob?.voiceover_preview_url
+                      ) {
+                        syncFullPreviewToVideoTime(tNow, !e.currentTarget.paused);
+                      }
+                      if (
                         !showingBurnedFinal &&
                         trimEnd !== null &&
                         trimEnd > trimStart &&
@@ -2440,6 +2520,21 @@ function ReviewStudioContent() {
                         !e.currentTarget.paused
                       ) {
                         e.currentTarget.pause();
+                      }
+                    }}
+                    onWaiting={() => {
+                      if (voFullAudioRef.current && !voFullAudioRef.current.paused) {
+                        voFullAudioRef.current.pause();
+                      }
+                    }}
+                    onPlaying={(e) => {
+                      if (
+                        voSyncActiveRef.current &&
+                        !showingBurnedFinal &&
+                        voEngineRef.current === "vieneu" &&
+                        selectedJob?.voiceover_preview_url
+                      ) {
+                        syncFullPreviewToVideoTime(e.currentTarget.currentTime, true);
                       }
                     }}
                     onSeeked={(e) => {
@@ -3326,6 +3421,10 @@ function ReviewStudioContent() {
                   sampleVoice={selectedJob.subtitle_style?.voiceover_sample_voice}
                   sampleRequesting={voSampleRequesting}
                   onRequestSingleCuePreview={() => void handleRequestSingleCuePreview()}
+                  onInlineAudioPlay={() => {
+                    if (voSyncActive) setVoSyncActive(false);
+                    videoRef.current?.pause();
+                  }}
                   onResetAudioFx={handleResetAudioFx}
                 />
               )}

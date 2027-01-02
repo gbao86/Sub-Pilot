@@ -186,7 +186,7 @@ def build_voiceover_filter_chain(
     audio_duration_sec: Optional[float] = None,
 ) -> str:
     """Build FFmpeg audio filter chain for pro voiceover mastering (FX, EQ, denoise, fade, sync offset)."""
-    parts: list[str] = []
+    parts: list[str] = ["asetpts=PTS-STARTPTS"]
     if denoise:
         parts.extend(["highpass=f=85", "lowpass=f=11000"])
 
@@ -205,8 +205,9 @@ def build_voiceover_filter_chain(
         ])
     elif fx == "deep_narrator":
         parts.extend([
-            "asetrate=24000*0.92",
-            "aresample=24000",
+            "aresample=48000",
+            "asetrate=48000*0.92",
+            "aresample=48000",
             "atempo=1.087",
             "bass=g=4:f=130",
         ])
@@ -220,8 +221,9 @@ def build_voiceover_filter_chain(
         ])
     elif fx == "chipmunk":
         parts.extend([
-            "asetrate=24000*1.18",
-            "aresample=24000",
+            "aresample=48000",
+            "asetrate=48000*1.18",
+            "aresample=48000",
             "atempo=0.847",
         ])
 

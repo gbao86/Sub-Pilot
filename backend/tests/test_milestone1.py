@@ -1218,6 +1218,67 @@ def test_vieneu_sample_urls_and_single_cue_stage(
     assert st["voiceover_preview_r2_key"] == "jobs/job-smp-1/voiceover_preview.mp3"
 
 
+def test_voiceover_silence_trim_and_48khz_fx_sync(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import array
+    import wave
+
+    from backend.services.processor.editor import build_voiceover_filter_chain
+    from backend.services.processor import tts as tts_mod
+
+    # 1. _trim_pcm_silence strips leading/trailing silence while keeping spoken region + pad
+    sr = 1000
+    samples = array.array("h", [0] * 200 + [1000] * 100 + [0] * 200)
+    trimmed = tts_mod._trim_pcm_silence(samples.tobytes(), sr, threshold=260, pad_ms=10)
+    trimmed_arr = array.array("h")
+    trimmed_arr.frombytes(trimmed)
+    assert len(trimmed_arr) == 120  # 10 + 100 + 10
+
+    # All-zero buffer must be returned unchanged
+    zeros = b"\x00\x00" * 100
+    assert tts_mod._trim_pcm_silence(zeros, sr) == zeros
+
+    # 2. FFmpeg filter chain resets MP3 priming PTS & uses 48kHz for pitch FX
+    base_chain = build_voiceover_filter_chain()
+    assert base_chain.startswith("asetpts=PTS-STARTPTS,")
+    deep_chain = build_voiceover_filter_chain(voice_fx="deep_narrator")
+    assert "aresample=48000,asetrate=48000*0.92,aresample=48000" in deep_chain
+    chip_chain = build_voiceover_filter_chain(voice_fx="chipmunk")
+    assert "aresample=48000,asetrate=48000*1.18,aresample=48000" in chip_chain
+
+    # 3. Tight back-to-back cues must self-correct using actual_start (no snowball drift)
+    called_atempos: list[float] = []
+
+    def fake_decode(audio_path, ffmpeg_bin, atempo=1.0, rate_pct=0, pitch_hz=0, sample_rate=48000):
+        called_atempos.append(atempo)
+        # Base clip = 1.5s active audio; when sped up, shorten proportionally
+        n = max(1, int(sample_rate * 1.5 / atempo))
+        return array.array("h", [800] * n).tobytes()
+
+    async def fake_edge(text, voice, rate_pct, pitch_hz, fallback_voice=None):
+        return b"ID3-fake"
+
+    monkeypatch.setattr(tts_mod, "_decode_audio_to_pcm", fake_decode)
+    monkeypatch.setattr(tts_mod, "_synthesize_with_retry_async", fake_edge)
+    out_wav = tts_mod.synthesize_segments_voiceover(
+        segments=[
+            {"start": 0.0, "end": 1.2, "text": "Câu một"},
+            {"start": 1.25, "end": 2.4, "text": "Câu hai"},
+            {"start": 2.5, "end": 4.0, "text": "Câu ba"},
+        ],
+        output_wav_path=tmp_path / "tight_sync.wav",
+        voice="vi-VN-HoaiMyNeural",
+        target_language="vi",
+        engine="edge",
+    )
+    assert any(a > 1.15 for a in called_atempos)
+    with wave.open(str(out_wav), "rb") as wf:
+        total_dur = wf.getnframes() / wf.getframerate()
+    assert total_dur <= 4.15
+
+
+
 
 
 
