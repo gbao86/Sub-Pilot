@@ -25,8 +25,11 @@ import type {
   VideoJob,
 } from "./types";
 
-const DEFAULT_API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000";
+const DEFAULT_API_BASE = (process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000")
+  .trim()
+  .replace(/\/+$/, "");
 const TOKEN_STORAGE_KEY = "subpilot_auth_token";
+const API_URL_STORAGE_KEY = "subpilot_api_url";
 
 export function getAuthToken(): string | null {
   if (typeof window !== "undefined") {
@@ -45,23 +48,45 @@ export function setAuthToken(token: string | null): void {
   }
 }
 
+function isProductionOverrideDefault(): boolean {
+  return (
+    DEFAULT_API_BASE.startsWith("http") &&
+    !DEFAULT_API_BASE.includes("localhost") &&
+    !DEFAULT_API_BASE.includes("127.0.0.1") &&
+    !DEFAULT_API_BASE.includes(".modal.run")
+  );
+}
+
 export function getApiBaseUrl(): string {
   if (typeof window !== "undefined") {
-    const saved = window.localStorage.getItem("subpilot_api_url");
-    if (saved) return saved.replace(/\/+$/, "");
+    const saved = window.localStorage.getItem(API_URL_STORAGE_KEY);
+    if (saved) {
+      const cleaned = saved.trim().replace(/\/+$/, "");
+      if (cleaned.includes(".modal.run") && isProductionOverrideDefault()) {
+        window.localStorage.removeItem(API_URL_STORAGE_KEY);
+        return DEFAULT_API_BASE;
+      }
+      if (cleaned) return cleaned;
+    }
   }
-  return DEFAULT_API_BASE.replace(/\/+$/, "");
+  return DEFAULT_API_BASE;
 }
 
 export function setApiBaseUrl(url: string): void {
   if (typeof window !== "undefined") {
-    window.localStorage.setItem("subpilot_api_url", url.trim().replace(/\/+$/, ""));
+    const cleaned = url.trim().replace(/\/+$/, "");
+    if (!cleaned || cleaned === DEFAULT_API_BASE) {
+      window.localStorage.removeItem(API_URL_STORAGE_KEY);
+    } else {
+      window.localStorage.setItem(API_URL_STORAGE_KEY, cleaned);
+    }
   }
 }
 
 async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
   const token = getAuthToken();
-  const res = await fetch(`${getApiBaseUrl()}${path}`, {
+  const baseUrl = getApiBaseUrl();
+  const requestInit: RequestInit = {
     ...init,
     headers: {
       "Content-Type": "application/json",
@@ -69,7 +94,27 @@ async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
       ...(init?.headers || {}),
     },
     cache: "no-store",
-  });
+  };
+
+  let res: Response;
+  try {
+    res = await fetch(`${baseUrl}${path}`, requestInit);
+  } catch {
+    if (typeof window !== "undefined" && baseUrl !== DEFAULT_API_BASE) {
+      window.localStorage.removeItem(API_URL_STORAGE_KEY);
+      try {
+        res = await fetch(`${DEFAULT_API_BASE}${path}`, requestInit);
+      } catch {
+        throw new Error(
+          "Không kết nối được tới máy chủ. Hệ thống có thể đang khởi động lại, vui lòng thử lại sau 10–20 giây."
+        );
+      }
+    } else {
+      throw new Error(
+        "Không kết nối được tới máy chủ. Hệ thống có thể đang khởi động lại, vui lòng thử lại sau 10–20 giây."
+      );
+    }
+  }
   if (!res.ok) {
     if (res.status === 401 && typeof window !== "undefined" && !path.startsWith("/api/auth/")) {
       setAuthToken(null);
