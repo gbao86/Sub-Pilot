@@ -135,6 +135,39 @@ def compute_output_dimensions(
     return (width, height)
 
 
+def build_blur_enable_expression(
+    intervals: list[tuple[float, float]],
+    merge_gap: float = 0.08,
+    max_terms: int = 180,
+) -> Optional[str]:
+    """Build an FFmpeg overlay `enable` expression covering active subtitle intervals."""
+    valid = sorted(
+        (max(0.0, float(s)), float(e))
+        for s, e in intervals
+        if float(e) > max(0.0, float(s))
+    )
+    if not valid:
+        return None
+
+    def _merge(gap: float) -> list[tuple[float, float]]:
+        merged: list[tuple[float, float]] = [valid[0]]
+        for s, e in valid[1:]:
+            prev_s, prev_e = merged[-1]
+            if s <= prev_e + gap:
+                merged[-1] = (prev_s, max(prev_e, e))
+            else:
+                merged.append((s, e))
+        return merged
+
+    merged = _merge(merge_gap)
+    for wider_gap in (0.2, 0.5, 1.0, 2.0, 5.0):
+        if len(merged) <= max_terms:
+            break
+        merged = _merge(wider_gap)
+
+    return "+".join(f"between(t,{s:.3f},{e:.3f})" for s, e in merged)
+
+
 def build_ffmpeg_render_command(
     input_video: Path,
     ass_path: Optional[Path],
@@ -144,6 +177,7 @@ def build_ffmpeg_render_command(
     fonts_dir: Optional[Path] = None,
     ffmpeg_path: Optional[str] = None,
     blur_y_pct: Optional[float] = None,
+    blur_intervals: Optional[list[tuple[float, float]]] = None,
     voiceover_path: Optional[Path] = None,
     original_audio_volume: float = 0.18,
     voiceover_volume: float = 1.0,
@@ -273,13 +307,22 @@ def build_ffmpeg_render_command(
 
         # Hardsub blur band + ASS burn
         if hardsub_mode == "blur" and ass_filter is not None:
-            center_ratio = max(0.07, min(0.93, (blur_y_pct if blur_y_pct is not None else 81.0) / 100.0))
-            band_top = max(0.0, min(0.86, center_ratio - 0.07))
-            graph_parts.append(
-                f"{v_cur}split[base][blursrc];"
-                f"[blursrc]crop=iw:ih*0.14:0:ih*{band_top:.4f},boxblur=16:2[blurred];"
-                f"[base][blurred]overlay=0:H*{band_top:.4f},{ass_filter}[vout]"
+            enable_expr = (
+                build_blur_enable_expression(blur_intervals)
+                if blur_intervals is not None
+                else None
             )
+            if blur_intervals is not None and enable_expr is None:
+                graph_parts.append(f"{v_cur}{ass_filter}[vout]")
+            else:
+                center_ratio = max(0.07, min(0.93, (blur_y_pct if blur_y_pct is not None else 81.0) / 100.0))
+                band_top = max(0.0, min(0.86, center_ratio - 0.07))
+                enable_opt = f":enable='{enable_expr}'" if enable_expr else ""
+                graph_parts.append(
+                    f"{v_cur}split[base][blursrc];"
+                    f"[blursrc]crop=iw:ih*0.14:0:ih*{band_top:.4f},boxblur=16:2[blurred];"
+                    f"[base][blurred]overlay=0:H*{band_top:.4f}{enable_opt},{ass_filter}[vout]"
+                )
         elif ass_filter is not None:
             graph_parts.append(f"{v_cur}{ass_filter}[vout]")
         else:
@@ -391,6 +434,7 @@ def render_final_video(
     ffmpeg_path: Optional[str] = None,
     ffprobe_path: Optional[str] = None,
     blur_y_pct: Optional[float] = None,
+    blur_intervals: Optional[list[tuple[float, float]]] = None,
     font_name: Optional[str] = None,
     voiceover_path: Optional[Path] = None,
     original_audio_volume: float = 0.18,
@@ -435,6 +479,7 @@ def render_final_video(
         fonts_dir=fonts_dir,
         ffmpeg_path=ffmpeg_path,
         blur_y_pct=blur_y_pct,
+        blur_intervals=blur_intervals,
         voiceover_path=voiceover_path,
         original_audio_volume=original_audio_volume,
         voiceover_volume=voiceover_volume,

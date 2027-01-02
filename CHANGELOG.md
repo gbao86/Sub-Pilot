@@ -5,6 +5,8 @@ Mọi thay đổi quan trọng của **Sub-Pilot** đều được ghi nhận đ
 ## [0.0.8] - 2027-01-02
 
 ### Tính năng mới
+- **Tùy chọn hiển thị vùng làm mờ chữ gốc (`Theo phụ đề` / `Xuyên suốt video` — `editor.py`, `pipeline.py`, `jobs.py`, `review/page.tsx`, `page.tsx`):**
+  - Cho phép người dùng chọn làm mờ **chỉ khi có phụ đề xuất hiện** (`with_subtitle`, mặc định mới để không che video lúc trống chữ) hoặc **xuyên suốt toàn bộ video** (`always`), đồng bộ 1:1 giữa xem trước trên Review Studio và bản render FFmpeg (`overlay=...:enable='between(t,...)'`).
 - **Bổ sung kiến trúc Render Free API + GitHub Actions Worker (0đ, 4 vCPU / 16 GB RAM, không cần thẻ — `requirements-api.txt`, `url_utils.py`, `github_actions.py`, `cli_worker.py`, `.github/workflows/worker.yml`):**
   - Tách phần nhẹ cho API (`backend/core/url_utils.py`, lazy import `execute_job_stage` trong `dispatcher.py`, `backend/requirements-api.txt`) để chạy mượt trên Render Free (512 MB RAM).
   - Thêm adapter điều phối `workflow_dispatch` (`backend/entrypoints/github_actions.py`) tự động kích hoạt khi có `GITHUB_ACTIONS_TOKEN` & `GITHUB_ACTIONS_REPO`, đồng thời giữ nguyên tương thích Modal/Docker.

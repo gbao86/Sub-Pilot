@@ -830,6 +830,60 @@ def test_bundled_fonts_catalog_and_resolution() -> None:
         assert ratio >= 1.0, f"Invalid libass scale ratio for {fam}: {ratio}"
 
 
+def test_blur_visibility_timed_vs_always(tmp_path: Path) -> None:
+    from backend.services.processor.editor import build_blur_enable_expression
+
+    # Merge adjacent gaps <= 0.08s, keep larger gaps separate
+    expr = build_blur_enable_expression([(1.0, 2.0), (2.05, 3.0), (5.0, 6.2)])
+    assert expr == "between(t,1.000,3.000)+between(t,5.000,6.200)"
+    assert build_blur_enable_expression([]) is None
+
+    inp = tmp_path / "in.mp4"
+    ass = tmp_path / "sub.ass"
+    out = tmp_path / "out.mp4"
+    inp.write_bytes(b"v")
+    ass.write_text("[Events]\n", encoding="utf-8")
+    probe = VideoProbeInfo(width=1080, height=1920, fps=30.0, audio_codec="aac")
+
+    # Timed mode -> overlay includes :enable='between(t,...)'
+    cmd_timed = build_ffmpeg_render_command(
+        input_video=inp,
+        ass_path=ass,
+        output_video=out,
+        hardsub_mode="blur",
+        probe=probe,
+        blur_intervals=[(0.5, 1.8), (3.0, 4.2)],
+    )
+    fc_timed = cmd_timed[cmd_timed.index("-filter_complex") + 1]
+    assert "boxblur=16:2" in fc_timed
+    assert ":enable='between(t,0.500,1.800)+between(t,3.000,4.200)'" in fc_timed
+
+    # Timed mode with no active cues -> omits blur completely
+    cmd_empty = build_ffmpeg_render_command(
+        input_video=inp,
+        ass_path=ass,
+        output_video=out,
+        hardsub_mode="blur",
+        probe=probe,
+        blur_intervals=[],
+    )
+    fc_empty = cmd_empty[cmd_empty.index("-filter_complex") + 1]
+    assert "boxblur=" not in fc_empty
+
+    # Always-on mode (blur_intervals=None) -> keeps continuous blur without enable=
+    cmd_always = build_ffmpeg_render_command(
+        input_video=inp,
+        ass_path=ass,
+        output_video=out,
+        hardsub_mode="blur",
+        probe=probe,
+        blur_intervals=None,
+    )
+    fc_always = cmd_always[cmd_always.index("-filter_complex") + 1]
+    assert "boxblur=16:2" in fc_always
+    assert "enable=" not in fc_always
+
+
 
 
 

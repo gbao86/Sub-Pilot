@@ -40,6 +40,7 @@ import { ReviewOverlayControls } from "@/components/review-overlay-controls";
 import { api, getApiBaseUrl } from "@/lib/api";
 import { isJobActive, useAdaptivePoll } from "@/lib/use-adaptive-poll";
 import type {
+  BlurVisibilityMode,
   FontOption,
   HardsubMode,
   SubtitleSegment,
@@ -356,6 +357,7 @@ function ReviewStudioContent() {
 
   const [selectedCaption, setSelectedCaption] = useState<string>("");
   const [hardsubMode, setHardsubMode] = useState<HardsubMode>("box_overlay");
+  const [blurVisibility, setBlurVisibility] = useState<BlurVisibilityMode>("with_subtitle");
 
   // Draggable Subtitle Position, Box Dimensions & Typography Style
   const [availableFonts, setAvailableFonts] = useState<FontOption[]>([]);
@@ -561,6 +563,7 @@ function ReviewStudioContent() {
     setHardsubMode(selectedJob.hardsub_mode || "box_overlay");
 
     const st = selectedJob.subtitle_style || {};
+    setBlurVisibility(st.blur_visibility === "always" ? "always" : "with_subtitle");
     setFontName(typeof st.font_name === "string" && st.font_name ? st.font_name : "Be Vietnam Pro");
     setFontSize(typeof st.font_size === "number" ? st.font_size : 48);
     setPosX(typeof st.pos_x_pct === "number" ? st.pos_x_pct : 50);
@@ -764,6 +767,7 @@ function ReviewStudioContent() {
     bold: isBold,
     italic: isItalic,
     uppercase: isUppercase,
+    blur_visibility: blurVisibility,
     voiceover: {
       enabled: voEnabled,
       voice: voVoice,
@@ -1974,13 +1978,16 @@ function ReviewStudioContent() {
                       : { inset: 0 }
                   }
                 >
-                  {/* Blur Band Preview (follows dragged Y position) */}
-                  {shouldRenderOverlay && hardsubMode === "blur" && (
-                    <div
-                      className="pointer-events-none absolute inset-x-0 h-[14%] bg-black/25 backdrop-blur-md"
-                      style={{ top: `${Math.max(0, Math.min(86, posY - 7))}%` }}
-                    />
-                  )}
+                  {/* Blur Band Preview (follows dragged Y position & visibility mode) */}
+                  {showSubOverlay &&
+                    !showingBurnedFinal &&
+                    hardsubMode === "blur" &&
+                    (blurVisibility === "always" || shouldRenderOverlay) && (
+                      <div
+                        className="pointer-events-none absolute inset-x-0 h-[14%] bg-black/25 backdrop-blur-md"
+                        style={{ top: `${Math.max(0, Math.min(86, posY - 7))}%` }}
+                      />
+                    )}
 
                   {/* CapCut-style Vertical Center Snap Crosshair Guide (auto-hides outside snap zone) */}
                   {(isDragging || draggingOverlayId !== null) && isSnappedCenterX && (
@@ -2624,6 +2631,50 @@ function ReviewStudioContent() {
                   </button>
                 ))}
               </div>
+
+              {hardsubMode === "blur" && (
+                <div className="rounded-md border border-[var(--border)] bg-[var(--surface)] p-2.5 space-y-2">
+                  <div className="text-[11px] font-medium text-[var(--text)]">
+                    {isVi ? "Hiển thị vùng làm mờ" : "Blur band visibility"}
+                  </div>
+                  <div className="grid grid-cols-2 rounded-md border border-[var(--border)] bg-[var(--bg)] p-0.5 gap-0.5">
+                    {(
+                      [
+                        {
+                          id: "with_subtitle" as BlurVisibilityMode,
+                          label: isVi ? "Theo phụ đề" : "With subtitles",
+                        },
+                        {
+                          id: "always" as BlurVisibilityMode,
+                          label: isVi ? "Xuyên suốt video" : "Always on",
+                        },
+                      ]
+                    ).map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => setBlurVisibility(opt.id)}
+                        className={`rounded px-2 py-1.5 text-xs font-medium transition-colors duration-150 ${
+                          blurVisibility === opt.id
+                            ? "bg-[#D94A27] text-white"
+                            : "text-[var(--muted)] hover:text-[var(--text)]"
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                  <p className="text-[11px] leading-snug text-[var(--muted)]">
+                    {blurVisibility === "with_subtitle"
+                      ? isVi
+                        ? "Chỉ làm mờ khi có dòng phụ đề hiển thị, tránh che video ở đoạn không có chữ."
+                        : "Only blurs while subtitles are visible, leaving empty scenes unobstructed."
+                      : isVi
+                        ? "Giữ dải làm mờ liên tục từ đầu đến cuối video."
+                        : "Keeps the blur band visible throughout the entire video."}
+                  </p>
+                </div>
+              )}
               </>
               )}
 

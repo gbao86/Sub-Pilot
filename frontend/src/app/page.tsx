@@ -17,7 +17,14 @@ import { useApp } from "@/components/providers";
 import { StatusBadge } from "@/components/app-shell";
 import { api } from "@/lib/api";
 import { isJobActive, useAdaptivePoll } from "@/lib/use-adaptive-poll";
-import type { Channel, HardsubMode, SourcePlatform, TargetLanguage, VideoJob } from "@/lib/types";
+import type {
+  BlurVisibilityMode,
+  Channel,
+  HardsubMode,
+  SourcePlatform,
+  TargetLanguage,
+  VideoJob,
+} from "@/lib/types";
 
 const URL_REGEX = /https?:\/\/[^\s]+/g;
 
@@ -58,6 +65,7 @@ function QuickAddContent() {
   const [channelId, setChannelId] = useState<string>("");
   const [targetLanguage, setTargetLanguage] = useState<TargetLanguage>("vi");
   const [hardsubMode, setHardsubMode] = useState<HardsubMode>("box_overlay");
+  const [blurVisibility, setBlurVisibility] = useState<BlurVisibilityMode>("with_subtitle");
   const [autoApprove, setAutoApprove] = useState(false);
   const [copyrightConfirmed, setCopyrightConfirmed] = useState(false);
 
@@ -171,6 +179,7 @@ function QuickAddContent() {
           channel_id: channelId || null,
           target_language: targetLanguage,
           hardsub_mode: hardsubMode,
+          blur_visibility: hardsubMode === "blur" ? blurVisibility : undefined,
           auto_approve: autoApprove,
         });
         setJobs((prev) => [created, ...prev]);
@@ -181,6 +190,7 @@ function QuickAddContent() {
           channel_id: channelId || null,
           target_language: targetLanguage,
           hardsub_mode: hardsubMode,
+          blur_visibility: hardsubMode === "blur" ? blurVisibility : undefined,
           auto_approve: autoApprove,
         });
         setJobs((prev) => [...res.created, ...prev]);
@@ -427,6 +437,35 @@ function QuickAddContent() {
               <option value="blur">{t.hardsub.blur}</option>
               <option value="clean">{t.hardsub.clean}</option>
             </select>
+            {hardsubMode === "blur" && (
+              <div className="mt-2 grid grid-cols-2 rounded-md border border-[var(--border)] bg-[var(--bg)] p-0.5 gap-0.5">
+                {(
+                  [
+                    {
+                      id: "with_subtitle" as BlurVisibilityMode,
+                      label: isVi ? "Theo phụ đề" : "With subtitles",
+                    },
+                    {
+                      id: "always" as BlurVisibilityMode,
+                      label: isVi ? "Xuyên suốt video" : "Always on",
+                    },
+                  ]
+                ).map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setBlurVisibility(opt.id)}
+                    className={`rounded px-2 py-1 text-[11px] font-medium transition-colors duration-150 ${
+                      blurVisibility === opt.id
+                        ? "bg-[#D94A27] text-white"
+                        : "text-[var(--muted)] hover:text-[var(--text)]"
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
         </div>
 

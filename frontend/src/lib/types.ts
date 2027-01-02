@@ -1,6 +1,7 @@
 export type Locale = "vi" | "en";
 export type TargetLanguage = "vi" | "en";
 export type HardsubMode = "box_overlay" | "blur" | "clean";
+export type BlurVisibilityMode = "with_subtitle" | "always";
 export type SourcePlatform = "auto" | "douyin" | "tiktok" | "youtube" | "facebook" | "instagram" | "x";
 export type PlatformType = "tiktok" | "facebook_reels";
 export type PublishMode =
@@ -106,6 +107,7 @@ export interface SubtitleStyle {
   bold?: boolean;
   italic?: boolean;
   uppercase?: boolean;
+  blur_visibility?: BlurVisibilityMode;
   voiceover?: VoiceoverConfig;
   video_edits?: VideoEditConfig;
   text_overlays?: TextOverlayItem[];

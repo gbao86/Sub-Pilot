@@ -4,6 +4,7 @@ import type {
   AdminPaymentOrder,
   AdminUserCreateResponse,
   AuthResponse,
+  BlurVisibilityMode,
   Channel,
   DownloaderProvider,
   FontOption,
@@ -265,6 +266,7 @@ export const api = {
     channel_id?: string | null;
     target_language?: TargetLanguage;
     hardsub_mode: HardsubMode;
+    blur_visibility?: BlurVisibilityMode;
     auto_approve: boolean;
   }) => apiFetch<VideoJob>("/api/jobs", { method: "POST", body: JSON.stringify(payload) }),
   createJobsBatch: (payload: {
@@ -273,6 +275,7 @@ export const api = {
     channel_id?: string | null;
     target_language?: TargetLanguage;
     hardsub_mode: HardsubMode;
+    blur_visibility?: BlurVisibilityMode;
     auto_approve: boolean;
   }) =>
     apiFetch<{ created: VideoJob[]; skipped: Array<{ input: string; reason: string }> }>(

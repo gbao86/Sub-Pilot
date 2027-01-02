@@ -484,12 +484,22 @@ def _stage_render_final(
                 )
 
             blur_y_pct = merged_style.get("pos_y_pct")
+            blur_visibility = str(merged_style.get("blur_visibility") or "with_subtitle")
+            blur_intervals: Optional[list[tuple[float, float]]] = None
+            if hardsub_mode == "blur" and blur_visibility == "with_subtitle":
+                blur_intervals = [
+                    (float(seg.get("start") or 0.0), float(seg.get("end") or 0.0))
+                    for seg in render_segments
+                    if str(seg.get("text") or "").strip()
+                    and float(seg.get("end") or 0.0) > float(seg.get("start") or 0.0)
+                ]
             render_final_video(
                 input_video=raw_path,
                 ass_path=ass_path,
                 output_video=final_path,
                 hardsub_mode=hardsub_mode,
                 blur_y_pct=float(blur_y_pct) if blur_y_pct is not None else None,
+                blur_intervals=blur_intervals,
                 font_name=str(merged_style.get("font_name") or "Be Vietnam Pro"),
                 voiceover_path=vo_path,
                 original_audio_volume=orig_audio_vol,

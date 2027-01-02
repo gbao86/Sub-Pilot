@@ -16,6 +16,7 @@ from backend.core.url_utils import sanitize_url
 router = APIRouter(prefix="/jobs", tags=["jobs"])
 
 HardsubMode = Literal["box_overlay", "blur", "clean"]
+BlurVisibility = Literal["with_subtitle", "always"]
 TargetLanguage = Literal["vi", "en"]
 SourcePlatform = Literal["auto", "douyin", "tiktok", "youtube", "facebook", "instagram", "x"]
 
@@ -26,6 +27,7 @@ class JobCreateRequest(BaseModel):
     channel_id: Optional[str] = None
     target_language: Optional[TargetLanguage] = None
     hardsub_mode: HardsubMode = "box_overlay"
+    blur_visibility: Optional[BlurVisibility] = None
     auto_approve: bool = False
 
 
@@ -35,6 +37,7 @@ class JobBatchCreateRequest(BaseModel):
     channel_id: Optional[str] = None
     target_language: Optional[TargetLanguage] = None
     hardsub_mode: HardsubMode = "box_overlay"
+    blur_visibility: Optional[BlurVisibility] = None
     auto_approve: bool = False
 
 
@@ -187,8 +190,13 @@ def create_job(
         "auto_approve": payload.auto_approve,
         "status": "QUEUED",
     }
+    initial_style: dict[str, Any] = {}
     if payload.source_platform != "auto":
-        job_data["subtitle_style"] = {"source_platform": payload.source_platform}
+        initial_style["source_platform"] = payload.source_platform
+    if payload.hardsub_mode == "blur" and payload.blur_visibility is not None:
+        initial_style["blur_visibility"] = payload.blur_visibility
+    if initial_style:
+        job_data["subtitle_style"] = initial_style
     created = db.create_job(job_data)
     dispatch_job_stage(str(created["id"]), "ingest_and_translate", background_tasks=background_tasks)
     return created
@@ -225,8 +233,13 @@ def create_jobs_batch(
             "auto_approve": payload.auto_approve,
             "status": "QUEUED",
         }
+        initial_style: dict[str, Any] = {}
         if payload.source_platform != "auto":
-            job_data["subtitle_style"] = {"source_platform": payload.source_platform}
+            initial_style["source_platform"] = payload.source_platform
+        if payload.hardsub_mode == "blur" and payload.blur_visibility is not None:
+            initial_style["blur_visibility"] = payload.blur_visibility
+        if initial_style:
+            job_data["subtitle_style"] = initial_style
         job = db.create_job(job_data)
         dispatch_job_stage(str(job["id"]), "ingest_and_translate", background_tasks=background_tasks)
         created_jobs.append(job)
