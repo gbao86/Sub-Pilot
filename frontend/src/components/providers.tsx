@@ -85,6 +85,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
   const setSession = useCallback((token: string, nextUser: UserProfile) => {
     setAuthToken(token);
     setUser(nextUser);
+    setBackendOnline(true);
     setAuthLoading(false);
   }, []);
 
@@ -93,6 +94,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
     try {
       const profile = await api.me();
       setUser(profile);
+      setBackendOnline(true);
     } catch {
       // ignore transient refresh failure
     }
@@ -117,14 +119,20 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
     void checkBackendHealth();
     api
       .getPublicConfig()
-      .then((cfg) => setPublicConfig(cfg))
+      .then((cfg) => {
+        setPublicConfig(cfg);
+        setBackendOnline(true);
+      })
       .catch(() => {});
 
     const token = getAuthToken();
     if (token) {
       api
         .me()
-        .then((profile) => setUser(profile))
+        .then((profile) => {
+          setUser(profile);
+          setBackendOnline(true);
+        })
         .catch(() => {
           // Keep stored token on transient network/503 outages; only clear on explicit 401
           if (!getAuthToken()) {
@@ -142,6 +150,14 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
     window.addEventListener("subpilot:unauthorized", handleUnauthorized);
     return () => window.removeEventListener("subpilot:unauthorized", handleUnauthorized);
   }, [checkBackendHealth]);
+
+  useEffect(() => {
+    if (backendOnline !== false) return;
+    const timer = window.setInterval(() => {
+      void checkBackendHealth();
+    }, 15000);
+    return () => window.clearInterval(timer);
+  }, [backendOnline, checkBackendHealth]);
 
   const setLocale = (loc: Locale) => {
     setLocaleState(loc);
