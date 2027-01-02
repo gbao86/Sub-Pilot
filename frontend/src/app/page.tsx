@@ -231,8 +231,8 @@ function QuickAddContent() {
     const ok = await confirm({
       title: isVi ? "Xóa video này?" : "Delete this video job?",
       description: isVi
-        ? "Hành động này sẽ xóa vĩnh viễn bản ghi trong database và toàn bộ file video trên Backblaze B2."
-        : "This permanently deletes the database record and all media files on Backblaze B2.",
+        ? "Hành động này sẽ xóa vĩnh viễn video và toàn bộ dữ liệu liên quan khỏi hệ thống."
+        : "This permanently deletes the video and all associated data.",
       confirmLabel: isVi ? "Xóa vĩnh viễn" : "Delete",
       tone: "danger",
     });

@@ -27,6 +27,9 @@ Mọi thay đổi quan trọng của **Sub-Pilot** đều được ghi nhận đ
   - Thêm CLI worker (`backend/entrypoints/cli_worker.py`) và workflow `.github/workflows/worker.yml` chạy FFmpeg (đủ 19 font VI/EN) + Playwright (chỉ cài khi chạy `scheduler`).
 
 ### Sửa lỗi
+- **Sửa lỗi import khi tạo bản nghe thử giọng đọc & ẩn toàn bộ thông tin kỹ thuật hệ thống khỏi giao diện/thông báo lỗi (`pipeline.py`, `github_actions.py`, `review-voiceover-controls.tsx`, `review/page.tsx`, `page.tsx`, `guide/page.tsx`):**
+  - Sửa lỗi gọi sai module trong tác vụ tạo bản nghe thử giọng đọc (`transform_segments_for_video_edits` từ `subtitle.py`).
+  - Lọc sạch toàn bộ đường dẫn máy chủ, tên module nội bộ và tên hạ tầng khỏi mọi thông báo lỗi và nhãn hiển thị cho người dùng cuối.
 - **Siết chặt bảo mật Backend (`auth.py`, `providers.py`, `payments.py`):**
   - Áp dụng nguyên tắc *fail-closed*: kiểm tra tường minh `alg == "HS256"` trong JWT header và đổi fallback `plan` rỗng trong `sanitize_user()` từ `"pro"` sang `"trial_1d"`.
   - Khóa `GET /api/providers` chỉ cho tài khoản **Admin** (`require_admin`), đồng bộ với `PATCH`/`PUT` và giao diện Cài đặt.

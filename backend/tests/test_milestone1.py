@@ -977,6 +977,82 @@ def test_voiceover_pro_fx_and_auto_ducking(tmp_path: Path, monkeypatch: pytest.M
     assert called_voices == ["vi-VN-HoaiMyNeural"]
 
 
+def test_stage_preview_voiceover_runs_and_sanitizes_errors(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from backend.services import pipeline as pipe_mod
+    from backend.services.processor import tts as tts_mod
+
+    class FakeDB:
+        def __init__(self, job: dict[str, Any]) -> None:
+            self.job = dict(job)
+
+        def get_job(self, job_id: str) -> dict[str, Any]:
+            return dict(self.job)
+
+        def get_channel(self, channel_id: str) -> Optional[dict[str, Any]]:
+            return None
+
+        def update_job(self, job_id: str, updates: dict[str, Any]) -> dict[str, Any]:
+            self.job.update(updates)
+            return dict(self.job)
+
+    class FakeStorage:
+        def __init__(self) -> None:
+            self.uploaded: list[str] = []
+
+        def upload_file(self, path: Path, key: str, content_type: str = "") -> str:
+            self.uploaded.append(key)
+            return key
+
+    base_job = {
+        "id": "job-vo-1",
+        "status": "WAITING_REVIEW",
+        "target_language": "vi",
+        "vi_segments_json": [{"id": 1, "start": 0.0, "end": 2.0, "text": "Xin chào"}],
+        "subtitle_style": {
+            "voiceover": {"enabled": True, "engine": "vieneu", "voice": "vieneu:Doan", "rate_pct": -4, "pitch_hz": 0}
+        },
+    }
+
+    fake_db = FakeDB(base_job)
+    fake_storage = FakeStorage()
+
+    def fake_synth(segments, output_wav_path, **kwargs):
+        Path(output_wav_path).write_bytes(b"RIFF-wav")
+        return Path(output_wav_path)
+
+    def fake_encode(wav_path, mp3_path, **kwargs):
+        Path(mp3_path).write_bytes(b"ID3-mp3")
+        return Path(mp3_path)
+
+    monkeypatch.setattr(tts_mod, "synthesize_segments_voiceover", fake_synth)
+    monkeypatch.setattr(tts_mod, "encode_wav_to_mp3", fake_encode)
+
+    res = pipe_mod.execute_job_stage("job-vo-1", "preview_voiceover", db=fake_db, storage=fake_storage)
+    assert fake_storage.uploaded == ["jobs/job-vo-1/voiceover_preview.mp3"]
+    assert res["subtitle_style"]["voiceover_preview_status"] == "READY"
+    assert res["subtitle_style"]["voiceover_preview_error"] is None
+    assert fake_db.job["status"] == "WAITING_REVIEW"
+
+    # Simulate internal ImportError with runner path -> must NOT leak path or module name
+    def boom(*args, **kwargs):
+        raise ImportError(
+            "cannot import name 'x' from 'backend.services.processor.editor' (/home/runner/work/Sub-Pilot/editor.py)"
+        )
+
+    monkeypatch.setattr(tts_mod, "synthesize_segments_voiceover", boom)
+    fake_db_err = FakeDB(base_job)
+    with pytest.raises(ImportError):
+        pipe_mod.execute_job_stage("job-vo-1", "preview_voiceover", db=fake_db_err, storage=fake_storage)
+    assert fake_db_err.job["status"] == "WAITING_REVIEW"
+    st = fake_db_err.job["subtitle_style"]
+    assert st["voiceover_preview_status"] == "FAILED"
+    assert "/home/" not in st["voiceover_preview_error"]
+    assert "backend." not in st["voiceover_preview_error"]
+    assert "cannot import" not in st["voiceover_preview_error"].lower()
+
+
 
 
 

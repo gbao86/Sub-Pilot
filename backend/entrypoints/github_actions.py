@@ -83,10 +83,10 @@ def dispatch_job_to_github_actions(job_id: str, stage: str) -> None:
             }
         )
     except Exception as exc:
-        err_msg = f"Không thể kích hoạt GitHub Actions worker: {exc}"
         logger.error("Job %s stage '%s' dispatch failed: %s", job_id, stage, exc)
-        _mark_job_failed(job_id, err_msg, stage=stage)
-        raise RuntimeError(err_msg) from exc
+        user_msg = "Hệ thống xử lý đang tạm gián đoạn. Vui lòng thử lại sau ít phút."
+        _mark_job_failed(job_id, user_msg, stage=stage)
+        raise RuntimeError(user_msg) from exc
 
 
 def dispatch_scheduler_to_github_actions() -> None:

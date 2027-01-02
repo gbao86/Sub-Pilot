@@ -215,6 +215,35 @@ def build_media_filename(
     return f"{slug}_{target_language}_{short_id}_{stage_suffix}.mp4"
 
 
+def _sanitize_user_error(exc: BaseException, fallback_msg: str) -> str:
+    """Prevent internal paths, module names, or infrastructure details from reaching end users."""
+    raw = str(exc).strip()
+    if not raw:
+        return fallback_msg
+    low = raw.lower()
+    blocked_markers = (
+        "/home/",
+        "/usr/",
+        "\\",
+        "backend.",
+        "traceback",
+        "cannot import",
+        "importerror",
+        "modulenotfound",
+        "github",
+        "modal",
+        "render",
+        "supabase",
+        "boto",
+        "ffmpeg",
+        "http 5",
+        "errno",
+    )
+    if any(marker in low for marker in blocked_markers):
+        return fallback_msg
+    return raw[:300]
+
+
 def execute_job_stage(
     job_id: str,
     stage: str,
@@ -273,14 +302,21 @@ def execute_job_stage(
     except BaseException as exc:
         logger.exception("Job %s stage '%s' failed/cancelled: %s", job_id, stage, exc)
         try:
-            err_text = str(exc).strip() or f"Worker interrupted ({type(exc).__name__})"
             if stage == "preview_voiceover":
+                safe_msg = _sanitize_user_error(
+                    exc,
+                    "Không thể tạo bản nghe thử giọng đọc lúc này. Vui lòng thử lại sau ít phút.",
+                )
                 cur_style = dict(job.get("subtitle_style") or {})
                 cur_style["voiceover_preview_status"] = "FAILED"
-                cur_style["voiceover_preview_error"] = err_text[:500]
+                cur_style["voiceover_preview_error"] = safe_msg
                 db.update_job(job_id, {"subtitle_style": cur_style})
             else:
-                db.update_job(job_id, {"status": "FAILED", "error_message": err_text[:2000]})
+                safe_msg = _sanitize_user_error(
+                    exc,
+                    "Hệ thống xử lý gặp sự cố tạm thời. Vui lòng thử lại sau ít phút.",
+                )
+                db.update_job(job_id, {"status": "FAILED", "error_message": safe_msg})
         except Exception:
             pass
         raise
@@ -294,7 +330,6 @@ def _stage_preview_voiceover(
     storage: R2Storage,
 ) -> dict[str, Any]:
     """Generate a full-track voiceover MP3 (e.g. VieNeu-TTS) for pre-render review & reuse."""
-    from backend.services.processor.editor import transform_segments_for_video_edits
     from backend.services.processor.tts import (
         compute_voiceover_cache_hash,
         default_voice_for_language,

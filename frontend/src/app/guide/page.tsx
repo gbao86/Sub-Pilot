@@ -28,7 +28,7 @@ export default function GuidePage() {
         },
         {
           q: "Video lưu bao lâu và bấm Xóa có xóa trên lưu trữ đám mây không?",
-          a: "Media tự động dọn dẹp sau 48 giờ. Khi bạn bấm nút Xóa trên web, hệ thống xóa ngay cả file video trên Backblaze B2 lẫn bản ghi trong Supabase.",
+          a: "Media tự động dọn dẹp sau 48 giờ. Khi bạn bấm nút Xóa trên web, hệ thống xóa ngay toàn bộ file video và dữ liệu liên quan.",
         },
       ]
     : [
@@ -46,7 +46,7 @@ export default function GuidePage() {
         },
         {
           q: "How long are videos kept and what does Delete do?",
-          a: "Files expire automatically after 48 hours. Clicking Delete immediately removes both the Backblaze B2 media files and the Supabase job record.",
+          a: "Files expire automatically after 48 hours. Clicking Delete immediately removes all media files and associated job data.",
         },
       ];
 

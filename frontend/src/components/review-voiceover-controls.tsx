@@ -83,6 +83,16 @@ const DEFAULT_FX_PRESETS: VoiceFXOption[] = [
   { id: "chipmunk", label_vi: "Vui nhộn", label_en: "Playful" },
 ];
 
+const TECHNICAL_ERROR_RE = /\/home\/|\/usr\/|backend\.|traceback|cannot import|importerror|github|modal|render|worker|supabase|http\s*5\d\d/i;
+
+function sanitizePreviewError(raw: string | null | undefined, isVi: boolean): string {
+  const fallback = isVi
+    ? "Không thể tạo bản nghe thử giọng đọc lúc này. Vui lòng thử lại sau ít phút."
+    : "Could not generate voiceover preview right now. Please try again shortly.";
+  if (!raw || !raw.trim()) return fallback;
+  return TECHNICAL_ERROR_RE.test(raw) ? fallback : raw;
+}
+
 export function ReviewVoiceoverControls(props: ReviewVoiceoverControlsProps) {
   const { isVi, enabled, engine } = props;
   const fxList = props.fxPresets.length > 0 ? props.fxPresets : DEFAULT_FX_PRESETS;
@@ -102,8 +112,8 @@ export function ReviewVoiceoverControls(props: ReviewVoiceoverControlsProps) {
             <div className="text-[11px] text-[var(--muted)]">
               {engine === "vieneu"
                 ? isVi
-                  ? "VieNeu-TTS Studio (CPU 16GB RAM · Giọng tự nhiên)"
-                  : "VieNeu-TTS Studio (Natural bilingual narration)"
+                  ? "VieNeu-TTS Studio · Giọng AI tự nhiên"
+                  : "VieNeu-TTS Studio · Natural AI narration"
                 : isVi
                   ? "Edge Neural · Miễn phí, phản hồi tức thì"
                   : "Edge Neural · Free, instant preview"}
@@ -331,14 +341,14 @@ export function ReviewVoiceoverControls(props: ReviewVoiceoverControlsProps) {
               {isGenerating && (
                 <p className="text-[11px] leading-snug text-[var(--muted)]">
                   {isVi
-                    ? "Worker GitHub Actions (16GB RAM) đang tổng hợp toàn bộ phụ đề (~45–90s). Bản này sẽ được dùng lại khi bấm Render để không phải chờ lần 2."
-                    : "GitHub Actions worker is synthesizing your full track (~45–90s). It will be reused on final render."}
+                    ? "Đang tạo bản giọng đọc AI cho toàn bộ phụ đề (~45–90 giây). Bản này sẽ tự động được giữ lại khi bấm Render."
+                    : "Generating AI voiceover track (~45–90s). It will be reused on final render."}
                 </p>
               )}
 
               {props.previewStatus === "FAILED" && props.previewError && (
                 <p className="text-[11px] font-medium text-rose-600 dark:text-rose-400">
-                  {props.previewError}
+                  {sanitizePreviewError(props.previewError, isVi)}
                 </p>
               )}
 

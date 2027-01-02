@@ -1255,8 +1255,8 @@ function ReviewStudioContent() {
       setPollResetTick((n) => n + 1);
       showToast(
         isVi
-          ? "Đã gửi yêu cầu tạo giọng VieNeu-TTS lên worker 16GB RAM (~45–90s)."
-          : "Dispatched VieNeu-TTS preview generation to worker (~45–90s)."
+          ? "Đang tạo bản nghe thử giọng đọc AI (~45–90 giây)..."
+          : "Generating AI voiceover preview (~45–90s)..."
       );
     } catch (err) {
       setErrorMsg(
@@ -2007,9 +2007,14 @@ function ReviewStudioContent() {
             : "VieNeu-TTS preview is ready! Click \"Sync video\" to audition."
         );
       } else if (nextPreviewStatus === "FAILED" && prevPreviewStatus === "GENERATING") {
+        const rawErr = detail.subtitle_style?.voiceover_preview_error || "";
+        const isTechErr = /\/home\/|\/usr\/|backend\.|traceback|cannot import|github|modal|render|worker|supabase|http\s*5\d\d/i.test(rawErr);
         setErrorMsg(
-          detail.subtitle_style?.voiceover_preview_error ||
-            (isVi ? "Tạo giọng VieNeu-TTS thất bại." : "VieNeu-TTS preview generation failed.")
+          !rawErr || isTechErr
+            ? isVi
+              ? "Không thể tạo bản nghe thử giọng đọc lúc này. Vui lòng thử lại sau ít phút."
+              : "Could not generate voiceover preview right now. Please try again shortly."
+            : rawErr
         );
       } else if (detail.status === "FAILED" && detail.error_message) {
         setErrorMsg(detail.error_message);

@@ -863,12 +863,14 @@ def test_github_actions_dispatcher(monkeypatch: pytest.MonkeyPatch) -> None:
         return FakeResponse(403, "Resource not accessible by personal access token")
 
     monkeypatch.setattr(gha.httpx, "post", fake_post_403)
-    with pytest.raises(RuntimeError, match="HTTP 403"):
+    with pytest.raises(RuntimeError, match="tạm gián đoạn"):
         gha.dispatch_job_to_github_actions(job["id"], "render_final")
     updated_job = fake_db.get_job(job["id"])
     assert updated_job is not None
     assert updated_job["status"] == "FAILED"
-    assert "403" in (updated_job.get("error_message") or "")
+    err_text = updated_job.get("error_message") or ""
+    assert "GitHub" not in err_text
+    assert "403" not in err_text
 
     # 4. Auto-registration returns True when configured and False when missing
     assert gha.register_github_actions_dispatcher_if_configured() is True
